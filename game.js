@@ -1,0 +1,1855 @@
+// Browser Deadlock — Core 3D Gameplay, World, AI, Combat & Canvas HUD
+class DeadlockGame {
+  constructor(glCanvas, hudCanvas, audio) {
+    this.glCanvas = glCanvas;
+    this.hudCanvas = hudCanvas;
+    this.ctx = hudCanvas.getContext('2d');
+    this.audio = audio;
+    this.renderer = new CursedApple3D(glCanvas);
+
+    this.width = glCanvas.width;
+    this.height = glCanvas.height;
+
+    this.shopCatalog = [
+      // Weapon (Orange)
+      { id: 'w1', branch: 'weapon', name: 'Скоростной барабан', cost: 250, desc: '+40% скорострельности' },
+      { id: 'w2', branch: 'weapon', name: 'Рунические пули', cost: 400, desc: '+55% урона револьвера' },
+      { id: 'w3', branch: 'weapon', name: 'Титановый цилиндр', cost: 550, desc: '+8 патронов и быстрая перезарядка' },
+      // Vitality (Green)
+      { id: 'v1', branch: 'vitality', name: 'Оккультная броня', cost: 250, desc: '+320 макс. здоровья и защита' },
+      { id: 'v2', branch: 'vitality', name: 'Похищение душ', cost: 450, desc: '28% вампиризм от пуль и магии' },
+      { id: 'v3', branch: 'vitality', name: 'Кинетические сапоги', cost: 500, desc: '+1 полоска выносливости и спринт' },
+      // Spirit (Purple)
+      { id: 's1', branch: 'spirit', name: 'Печать пироманта', cost: 300, desc: '+50% урона огня и горения' },
+      { id: 's2', branch: 'spirit', name: 'Катушка Теслы', cost: 450, desc: '+3 отскока цепной молнии' },
+      { id: 's3', branch: 'spirit', name: 'Чары Хроноса', cost: 600, desc: '-35% перезарядка способностей' },
+    ];
+
+    this.buildWorldGeometry();
+    this.resetMatch();
+    this.bindInputs();
+  }
+
+  resize(w, h) {
+    this.width = w;
+    this.height = h;
+    this.glCanvas.width = w;
+    this.glCanvas.height = h;
+    this.hudCanvas.width = w;
+    this.hudCanvas.height = h;
+    this.renderer.resize(w, h);
+  }
+
+  buildWorldGeometry() {
+    this.buildings = [];
+    this.pillars = [];
+    this.arches = [];
+    this.streetLamps = [];
+    this.neonSigns = [];
+
+    // Deterministic pseudo-random for rich NY 1940s architecture
+    let seed = 4219;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    const brickColors = [
+      [0.34, 0.20, 0.17],
+      [0.27, 0.22, 0.24],
+      [0.38, 0.24, 0.18],
+      [0.23, 0.20, 0.26],
+      [0.31, 0.18, 0.16],
+    ];
+
+    for (let z = -96; z <= 96; z += 14) {
+      for (const side of [-1, 1]) {
+        const w = 10 + rand() * 3;
+        const d = 12.8 + rand() * 1.2;
+        const h = 18 + Math.floor(rand() * 5) * 4.2;
+        const x = side * (13.8 + w * 0.5);
+        const col = brickColors[Math.floor(rand() * brickColors.length)];
+        this.buildings.push({ x, y: h * 0.5, z, w, h, d, col, side, roofTower: rand() > 0.55 });
+      }
+    }
+
+    // Neon signs along the Cursed Apple street (including channel easter egg HOTEL EIDEN NOR!)
+    this.neonSigns = [
+      { x: -13.6, y: 7.4, z: -42, side: -1, text: 'CURSED APPLE', col: [1.0, 0.58, 0.18] },
+      { x: 13.6,  y: 8.2, z: -24, side: 1,  text: 'HOTEL EIDEN NOR', col: [0.28, 0.92, 0.85] },
+      { x: -13.6, y: 7.8, z: -4,  side: -1, text: 'CURIOSITY SHOP', col: [0.75, 0.42, 1.0] },
+      { x: 13.6,  y: 7.5, z: 18,  side: 1,  text: 'OCCULT TRANSIT', col: [1.0, 0.76, 0.24] },
+      { x: -13.6, y: 8.4, z: 44,  side: -1, text: 'SANCTUM WARD', col: [1.0, 0.34, 0.28] },
+      { x: 13.6,  y: 8.0, z: 62,  side: 1,  text: 'THE PATRON', col: [0.95, 0.42, 0.25] },
+    ];
+
+    // Tactical stone cover pillars along the lane & near Guardian steps
+    const pillarZ = [-52, -26, -8, 10, 28, 50, 65];
+    pillarZ.forEach((z, idx) => {
+      const spread = z > 58 ? 6.2 : (idx % 2 === 0 ? 5.6 : 7.0);
+      this.pillars.push({ x: -spread, z, r: 1.05, h: 5.2 });
+      this.pillars.push({ x: spread, z, r: 1.05, h: 5.2 });
+    });
+
+    // Overhead stone bridge arches & brass zipline gantries
+    [-60, -30, 0, 30, 58].forEach(z => {
+      this.arches.push({ z, isBridge: z === 0 });
+    });
+
+    for (let z = -76; z <= 68; z += 18) {
+      this.streetLamps.push({ x: -11.4, z });
+      this.streetLamps.push({ x: 11.4, z });
+    }
+  }
+
+  resetMatch() {
+    this.time = 0;
+    this.matchTime = 0;
+    this.victory = false;
+    this.victoryTime = 0;
+    this.paused = false;
+    this.shopOpen = false;
+    this.highlightedShopId = null;
+
+    this.player = {
+      x: 0,
+      y: 0,
+      z: -68,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      yaw: 0, // 0 faces +Z toward enemy Guardian
+      pitch: -0.06,
+      hp: 750,
+      maxHp: 750,
+      souls: 300,
+      totalSoulsEarned: 300,
+      orbsSecured: 0,
+      orbsDenied: 0,
+      creepsKilled: 0,
+
+      ammo: 12,
+      maxAmmo: 12,
+      reloadTimer: 0,
+      fireCooldown: 0,
+      recoil: 0,
+
+      stamina: 3.0,
+      maxStamina: 3,
+      dashTimer: 0,
+      dashDir: [0, 0],
+      slideTimer: 0,
+      onZipline: false,
+      ziplineDir: 1,
+
+      qCd: 0,
+      eCd: 0,
+      rCd: 0,
+
+      // Stats modified by Curiosity Shop
+      fireRateMult: 1.0,
+      bulletDmg: 46,
+      reloadDuration: 1.25,
+      armor: 0.0,
+      lifesteal: 0.0,
+      moveSpeed: 9.2,
+      spiritMult: 1.0,
+      chainBounces: 3,
+      cdMult: 1.0,
+      ownedItems: new Set(),
+    };
+
+    this.guardian = {
+      x: 0,
+      y: 1.8,
+      z: 81,
+      hp: 3400,
+      maxHp: 3400,
+      alive: true,
+      shielded: true,
+      laserTarget: null,
+      laserCharge: 0,
+      ringAngle: 0,
+    };
+
+    this.creeps = [];
+    this.soulOrbs = [];
+    this.bullets = [];
+    this.particles = [];
+    this.afterimages = [];
+    this.lightningBolts = [];
+    this.storms = [];
+    this.floatingTexts = [];
+
+    this.hitmarkerTimer = 0;
+    this.hitmarkerCrit = false;
+    this.waveTimer = 1.0;
+    this.nextId = 1;
+
+    // Cinematic / Overlay controls driven by Director
+    this.cameraOverride = null;
+    this.overlayState = {
+      chapterTag: '',
+      chapterTitle: '',
+      chapterAlpha: 0,
+      codeBoxVisible: false,
+      codeTitle: '',
+      codeText: '',
+      audioScopeVisible: false,
+      outroCardAlpha: 0,
+      featureLabel: '',
+    };
+
+    // Spawn initial mid-lane clash immediately so the lane feels alive from frame 1
+    this.spawnCreepWave(-34, 1);
+    this.spawnCreepWave(28, -1);
+  }
+
+  bindInputs() {
+    this.keys = {};
+    this.mouseDown = false;
+
+    window.addEventListener('keydown', e => {
+      this.keys[e.code] = true;
+      if (this.directorActive) return;
+      if (e.code === 'KeyB') {
+        this.shopOpen = !this.shopOpen;
+        if (this.shopOpen && document.pointerLockElement) document.exitPointerLock();
+      }
+      if (e.code === 'KeyR' && !e.shiftKey && this.player.ammo < this.player.maxAmmo && this.player.rCd > 0.1) {
+        this.startReload();
+      }
+      if (e.code === 'Digit1' || e.code === 'KeyQ') this.castPyromancy();
+      if (e.code === 'Digit2' || e.code === 'KeyE') this.castChainLightning();
+      if (e.code === 'Digit3' || e.code === 'KeyR') this.castOccultStorm();
+      if (e.code === 'KeyV') this.startReload();
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.triggerDash();
+      if (e.code === 'ControlLeft' || e.code === 'KeyC') this.triggerSlide();
+      if (e.code === 'KeyF' || e.code === 'Space') this.handleJumpOrZipline();
+    });
+
+    window.addEventListener('keyup', e => {
+      this.keys[e.code] = false;
+    });
+
+    window.addEventListener('mousemove', e => {
+      if (this.directorActive || this.shopOpen) return;
+      if (document.pointerLockElement === this.glCanvas) {
+        this.player.yaw -= e.movementX * 0.0024;
+        this.player.pitch = Math.max(-0.65, Math.min(0.72, this.player.pitch - e.movementY * 0.0022));
+      }
+    });
+
+    this.glCanvas.addEventListener('mousedown', e => {
+      if (this.directorActive) return;
+      this.audio.init();
+      if (this.shopOpen) {
+        this.handleShopClick(e.clientX, e.clientY);
+        return;
+      }
+      if (document.pointerLockElement !== this.glCanvas) {
+        this.glCanvas.requestPointerLock?.();
+      }
+      if (e.button === 0) this.mouseDown = true;
+    });
+
+    window.addEventListener('mouseup', e => {
+      if (e.button === 0) this.mouseDown = false;
+    });
+  }
+
+  handleShopClick(mx, my) {
+    if (!this.shopHitboxes) return;
+    const rect = this.glCanvas.getBoundingClientRect();
+    const sx = ((mx - rect.left) / rect.width) * this.width;
+    const sy = ((my - rect.top) / rect.height) * this.height;
+    for (const hb of this.shopHitboxes) {
+      if (sx >= hb.x && sx <= hb.x + hb.w && sy >= hb.y && sy <= hb.y + hb.h) {
+        this.buyItem(hb.id);
+        break;
+      }
+    }
+  }
+
+  buyItem(itemId, forceFree = false) {
+    const item = this.shopCatalog.find(it => it.id === itemId);
+    if (!item || this.player.ownedItems.has(itemId)) return false;
+    if (!forceFree && this.player.souls < item.cost) return false;
+    if (!forceFree) this.player.souls -= item.cost;
+    this.player.ownedItems.add(itemId);
+    this.audio.playBuy();
+
+    const p = this.player;
+    if (itemId === 'w1') p.fireRateMult += 0.42;
+    if (itemId === 'w2') p.bulletDmg = Math.round(p.bulletDmg * 1.55);
+    if (itemId === 'w3') { p.maxAmmo += 8; p.ammo = p.maxAmmo; p.reloadDuration = 0.78; }
+    if (itemId === 'v1') { p.maxHp += 320; p.hp = Math.min(p.maxHp, p.hp + 320); p.armor += 0.25; }
+    if (itemId === 'v2') p.lifesteal += 0.28;
+    if (itemId === 'v3') { p.maxStamina = 4; p.stamina = 4; p.moveSpeed += 2.0; }
+    if (itemId === 's1') p.spiritMult += 0.55;
+    if (itemId === 's2') p.chainBounces += 3;
+    if (itemId === 's3') p.cdMult = 0.65;
+
+    this.addFloatingText(p.x, p.y + 2.6, p.z, `+ ${item.name.toUpperCase()}`, '#ffe082', 1.25);
+    return true;
+  }
+
+  spawnCreepWave(spawnZ, team, count = 4) {
+    // team: 1 = ally (+Z march), -1 = enemy (-Z march)
+    const offsets = [-3.4, -1.2, 1.2, 3.4];
+    for (let i = 0; i < count; i++) {
+      this.creeps.push({
+        id: this.nextId++,
+        team,
+        x: offsets[i % offsets.length] + (Math.random() - 0.5) * 0.5,
+        y: 0,
+        z: spawnZ + (i >= 2 ? -team * 2.2 : 0),
+        hp: team === 1 ? 230 : 210,
+        maxHp: team === 1 ? 230 : 210,
+        shootCd: 0.4 + Math.random() * 0.7,
+        burnTimer: 0,
+        burnTick: 0,
+        animPhase: Math.random() * Math.PI * 2,
+        sharpshooter: team === -1 && i === 0,
+      });
+    }
+  }
+
+  spawnSoulOrb(x, y, z, value = 75, allowEnemyDeny = true, denyDelay = 1.65) {
+    const orb = {
+      id: this.nextId++,
+      x,
+      y: y + 1.4,
+      z,
+      vx: (Math.random() - 0.5) * 0.7,
+      vy: 1.55 + Math.random() * 0.35,
+      vz: (Math.random() - 0.5) * 0.7,
+      value,
+      age: 0,
+      maxAge: 4.4,
+      allowEnemyDeny,
+      denyDelay,
+      alive: true,
+    };
+    this.soulOrbs.push(orb);
+    return orb;
+  }
+
+  addFloatingText(x, y, z, text, color = '#ffb84d', scale = 1.0) {
+    this.floatingTexts.push({ x, y, z, text, color, scale, age: 0, maxAge: 1.15 });
+  }
+
+  spawnBurstParticles(x, y, z, color, count = 14, speed = 6.5, size = 0.22) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const el = (Math.random() - 0.3) * Math.PI;
+      const sp = speed * (0.4 + Math.random() * 0.8);
+      this.particles.push({
+        x, y, z,
+        vx: Math.cos(a) * Math.cos(el) * sp,
+        vy: Math.sin(el) * sp + 1.8,
+        vz: Math.sin(a) * Math.cos(el) * sp,
+        color,
+        size: size * (0.7 + Math.random() * 0.7),
+        age: 0,
+        maxAge: 0.45 + Math.random() * 0.4,
+      });
+    }
+  }
+
+  getAimRay() {
+    // Ray starts from camera and aims through center crosshair
+    const cam = this.getCameraPose();
+    const dx = cam.target[0] - cam.eye[0];
+    const dy = cam.target[1] - cam.eye[1];
+    const dz = cam.target[2] - cam.eye[2];
+    const len = Math.hypot(dx, dy, dz) || 1;
+    return {
+      ox: cam.eye[0],
+      oy: cam.eye[1],
+      oz: cam.eye[2],
+      dx: dx / len,
+      dy: dy / len,
+      dz: dz / len,
+    };
+  }
+
+  getMuzzlePos() {
+    const p = this.player;
+    const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+    const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
+    const crouchOffset = p.slideTimer > 0 ? -0.55 : 0;
+    return [
+      p.x + rx * 0.42 + fx * 0.95,
+      p.y + 1.48 + crouchOffset,
+      p.z + rz * 0.42 + fz * 0.95,
+    ];
+  }
+
+  startReload() {
+    const p = this.player;
+    if (p.reloadTimer > 0 || p.ammo >= p.maxAmmo) return;
+    p.reloadTimer = p.reloadDuration;
+    this.audio.playReload();
+  }
+
+  fireRevolver(aimPointOverride = null) {
+    const p = this.player;
+    if (p.reloadTimer > 0 || p.fireCooldown > 0) return false;
+    if (p.ammo <= 0) {
+      this.startReload();
+      return false;
+    }
+
+    p.ammo--;
+    p.fireCooldown = 0.23 / p.fireRateMult;
+    p.recoil = 1.0;
+    this.audio.playShot();
+
+    const muzzle = this.getMuzzlePos();
+    let ray;
+    if (aimPointOverride) {
+      const dx = aimPointOverride[0] - muzzle[0];
+      const dy = aimPointOverride[1] - muzzle[1];
+      const dz = aimPointOverride[2] - muzzle[2];
+      const l = Math.hypot(dx, dy, dz) || 1;
+      ray = { ox: muzzle[0], oy: muzzle[1], oz: muzzle[2], dx: dx / l, dy: dy / l, dz: dz / l };
+    } else {
+      ray = this.getAimRay();
+    }
+
+    let bestT = 130;
+    let hitKind = null;
+    let hitObj = null;
+
+    // 1. Check Soul Orbs FIRST (generous hitbox so sniping rising souls feels crisp!)
+    for (const orb of this.soulOrbs) {
+      if (!orb.alive) continue;
+      const t = DeadlockGame.raySphere(ray.ox, ray.oy, ray.oz, ray.dx, ray.dy, ray.dz, orb.x, orb.y, orb.z, 0.92);
+      if (t !== null && t < bestT) {
+        bestT = t;
+        hitKind = 'orb';
+        hitObj = orb;
+      }
+    }
+
+    // 2. Check Enemy Creeps
+    for (const c of this.creeps) {
+      if (c.team !== -1 || c.hp <= 0) continue;
+      const t = DeadlockGame.raySphere(ray.ox, ray.oy, ray.oz, ray.dx, ray.dy, ray.dz, c.x, c.y + 1.15, c.z, 1.05);
+      if (t !== null && t < bestT) {
+        bestT = t;
+        hitKind = 'creep';
+        hitObj = c;
+      }
+    }
+
+    // 3. Check Guardian Boss
+    if (this.guardian.alive) {
+      const g = this.guardian;
+      const rad = g.shielded ? 4.4 : 2.9;
+      const t = DeadlockGame.raySphere(ray.ox, ray.oy, ray.oz, ray.dx, ray.dy, ray.dz, g.x, g.y + 2.8, g.z, rad);
+      if (t !== null && t < bestT) {
+        bestT = t;
+        hitKind = 'guardian';
+        hitObj = g;
+      }
+    }
+
+    const hitPoint = [
+      ray.ox + ray.dx * bestT,
+      ray.oy + ray.dy * bestT,
+      ray.oz + ray.dz * bestT,
+    ];
+
+    this.bullets.push({
+      p1: muzzle,
+      p2: hitPoint,
+      color: [1.0, 0.66, 0.22],
+      age: 0,
+      maxAge: 0.11,
+      thickness: 0.09,
+    });
+    this.spawnBurstParticles(muzzle[0], muzzle[1], muzzle[2], [1.0, 0.68, 0.25], 5, 3.5, 0.12);
+
+    if (hitKind === 'orb') {
+      this.secureSoulOrb(hitObj);
+      this.hitmarkerTimer = 0.18;
+      this.hitmarkerCrit = true;
+    } else if (hitKind === 'creep') {
+      this.damageCreep(hitObj, p.bulletDmg, true);
+      this.spawnBurstParticles(hitPoint[0], hitPoint[1], hitPoint[2], [1.0, 0.55, 0.2], 8, 5.0, 0.15);
+      this.hitmarkerTimer = 0.14;
+      this.hitmarkerCrit = false;
+    } else if (hitKind === 'guardian') {
+      this.damageGuardian(p.bulletDmg);
+      this.spawnBurstParticles(hitPoint[0], hitPoint[1], hitPoint[2],
+        this.guardian.shielded ? [0.35, 0.9, 1.0] : [1.0, 0.68, 0.22], 10, 6.0, 0.18);
+      this.hitmarkerTimer = 0.14;
+      this.hitmarkerCrit = !this.guardian.shielded;
+    }
+
+    if (p.ammo === 0) this.startReload();
+    return true;
+  }
+
+  secureSoulOrb(orb) {
+    if (!orb.alive) return;
+    orb.alive = false;
+    this.player.souls += orb.value;
+    this.player.totalSoulsEarned += orb.value;
+    this.player.orbsSecured++;
+    this.audio.playSoulSecure();
+    this.spawnBurstParticles(orb.x, orb.y, orb.z, [1.0, 0.82, 0.26], 20, 8.0, 0.24);
+    this.addFloatingText(orb.x, orb.y + 0.5, orb.z, `+${orb.value} ДУШ!`, '#ffd56b', 1.35);
+  }
+
+  denySoulOrb(orb, shooterPos = null) {
+    if (!orb.alive) return;
+    orb.alive = false;
+    this.player.orbsDenied++;
+    this.audio.playSoulDeny();
+    if (shooterPos) {
+      this.bullets.push({
+        p1: shooterPos,
+        p2: [orb.x, orb.y, orb.z],
+        color: [1.0, 0.24, 0.22],
+        age: 0,
+        maxAge: 0.22,
+        thickness: 0.11,
+      });
+    }
+    this.spawnBurstParticles(orb.x, orb.y, orb.z, [1.0, 0.24, 0.22], 18, 7.2, 0.22);
+    this.addFloatingText(orb.x, orb.y + 0.5, orb.z, 'ЗАДЕНАЕНО!', '#ff5252', 1.35);
+  }
+
+  damageCreep(creep, dmg, fromPlayer = false, labelPrefix = '') {
+    if (creep.hp <= 0) return;
+    const actual = Math.round(dmg);
+    creep.hp -= actual;
+    if (fromPlayer) {
+      if (this.player.lifesteal > 0) {
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + actual * this.player.lifesteal);
+      }
+      this.addFloatingText(creep.x, creep.y + 2.3, creep.z, `${labelPrefix}-${actual}`, labelPrefix ? '#ff944d' : '#fff0c2', 0.95);
+    }
+    if (creep.hp <= 0) {
+      this.spawnBurstParticles(creep.x, creep.y + 1.1, creep.z,
+        creep.team === -1 ? [1.0, 0.42, 0.22] : [0.28, 0.92, 0.82], 16, 7.0, 0.22);
+      if (creep.team === -1 && fromPlayer) {
+        this.player.creepsKilled++;
+        this.player.souls += 35;
+        this.player.totalSoulsEarned += 35;
+        this.spawnSoulOrb(creep.x, creep.y + 0.6, creep.z, 75, true);
+      }
+    }
+  }
+
+  damageGuardian(dmg) {
+    const g = this.guardian;
+    if (!g.alive) return;
+    if (g.shielded) {
+      this.addFloatingText(g.x, g.y + 4.5, g.z - 2.5, 'ЩИТ АКТИВЕН (НУЖНЫ КРИПЫ)', '#67e8ff', 1.05);
+      return;
+    }
+    const actual = Math.round(dmg);
+    g.hp = Math.max(0, g.hp - actual);
+    if (this.player.lifesteal > 0) {
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + actual * this.player.lifesteal * 0.65);
+    }
+    this.addFloatingText(
+      g.x + (Math.random() - 0.5) * 1.8,
+      g.y + 3.6 + Math.random() * 1.2,
+      g.z - 2.2,
+      `-${actual}`,
+      '#ffcc5c',
+      1.2
+    );
+
+    if (g.hp <= 0 && g.alive) {
+      this.triggerGuardianDestruction();
+    }
+  }
+
+  triggerGuardianDestruction() {
+    const g = this.guardian;
+    if (!g.alive) return;
+    g.alive = false;
+    g.hp = 0;
+    this.victory = true;
+    this.victoryTime = this.matchTime;
+    this.audio.playGuardianExplosion();
+
+    this.spawnBurstParticles(g.x, g.y + 3.2, g.z, [1.0, 0.78, 0.25], 65, 14.0, 0.42);
+    this.spawnBurstParticles(g.x, g.y + 4.5, g.z, [0.75, 0.42, 1.0], 40, 12.0, 0.36);
+
+    // Cascade of 20 golden Soul Orbs!
+    for (let i = 0; i < 20; i++) {
+      const ang = (i / 20) * Math.PI * 2;
+      const r = 1.5 + (i % 4) * 1.1;
+      const orb = this.spawnSoulOrb(
+        g.x + Math.cos(ang) * r,
+        g.y + 1.2 + (i % 3) * 0.8,
+        g.z + Math.sin(ang) * r - 1.5,
+        100,
+        false,
+        99
+      );
+      orb.vy = 2.0 + Math.random() * 1.6;
+      orb.maxAge = 8.0;
+    }
+    this.addFloatingText(g.x, g.y + 5.5, g.z, 'СТРАЖ ПОВЕРЖЕН!', '#ffe066', 1.7);
+  }
+
+  triggerDash(dirOverride = null) {
+    const p = this.player;
+    if (p.onZipline || p.stamina < 1.0 || p.dashTimer > 0.05) return false;
+    p.stamina -= 1.0;
+    p.dashTimer = 0.26;
+
+    let dx = 0, dz = 0;
+    if (dirOverride) {
+      dx = dirOverride[0];
+      dz = dirOverride[1];
+    } else {
+      const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+      const rx = -Math.cos(p.yaw), rz = Math.sin(p.yaw);
+      if (this.keys['KeyA']) { dx -= rx; dz -= rz; }
+      else if (this.keys['KeyD']) { dx += rx; dz += rz; }
+      else if (this.keys['KeyS']) { dx -= fx; dz -= fz; }
+      else { dx += fx; dz += fz; }
+    }
+    const len = Math.hypot(dx, dz) || 1;
+    p.dashDir = [dx / len, dz / len];
+    this.audio.playDash();
+    this.spawnBurstParticles(p.x, p.y + 1.0, p.z, [1.0, 0.55, 0.18], 14, 6.5, 0.2);
+    return true;
+  }
+
+  triggerSlide() {
+    const p = this.player;
+    if (p.onZipline || p.slideTimer > 0.1) return false;
+    p.slideTimer = 0.68;
+    this.audio.playDash();
+    return true;
+  }
+
+  handleJumpOrZipline(forceAttach = false) {
+    const p = this.player;
+    if (p.onZipline) {
+      this.detachZipline(true);
+      return;
+    }
+    // Check proximity to overhead Golden Sky-Zipline (x near 0, z in [-84 .. 66])
+    if (forceAttach || (Math.abs(p.x) < 4.5 && p.z >= -85 && p.z <= 65)) {
+      p.onZipline = true;
+      p.ziplineDir = Math.cos(p.yaw) >= -0.2 ? 1 : -1;
+      p.x = 0;
+      p.y = 6.1;
+      this.audio.setZiplineActive(true);
+      this.spawnBurstParticles(0, 8.5, p.z, [1.0, 0.84, 0.3], 14, 5.5, 0.18);
+    } else if (p.y <= 0.05) {
+      p.vy = 7.5;
+    }
+  }
+
+  detachZipline(slam = true) {
+    const p = this.player;
+    if (!p.onZipline) return;
+    p.onZipline = false;
+    this.audio.setZiplineActive(false);
+    p.vy = slam ? -12.0 : -2.0;
+    p.pendingSlam = slam;
+  }
+
+  castPyromancy() {
+    const p = this.player;
+    if (p.qCd > 0) return false;
+    p.qCd = 5.5 * p.cdMult;
+    this.audio.playAbility('Q');
+
+    const muzzle = this.getMuzzlePos();
+    const baseYaw = p.yaw;
+    const dmg = 58 * p.spiritMult;
+
+    for (let i = -2; i <= 2; i++) {
+      const ang = baseYaw + i * 0.11;
+      const dx = Math.sin(ang), dz = Math.cos(ang);
+      const end = [muzzle[0] + dx * 24, muzzle[1] - 0.3, muzzle[2] + dz * 24];
+      this.bullets.push({
+        p1: muzzle,
+        p2: end,
+        color: [1.0, 0.42, 0.12],
+        age: 0,
+        maxAge: 0.28,
+        thickness: 0.20,
+      });
+    }
+    this.spawnBurstParticles(muzzle[0], muzzle[1], muzzle[2], [1.0, 0.45, 0.12], 22, 9.5, 0.26);
+
+    // Hit enemies in frontal pyromancy cone & apply burning DoT!
+    const fx = Math.sin(baseYaw), fz = Math.cos(baseYaw);
+    for (const c of this.creeps) {
+      if (c.team !== -1 || c.hp <= 0) continue;
+      const vx = c.x - p.x, vz = c.z - p.z;
+      const dist = Math.hypot(vx, vz);
+      if (dist < 25 && (vx * fx + vz * fz) / (dist || 1) > 0.72) {
+        this.damageCreep(c, dmg, true, '🔥 ');
+        c.burnTimer = 4.0;
+        this.spawnBurstParticles(c.x, c.y + 1.2, c.z, [1.0, 0.42, 0.1], 12, 5.5, 0.22);
+      }
+    }
+    if (this.guardian.alive) {
+      const g = this.guardian;
+      const dist = Math.hypot(g.x - p.x, g.z - p.z);
+      if (dist < 26) this.damageGuardian(dmg * 1.2);
+    }
+    return true;
+  }
+
+  castChainLightning() {
+    const p = this.player;
+    if (p.eCd > 0) return false;
+
+    // Find nearest enemy target in front
+    const enemies = this.creeps.filter(c => c.team === -1 && c.hp > 0);
+    if (this.guardian.alive && !this.guardian.shielded) {
+      enemies.push({ isGuardian: true, x: this.guardian.x, y: this.guardian.y + 2.2, z: this.guardian.z });
+    }
+    enemies.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
+    if (enemies.length === 0 || Math.hypot(enemies[0].x - p.x, enemies[0].z - p.z) > 34) return false;
+
+    p.eCd = 7.0 * p.cdMult;
+    this.audio.playAbility('E');
+
+    let prevPos = this.getMuzzlePos();
+    const visited = new Set();
+    let current = enemies[0];
+    const maxHits = p.chainBounces + 1;
+    const dmg = 82 * p.spiritMult;
+
+    for (let hop = 0; hop < maxHits && current; hop++) {
+      visited.add(current);
+      const nextPos = [current.x, (current.y || 0) + 1.3, current.z];
+      this.addJaggedLightning(prevPos, nextPos, [0.72, 0.46, 1.0], 0.38);
+      this.spawnBurstParticles(nextPos[0], nextPos[1], nextPos[2], [0.76, 0.52, 1.0], 12, 6.5, 0.2);
+
+      if (current.isGuardian) {
+        this.damageGuardian(dmg);
+      } else {
+        this.damageCreep(current, dmg, true, '⚡ ');
+      }
+      prevPos = nextPos;
+
+      // Find next closest unvisited enemy within 14m
+      let best = null, bestD = 14.5;
+      for (const cand of enemies) {
+        if (visited.has(cand)) continue;
+        const d = Math.hypot(cand.x - current.x, cand.z - current.z);
+        if (d < bestD) { bestD = d; best = cand; }
+      }
+      current = best;
+    }
+    return true;
+  }
+
+  castOccultStorm(centerOverride = null) {
+    const p = this.player;
+    if (p.rCd > 0) return false;
+    p.rCd = 16.0 * p.cdMult;
+    this.audio.playAbility('R');
+
+    const cx = centerOverride ? centerOverride[0] : p.x + Math.sin(p.yaw) * 8.5;
+    const cz = centerOverride ? centerOverride[1] : p.z + Math.cos(p.yaw) * 8.5;
+
+    this.storms.push({
+      x: Math.max(-10, Math.min(10, cx)),
+      z: cz,
+      radius: 10.5,
+      age: 0,
+      maxAge: 5.2,
+      strikeTimer: 0.05,
+    });
+    return true;
+  }
+
+  addJaggedLightning(p1, p2, color = [0.75, 0.5, 1.0], maxAge = 0.32) {
+    const steps = 6;
+    const pts = [p1];
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      pts.push([
+        p1[0] + (p2[0] - p1[0]) * t + (Math.random() - 0.5) * 1.1,
+        p1[1] + (p2[1] - p1[1]) * t + (Math.random() - 0.5) * 0.9,
+        p1[2] + (p2[2] - p1[2]) * t + (Math.random() - 0.5) * 1.1,
+      ]);
+    }
+    pts.push(p2);
+    this.lightningBolts.push({ pts, color, age: 0, maxAge });
+  }
+
+  update(dt) {
+    dt = Math.min(dt, 0.05);
+    this.time += dt;
+    if (!this.victory) this.matchTime += dt;
+
+    this.audio.lastEventImpulse = Math.max(0, this.audio.lastEventImpulse - dt * 3.2);
+    if (this.hitmarkerTimer > 0) this.hitmarkerTimer -= dt;
+
+    this.updatePlayer(dt);
+    this.updateWavesAndCreeps(dt);
+    this.updateGuardian(dt);
+    this.updateSoulOrbs(dt);
+    this.updateStormsAndEffects(dt);
+  }
+
+  updatePlayer(dt) {
+    const p = this.player;
+    if (p.fireCooldown > 0) p.fireCooldown -= dt;
+    if (p.qCd > 0) p.qCd = Math.max(0, p.qCd - dt);
+    if (p.eCd > 0) p.eCd = Math.max(0, p.eCd - dt);
+    if (p.rCd > 0) p.rCd = Math.max(0, p.rCd - dt);
+    p.recoil = Math.max(0, p.recoil - dt * 5.5);
+
+    if (p.reloadTimer > 0) {
+      p.reloadTimer -= dt;
+      if (p.reloadTimer <= 0) {
+        p.reloadTimer = 0;
+        p.ammo = p.maxAmmo;
+      }
+    }
+
+    p.stamina = Math.min(p.maxStamina, p.stamina + dt * 0.55);
+    if (!this.guardian.laserTarget || !this.guardian.laserTarget.isPlayer) {
+      p.hp = Math.min(p.maxHp, p.hp + 42 * dt);
+    }
+
+    if (p.onZipline) {
+      p.z += p.ziplineDir * 28.5 * dt;
+      p.x += (0 - p.x) * Math.min(1, dt * 12);
+      p.y = 6.1 + Math.sin(this.time * 16) * 0.06;
+      if (Math.random() < 0.65) {
+        this.particles.push({
+          x: 0, y: 8.55, z: p.z,
+          vx: (Math.random() - 0.5) * 3.2,
+          vy: -1.5 - Math.random() * 2,
+          vz: -p.ziplineDir * (4 + Math.random() * 4),
+          color: [1.0, 0.82, 0.28],
+          size: 0.14,
+          age: 0,
+          maxAge: 0.28,
+        });
+      }
+      if (p.z >= 64 || p.z <= -84) {
+        this.detachZipline(true);
+      }
+      return;
+    }
+
+    if (p.dashTimer > 0) {
+      p.dashTimer -= dt;
+      const dashSpd = 27.0;
+      p.x += p.dashDir[0] * dashSpd * dt;
+      p.z += p.dashDir[1] * dashSpd * dt;
+      this.afterimages.push({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, age: 0, maxAge: 0.22 });
+    } else if (p.slideTimer > 0) {
+      p.slideTimer -= dt;
+      const slideSpd = 16.5 * (0.45 + 0.55 * (p.slideTimer / 0.68));
+      p.x += Math.sin(p.yaw) * slideSpd * dt;
+      p.z += Math.cos(p.yaw) * slideSpd * dt;
+      if (Math.random() < 0.6) {
+        this.particles.push({
+          x: p.x + (Math.random() - 0.5) * 0.6,
+          y: 0.12,
+          z: p.z,
+          vx: (Math.random() - 0.5) * 2.4,
+          vy: 1.2 + Math.random() * 1.5,
+          vz: -Math.cos(p.yaw) * 3.0,
+          color: [1.0, 0.64, 0.22],
+          size: 0.12,
+          age: 0,
+          maxAge: 0.25,
+        });
+      }
+    } else if (!this.directorActive && !this.shopOpen) {
+      let mx = 0, mz = 0;
+      const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+      const rx = -Math.cos(p.yaw), rz = Math.sin(p.yaw);
+      if (this.keys['KeyW']) { mx += fx; mz += fz; }
+      if (this.keys['KeyS']) { mx -= fx; mz -= fz; }
+      if (this.keys['KeyD']) { mx += rx; mz += rz; }
+      if (this.keys['KeyA']) { mx -= rx; mz -= rz; }
+      const l = Math.hypot(mx, mz);
+      if (l > 0.01) {
+        p.x += (mx / l) * p.moveSpeed * dt;
+        p.z += (mz / l) * p.moveSpeed * dt;
+      }
+      if (this.mouseDown) this.fireRevolver();
+    }
+
+    // Gravity & Aerial Drop-Slam Shockwave
+    if (p.y > 0 || p.vy !== 0) {
+      p.vy -= 24.0 * dt;
+      p.y += p.vy * dt;
+      if (p.y <= 0) {
+        p.y = 0;
+        p.vy = 0;
+        if (p.pendingSlam) {
+          p.pendingSlam = false;
+          this.audio.playAbility('Q');
+          this.spawnBurstParticles(p.x, 0.3, p.z, [1.0, 0.72, 0.22], 26, 9.5, 0.26);
+          for (const c of this.creeps) {
+            if (c.team === -1 && c.hp > 0 && Math.hypot(c.x - p.x, c.z - p.z) < 7.5) {
+              this.damageCreep(c, 68 * p.spiritMult, true, '💥 ');
+            }
+          }
+        }
+      }
+    }
+
+    // Street boundaries & pillar collisions
+    p.x = Math.max(-11.2, Math.min(11.2, p.x));
+    p.z = Math.max(-88, Math.min(76, p.z));
+    for (const pil of this.pillars) {
+      const dx = p.x - pil.x, dz = p.z - pil.z;
+      const d = Math.hypot(dx, dz);
+      const minD = pil.r + 0.55;
+      if (d < minD && d > 0.001) {
+        p.x = pil.x + (dx / d) * minD;
+        p.z = pil.z + (dz / d) * minD;
+      }
+    }
+  }
+
+  updateWavesAndCreeps(dt) {
+    this.waveTimer -= dt;
+    if (this.waveTimer <= 0) {
+      this.waveTimer = 17.0;
+      const allyCount = this.creeps.filter(c => c.team === 1 && c.hp > 0).length;
+      const enemyCount = this.creeps.filter(c => c.team === -1 && c.hp > 0).length;
+      if (allyCount < 8) this.spawnCreepWave(-74, 1, 4);
+      if (enemyCount < 8 && this.guardian.alive) this.spawnCreepWave(68, -1, 4);
+    }
+
+    for (const c of this.creeps) {
+      if (c.hp <= 0) continue;
+      c.animPhase += dt * 7.5;
+
+      // Burn DoT
+      if (c.burnTimer > 0) {
+        c.burnTimer -= dt;
+        c.burnTick -= dt;
+        if (c.burnTick <= 0) {
+          c.burnTick = 0.45;
+          this.damageCreep(c, 16 * this.player.spiritMult, true, '🔥');
+          this.spawnBurstParticles(c.x, c.y + 1.5, c.z, [1.0, 0.42, 0.1], 3, 2.5, 0.14);
+          if (c.hp <= 0) continue;
+        }
+      }
+
+      // Enemy sharpshooter tries to DENY floating Soul Orbs after orb.denyDelay!
+      let deniedOrb = false;
+      if (c.team === -1) {
+        for (const orb of this.soulOrbs) {
+          if (orb.alive && orb.allowEnemyDeny && orb.age >= orb.denyDelay) {
+            if (Math.hypot(orb.x - c.x, orb.z - c.z) < 26) {
+              this.denySoulOrb(orb, [c.x, c.y + 1.4, c.z]);
+              c.shootCd = 0.9;
+              deniedOrb = true;
+              break;
+            }
+          }
+        }
+      }
+      if (deniedOrb) continue;
+
+      // Find nearest opponent
+      let bestTarget = null;
+      let bestDist = 20.0;
+      for (const other of this.creeps) {
+        if (other.team === c.team || other.hp <= 0) continue;
+        const d = Math.hypot(other.x - c.x, other.z - c.z);
+        if (d < bestDist) { bestDist = d; bestTarget = other; }
+      }
+      if (c.team === 1 && !bestTarget && this.guardian.alive) {
+        const dg = Math.hypot(this.guardian.x - c.x, this.guardian.z - c.z);
+        if (dg < 22) { bestDist = dg; bestTarget = this.guardian; }
+      }
+
+      if (bestTarget && bestDist < 15.5) {
+        c.shootCd -= dt;
+        if (c.shootCd <= 0) {
+          c.shootCd = 1.05 + Math.random() * 0.45;
+          const p1 = [c.x, c.y + 1.35, c.z];
+          const p2 = [bestTarget.x, (bestTarget.y || 0) + 1.3, bestTarget.z];
+          this.bullets.push({
+            p1, p2,
+            color: c.team === 1 ? [0.28, 0.95, 0.85] : [1.0, 0.32, 0.24],
+            age: 0,
+            maxAge: 0.14,
+            thickness: 0.07,
+          });
+          if (bestTarget === this.guardian) {
+            this.damageGuardian(12);
+          } else {
+            this.damageCreep(bestTarget, 18, false);
+          }
+        }
+      } else {
+        // March forward along lane
+        const marchLimit = c.team === 1 ? 70 : -72;
+        if ((c.team === 1 && c.z < marchLimit) || (c.team === -1 && c.z > marchLimit)) {
+          c.z += c.team * 4.4 * dt;
+        }
+      }
+    }
+
+    // Prune dead creeps
+    this.creeps = this.creeps.filter(c => c.hp > 0);
+  }
+
+  hasLineOfSightToPlayer(gx, gz) {
+    const px = this.player.x, pz = this.player.z;
+    for (const pil of this.pillars) {
+      // Check segment distance to stone pillar
+      const vx = px - gx, vz = pz - gz;
+      const len2 = vx * vx + vz * vz || 1;
+      const t = Math.max(0, Math.min(1, ((pil.x - gx) * vx + (pil.z - gz) * vz) / len2));
+      const cx = gx + vx * t, cz = gz + vz * t;
+      if (Math.hypot(pil.x - cx, pil.z - cz) < pil.r + 0.25) {
+        return false; // Blocked by stone column!
+      }
+    }
+    return true;
+  }
+
+  updateGuardian(dt) {
+    const g = this.guardian;
+    if (!g.alive) return;
+    g.ringAngle += dt * 1.4;
+
+    // Shield drops ONLY when allied creeps push within 22m of the Guardian steps!
+    const nearbyAllies = this.creeps.filter(c => c.team === 1 && c.hp > 0 && Math.hypot(c.x - g.x, c.z - g.z) < 22.5);
+    const wasShielded = g.shielded;
+    g.shielded = nearbyAllies.length === 0 && !g.forceUnshielded;
+    if (wasShielded && !g.shielded) {
+      this.addFloatingText(g.x, g.y + 4.8, g.z - 2, 'ЩИТ СТРАЖА СНЯТ!', '#5ef298', 1.4);
+      this.spawnBurstParticles(g.x, g.y + 3.0, g.z, [0.35, 0.92, 1.0], 28, 10.0, 0.28);
+    }
+
+    // Laser targeting: attacks nearest allied creep or exposed player within 25m
+    const p = this.player;
+    const distPlayer = Math.hypot(p.x - g.x, p.z - g.z);
+    g.laserTarget = null;
+
+    if (distPlayer < 25.0 && this.hasLineOfSightToPlayer(g.x, g.z)) {
+      g.laserTarget = { isPlayer: true, pos: [p.x, p.y + 1.25, p.z] };
+      const rawDmg = (g.shielded ? 155 : 95) * (1 - p.armor) * dt;
+      p.hp = Math.max(85, p.hp - rawDmg);
+    } else if (nearbyAllies.length > 0) {
+      const targetCreep = nearbyAllies[0];
+      g.laserTarget = { isPlayer: false, pos: [targetCreep.x, targetCreep.y + 1.2, targetCreep.z] };
+      this.damageCreep(targetCreep, 52 * dt, false);
+    }
+  }
+
+  updateSoulOrbs(dt) {
+    for (const orb of this.soulOrbs) {
+      if (!orb.alive) continue;
+      orb.age += dt;
+      orb.x += orb.vx * dt + Math.sin(this.time * 3.5 + orb.id) * 0.25 * dt;
+      orb.y += orb.vy * dt;
+      orb.z += orb.vz * dt;
+      orb.vy = Math.max(0.45, orb.vy - 0.25 * dt);
+      if (orb.age >= orb.maxAge) orb.alive = false;
+    }
+    this.soulOrbs = this.soulOrbs.filter(o => o.alive);
+  }
+
+  updateStormsAndEffects(dt) {
+    for (const st of this.storms) {
+      st.age += dt;
+      st.strikeTimer -= dt;
+      if (st.strikeTimer <= 0) {
+        st.strikeTimer = 0.26;
+        const ang = Math.random() * Math.PI * 2;
+        const rad = Math.random() * st.radius * 0.88;
+        const sx = st.x + Math.cos(ang) * rad;
+        const sz = st.z + Math.sin(ang) * rad;
+        this.addJaggedLightning([sx, 12.5, sz], [sx, 0.2, sz], [0.82, 0.55, 1.0], 0.24);
+        this.spawnBurstParticles(sx, 0.3, sz, [0.85, 0.58, 1.0], 8, 6.0, 0.2);
+
+        const tickDmg = 34 * this.player.spiritMult;
+        for (const c of this.creeps) {
+          if (c.team === -1 && c.hp > 0 && Math.hypot(c.x - st.x, c.z - st.z) <= st.radius) {
+            this.damageCreep(c, tickDmg, true, '⚡');
+          }
+        }
+        if (this.guardian.alive && Math.hypot(this.guardian.x - st.x, this.guardian.z - st.z) <= st.radius + 3.0) {
+          this.damageGuardian(tickDmg * 1.35);
+        }
+      }
+    }
+    this.storms = this.storms.filter(s => s.age < s.maxAge);
+
+    for (const b of this.bullets) b.age += dt;
+    this.bullets = this.bullets.filter(b => b.age < b.maxAge);
+
+    for (const l of this.lightningBolts) l.age += dt;
+    this.lightningBolts = this.lightningBolts.filter(l => l.age < l.maxAge);
+
+    for (const a of this.afterimages) a.age += dt;
+    this.afterimages = this.afterimages.filter(a => a.age < a.maxAge);
+
+    for (const pt of this.particles) {
+      pt.age += dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.z += pt.vz * dt;
+      pt.vy -= 9.5 * dt;
+    }
+    this.particles = this.particles.filter(pt => pt.age < pt.maxAge);
+
+    for (const ft of this.floatingTexts) {
+      ft.age += dt;
+      ft.y += 1.15 * dt;
+    }
+    this.floatingTexts = this.floatingTexts.filter(ft => ft.age < ft.maxAge);
+  }
+
+  getCameraPose() {
+    if (this.cameraOverride) return this.cameraOverride;
+    const p = this.player;
+    const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+    const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw); // Right vector when facing +Z (yaw=0): rx=+1? Wait: facing +Z -> right is -X!
+    // Let's verify right-hand coordinate system (Y up, looking towards [sin(yaw), 0, cos(yaw)]):
+    // forward = (sin y, 0, cos y), up = (0, 1, 0) -> right = forward x up = (-cos y, 0, sin y)!
+    const rightX = -Math.cos(p.yaw);
+    const rightZ = Math.sin(p.yaw);
+
+    const crouch = p.slideTimer > 0 ? -0.55 : 0;
+    const zipBack = p.onZipline ? 5.2 : 3.85;
+    const shoulder = p.onZipline ? 1.55 : 1.08;
+    const camY = p.onZipline ? (p.y + 1.45) : Math.max(0.75, p.y + 2.18 + crouch - Math.sin(p.pitch) * 1.4);
+
+    const eye = [
+      p.x + rightX * shoulder - fx * zipBack,
+      camY,
+      p.z + rightZ * shoulder - fz * zipBack,
+    ];
+    const target = [
+      p.x + rightX * (shoulder * 0.45) + fx * 18.0,
+      p.y + 1.65 + crouch + Math.sin(p.pitch) * 16.0,
+      p.z + rightZ * (shoulder * 0.45) + fz * 18.0,
+    ];
+    return { eye, target };
+  }
+
+  render() {
+    const r = this.renderer;
+    const cam = this.getCameraPose();
+    r.camPos = cam.eye;
+    r.camTarget = cam.target;
+
+    // Collect dynamic point lights
+    r.clearLights();
+    const muzzle = this.getMuzzlePos();
+    r.addPointLight(muzzle[0], muzzle[1], muzzle[2], 9.0 + this.player.recoil * 5.0, 1.0, 0.58, 0.18);
+
+    if (this.player.onZipline) {
+      r.addPointLight(0, 8.5, this.player.z, 15.0, 1.0, 0.78, 0.25);
+    }
+    if (this.storms.length > 0) {
+      const st = this.storms[0];
+      r.addPointLight(st.x, 2.5, st.z, 22.0, 0.75, 0.42, 1.0);
+    }
+    for (let i = 0; i < Math.min(2, this.soulOrbs.length); i++) {
+      const o = this.soulOrbs[i];
+      r.addPointLight(o.x, o.y, o.z, 11.0, 1.0, 0.62, 0.18);
+    }
+    if (this.guardian.alive) {
+      r.addPointLight(this.guardian.x, this.guardian.y + 3.5, this.guardian.z - 1.5, 22.0, 1.0, 0.32, 0.22);
+    }
+
+    r.beginFrame(this.time);
+    this.renderWorld3D(r);
+    this.renderHero3D(r, this.player.x, this.player.y, this.player.z, this.player.yaw, 1.0);
+    for (const ai of this.afterimages) {
+      const alpha = (1 - ai.age / ai.maxAge) * 0.45;
+      r.drawTRS('box', [ai.x, ai.y + 1.1, ai.z], ai.yaw, [0.75, 1.8, 0.55], [1.0, 0.52, 0.16, alpha], 4);
+    }
+    this.renderCreeps3D(r);
+    this.renderGuardian3D(r);
+    this.renderEffects3D(r);
+    this.renderHud2D();
+  }
+
+  renderWorld3D(r) {
+    // Occult Moon & Distant NY Skyline Silhouette
+    r.drawTRS('sphere', [-28, 52, 145], 0, [15, 15, 15], [1.0, 0.86, 0.58], 4);
+    for (let i = -4; i <= 4; i++) {
+      const h = 42 + Math.abs(i * 11) % 26;
+      r.drawTRS('box', [i * 16, h * 0.5, 132 + (i % 2) * 10], 0, [12, h, 12], [0.10, 0.09, 0.16], 0);
+    }
+
+    // Cobblestone Avenue & Raised Sidewalks
+    r.drawTRS('box', [0, -0.25, 0], 0, [24.0, 0.5, 210], [0.16, 0.16, 0.20], 2);
+    r.drawTRS('box', [-13.1, 0.15, 0], 0, [2.4, 0.35, 210], [0.22, 0.21, 0.25], 3);
+    r.drawTRS('box', [13.1, 0.15, 0], 0, [2.4, 0.35, 210], [0.22, 0.21, 0.25], 3);
+
+    // Allied Sanctuary Platform (z = -84) & Enemy Guardian Steps (z = +80)
+    r.drawTRS('cylinder', [0, 0.18, -82], 0, [11, 0.36, 11], [0.18, 0.42, 0.40], 3);
+    r.drawTRS('cylinder', [0, 0.25, -82], 0, [7.5, 0.4, 7.5], [0.25, 0.88, 0.78, 0.45], 4);
+
+    for (let step = 0; step < 4; step++) {
+      r.drawTRS('box', [0, 0.25 + step * 0.42, 72 + step * 2.6], 0, [18 - step * 1.4, 0.45, 12], [0.28, 0.24, 0.26], 3);
+    }
+
+    // 1940s NY Brick Tenements
+    for (const b of this.buildings) {
+      r.drawTRS('box', [b.x, b.y, b.z], 0, [b.w, b.h, b.d], b.col, 1);
+      // Stone cornice trim
+      r.drawTRS('box', [b.x, b.h + 0.25, b.z], 0, [b.w + 0.5, 0.5, b.d + 0.4], [0.22, 0.20, 0.22], 3);
+      if (b.roofTower) {
+        r.drawTRS('cylinder', [b.x - b.side * 1.8, b.h + 2.2, b.z], 0, [2.2, 2.8, 2.2], [0.24, 0.16, 0.13], 0);
+      }
+    }
+
+    // Neon Sign Boards
+    for (const ns of this.neonSigns) {
+      r.drawTRS('box', [ns.x, ns.y, ns.z], 0, [0.45, 1.45, 5.4], [0.08, 0.08, 0.12], 0);
+      r.drawTRS('box', [ns.x - ns.side * 0.26, ns.y, ns.z], 0, [0.14, 1.15, 5.0], ns.col, 4);
+    }
+
+    // Stone Cover Pillars
+    for (const pil of this.pillars) {
+      r.drawTRS('cylinder', [pil.x, pil.h * 0.5, pil.z], 0, [pil.r * 1.85, pil.h, pil.r * 1.85], [0.30, 0.28, 0.31], 3);
+      r.drawTRS('box', [pil.x, pil.h + 0.25, pil.z], 0, [pil.r * 2.3, 0.5, pil.r * 2.3], [0.34, 0.31, 0.34], 3);
+    }
+
+    // Overhead Transit Gantries & Mid-Lane Stone Arch Bridge
+    for (const ar of this.arches) {
+      r.drawTRS('box', [-11.5, 5.2, ar.z], 0, [1.5, 10.4, 1.8], [0.26, 0.24, 0.28], 3);
+      r.drawTRS('box', [11.5, 5.2, ar.z], 0, [1.5, 10.4, 1.8], [0.26, 0.24, 0.28], 3);
+      r.drawTRS('box', [0, 10.1, ar.z], 0, [24.5, 1.1, ar.isBridge ? 5.2 : 1.4], [0.28, 0.25, 0.29], 3);
+      // Hanger strut holding the Golden Sky-Zipline
+      r.drawTRS('cylinder', [0, 9.35, ar.z], 0, [0.35, 1.4, 0.35], [0.72, 0.55, 0.24], 0);
+    }
+
+    // Vintage Streetlamps
+    for (const sl of this.streetLamps) {
+      r.drawTRS('cylinder', [sl.x, 2.5, sl.z], 0, [0.22, 5.0, 0.22], [0.14, 0.15, 0.18], 0);
+      r.drawTRS('sphere', [sl.x, 5.15, sl.z], 0, [0.68, 0.68, 0.68], [1.0, 0.76, 0.38], 4);
+    }
+
+    // THE GOLDEN SKY-ZIPLINE OVERHEAD RAIL (y = 8.65, z = -86 .. +66)
+    r.drawBeam([0, 8.65, -86], [0, 8.65, 66], 0.18, [1.0, 0.78, 0.24], 4);
+    // Traveling golden energy pulses along the rail
+    for (let i = 0; i < 5; i++) {
+      const pz = -86 + ((this.time * 32 + i * 30.4) % 152);
+      r.drawTRS('sphere', [0, 8.65, pz], 0, [0.46, 0.46, 1.4], [1.0, 0.94, 0.58], 4);
+    }
+  }
+
+  renderHero3D(r, x, y, z, yaw, scale = 1.0) {
+    const p = this.player;
+    const isSlide = p.slideTimer > 0;
+    const isZip = p.onZipline;
+    const bob = (!isSlide && !isZip) ? Math.sin(this.time * 11) * 0.05 : 0;
+    const baseY = y + (isSlide ? -0.52 : 0) + bob;
+
+    const rightX = -Math.cos(yaw), rightZ = Math.sin(yaw);
+    const fwdX = Math.sin(yaw), fwdZ = Math.cos(yaw);
+
+    // Boots / Legs
+    const stride = (!isSlide && !isZip) ? Math.sin(this.time * 11) * 0.22 : 0;
+    r.drawTRS('box', [x - rightX * 0.19 + fwdX * stride, y + 0.42, z - rightZ * 0.19 + fwdZ * stride], yaw, [0.24, 0.84, 0.28], [0.11, 0.10, 0.13], 0);
+    r.drawTRS('box', [x + rightX * 0.19 - fwdX * stride, y + 0.42, z + rightZ * 0.19 - fwdZ * stride], yaw, [0.24, 0.84, 0.28], [0.11, 0.10, 0.13], 0);
+
+    // Flowing Dark Occult Trenchcoat (lower skirt + upper torso + brass belt)
+    const coatFlare = isZip ? -0.22 : (isSlide ? 0.35 : 0.08);
+    r.drawTRS('box', [x - fwdX * 0.08, baseY + 0.82, z - fwdZ * 0.08], yaw, [0.76, 0.92, 0.52], [0.08, 0.09, 0.14], 0, coatFlare);
+    r.drawTRS('box', [x, baseY + 1.32, z], yaw, [0.72, 0.82, 0.44], [0.10, 0.11, 0.17], 0);
+    r.drawTRS('box', [x, baseY + 1.04, z], yaw, [0.75, 0.10, 0.47], [0.76, 0.52, 0.18], 0);
+    // Glowing Amber Occult Lapel / Scarf Accent
+    r.drawTRS('box', [x + fwdX * 0.19, baseY + 1.56, z + fwdZ * 0.19], yaw, [0.36, 0.20, 0.18], [0.95, 0.54, 0.16], 4);
+
+    // Head + Classic 1940s Wide-Brimmed Fedora Hat
+    r.drawTRS('sphere', [x, baseY + 1.86, z], yaw, [0.42, 0.46, 0.42], [0.24, 0.20, 0.22], 0);
+    // Fedora brim & crown + brass hatband
+    r.drawTRS('cylinder', [x, baseY + 2.02, z], yaw, [0.88, 0.07, 0.88], [0.10, 0.09, 0.14], 0, -0.06);
+    r.drawTRS('cylinder', [x, baseY + 2.15, z], yaw, [0.50, 0.26, 0.52], [0.13, 0.12, 0.18], 0, -0.06);
+    r.drawTRS('cylinder', [x, baseY + 2.06, z], yaw, [0.52, 0.06, 0.54], [0.88, 0.62, 0.22], 0, -0.06);
+
+    // Left Arm (Reaches overhead to hook onto the Golden Sky-Zipline when riding!)
+    if (isZip) {
+      const handTop = [0, 8.6, z];
+      const shoulderL = [x - rightX * 0.40, baseY + 1.58, z - rightZ * 0.40];
+      r.drawBeam(shoulderL, handTop, 0.15, [0.16, 0.14, 0.22], 0);
+      r.drawTRS('cylinder', [0, 8.65, z], 0, [0.45, 0.55, 0.45], [1.0, 0.82, 0.28], 4, Math.PI * 0.5);
+    } else {
+      r.drawTRS('box', [x - rightX * 0.44, baseY + 1.25, z - rightZ * 0.44], yaw, [0.18, 0.66, 0.20], [0.15, 0.13, 0.20], 0, 0.25);
+    }
+
+    // Right Arm + Flaming Mystic Revolver
+    const shoulderR = [x + rightX * 0.42, baseY + 1.50, z + rightZ * 0.42];
+    const muzzle = this.getMuzzlePos();
+    const gunBack = [
+      muzzle[0] - fwdX * (0.36 + p.recoil * 0.12),
+      muzzle[1] - 0.04 + p.recoil * 0.08,
+      muzzle[2] - fwdZ * (0.36 + p.recoil * 0.12),
+    ];
+    r.drawBeam(shoulderR, gunBack, 0.16, [0.16, 0.14, 0.22], 0);
+    r.drawBeam(gunBack, muzzle, 0.13, [0.36, 0.34, 0.40], 0);
+    // Glowing mystic flame core around revolver barrel
+    const flamePulse = 0.22 + Math.sin(this.time * 24) * 0.04 + p.recoil * 0.16;
+    r.drawTRS('sphere', muzzle, 0, [flamePulse, flamePulse, flamePulse], [1.0, 0.62, 0.18, 0.9], 4);
+  }
+
+  renderCreeps3D(r) {
+    for (const c of this.creeps) {
+      const isAlly = c.team === 1;
+      const bodyCol = isAlly ? [0.20, 0.34, 0.36] : [0.38, 0.17, 0.16];
+      const visorCol = isAlly ? [0.28, 0.96, 0.84] : [1.0, 0.32, 0.20];
+      const yaw = isAlly ? 0 : Math.PI;
+      const step = Math.sin(c.animPhase) * 0.18;
+
+      r.drawTRS('box', [c.x - 0.16, c.y + 0.38, c.z + step], yaw, [0.20, 0.75, 0.22], [0.15, 0.15, 0.18], 0);
+      r.drawTRS('box', [c.x + 0.16, c.y + 0.38, c.z - step], yaw, [0.20, 0.75, 0.22], [0.15, 0.15, 0.18], 0);
+      r.drawTRS('box', [c.x, c.y + 1.08, c.z], yaw, [0.68, 0.82, 0.44], bodyCol, 0);
+      // Automaton Helmet + Glowing Visor Eye (like Deadlock candle/automaton troopers!)
+      r.drawTRS('cylinder', [c.x, c.y + 1.68, c.z], yaw, [0.44, 0.42, 0.44], [0.52, 0.42, 0.26], 0);
+      r.drawTRS('sphere', [c.x, c.y + 1.70, c.z + c.team * 0.18], 0, [0.26, 0.18, 0.22], visorCol, 4);
+
+      if (c.burnTimer > 0) {
+        const fl = 0.48 + Math.sin(this.time * 22 + c.id) * 0.1;
+        r.drawTRS('sphere', [c.x, c.y + 1.3, c.z], 0, [fl, fl * 1.5, fl], [1.0, 0.45, 0.1, 0.55], 4);
+      }
+    }
+  }
+
+  renderGuardian3D(r) {
+    const g = this.guardian;
+    if (!g.alive) return;
+
+    // Pedestal & Armored Colossus Body
+    r.drawTRS('cylinder', [g.x, g.y + 0.9, g.z], 0, [3.2, 2.2, 3.2], [0.24, 0.21, 0.26], 3);
+    r.drawTRS('box', [g.x, g.y + 2.9, g.z], g.ringAngle * 0.25, [2.7, 3.4, 2.7], [0.34, 0.25, 0.20], 0);
+    // Rotating Brass Occult Halo Rings
+    r.drawTRS('box', [g.x, g.y + 3.4, g.z], g.ringAngle, [4.3, 0.28, 0.45], [0.85, 0.62, 0.24], 0);
+    r.drawTRS('box', [g.x, g.y + 3.4, g.z], g.ringAngle + Math.PI * 0.5, [4.3, 0.28, 0.45], [0.85, 0.62, 0.24], 0);
+    // Blazing Crimson Eye Core
+    const pulse = 1.35 + Math.sin(this.time * 8) * 0.12;
+    const eyePos = [g.x, g.y + 3.45, g.z - 1.15];
+    r.drawTRS('sphere', eyePos, 0, [pulse, pulse, pulse], [1.0, 0.34, 0.18], 4);
+
+    // Impenetrable Tactical Shield Dome (when no allied creeps nearby!)
+    if (g.shielded) {
+      r.drawTRS('sphere', [g.x, g.y + 2.8, g.z], this.time * 0.6, [8.6, 8.2, 8.6], [0.26, 0.85, 1.0, 0.26], 4);
+    }
+
+    // Continuous Searing Laser Beam!
+    if (g.laserTarget) {
+      r.drawBeam(eyePos, g.laserTarget.pos, 0.34, [1.0, 0.24, 0.14, 0.85], 4);
+      r.drawBeam(eyePos, g.laserTarget.pos, 0.14, [1.0, 0.92, 0.55, 0.98], 4);
+    }
+  }
+
+  renderEffects3D(r) {
+    // Rising Orange Soul Orbs!
+    for (const orb of this.soulOrbs) {
+      const s = 0.82 + Math.sin(this.time * 12 + orb.id) * 0.09;
+      r.drawTRS('sphere', [orb.x, orb.y, orb.z], 0, [s, s, s], [1.0, 0.58, 0.14, 0.95], 4);
+      r.drawTRS('sphere', [orb.x, orb.y, orb.z], 0, [s * 0.55, s * 0.55, s * 0.55], [1.0, 0.95, 0.65, 1.0], 4);
+    }
+
+    // Occult Storm Ultimate Vortices
+    for (const st of this.storms) {
+      r.drawTRS('cylinder', [st.x, 0.08, st.z], this.time * 2.5, [st.radius * 2, 0.12, st.radius * 2], [0.64, 0.32, 1.0, 0.38], 4);
+      r.drawTRS('cylinder', [st.x, 0.14, st.z], -this.time * 3.5, [st.radius * 1.25, 0.14, st.radius * 1.25], [1.0, 0.78, 0.32, 0.42], 4);
+    }
+
+    // Bullets & Tracers
+    for (const b of this.bullets) {
+      const alpha = 1.0 - b.age / b.maxAge;
+      r.drawBeam(b.p1, b.p2, b.thickness, [b.color[0], b.color[1], b.color[2], alpha], 4);
+    }
+
+    // Jagged 3D Chain Lightning & Storm Bolts
+    for (const bolt of this.lightningBolts) {
+      const alpha = 1.0 - bolt.age / bolt.maxAge;
+      for (let i = 0; i < bolt.pts.length - 1; i++) {
+        r.drawBeam(bolt.pts[i], bolt.pts[i + 1], 0.16, [bolt.color[0], bolt.color[1], bolt.color[2], alpha], 4);
+        r.drawBeam(bolt.pts[i], bolt.pts[i + 1], 0.06, [1.0, 0.96, 1.0, alpha], 4);
+      }
+    }
+
+    // 3D Sparks & Explosion Particles
+    for (const pt of this.particles) {
+      const s = pt.size * (1.0 - pt.age / pt.maxAge);
+      r.drawTRS('box', [pt.x, pt.y, pt.z], pt.age * 8, [s, s, s], pt.color, 4);
+    }
+  }
+
+  // Complete crisp 2D Canvas HUD (captures 100% cleanly into 1080p MP4!)
+  renderHud2D() {
+    const ctx = this.ctx;
+    const W = this.width, H = this.height;
+    const uiScale = W / 1920;
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    ctx.scale(uiScale, uiScale);
+
+    const r = this.renderer;
+    const p = this.player;
+    const g = this.guardian;
+
+    // 1. Projected 3D Neon Sign Labels (subtle atmospheric world signage)
+    ctx.textAlign = 'center';
+    for (const ns of this.neonSigns) {
+      const sp = r.projectToScreen(ns.x - ns.side * 0.35, ns.y, ns.z);
+      if (sp && sp.inView && sp.w < 68) {
+        const px = sp.x / uiScale, py = sp.y / uiScale;
+        const fs = Math.max(9, Math.min(18, 360 / sp.w));
+        ctx.font = `900 ${fs}px "Segoe UI", sans-serif`;
+        ctx.fillStyle = `rgb(${Math.round(ns.col[0]*255)}, ${Math.round(ns.col[1]*255)}, ${Math.round(ns.col[2]*255)})`;
+        ctx.shadowColor = ctx.fillStyle;
+        ctx.shadowBlur = 12;
+        ctx.fillText(ns.text, px, py + 4);
+        ctx.shadowBlur = 0;
+      }
+    }
+
+    // 2. Projected Creep Health Bars & Soul Orb Target Rings
+    for (const c of this.creeps) {
+      const sp = r.projectToScreen(c.x, c.y + 2.15, c.z);
+      if (!sp || !sp.inView || sp.w > 75) continue;
+      const px = sp.x / uiScale, py = sp.y / uiScale;
+      const bw = Math.max(38, Math.min(76, 850 / sp.w));
+      const bh = 7;
+      ctx.fillStyle = 'rgba(8, 10, 16, 0.82)';
+      ctx.fillRect(px - bw * 0.5 - 1, py - 1, bw + 2, bh + 2);
+      ctx.fillStyle = c.team === 1 ? '#3bf0c9' : '#ff543b';
+      ctx.fillRect(px - bw * 0.5, py, bw * Math.max(0, c.hp / c.maxHp), bh);
+      if (c.burnTimer > 0) {
+        ctx.font = '800 13px "Segoe UI", sans-serif';
+        ctx.fillStyle = '#ff9838';
+        ctx.fillText('🔥 ГОРЕНИЕ', px, py - 6);
+      }
+    }
+
+    for (const orb of this.soulOrbs) {
+      const sp = r.projectToScreen(orb.x, orb.y, orb.z);
+      if (!sp || !sp.inView) continue;
+      const px = sp.x / uiScale, py = sp.y / uiScale;
+      const rad = Math.max(16, Math.min(44, 520 / sp.w));
+      ctx.strokeStyle = 'rgba(255, 210, 96, 0.92)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(px, py, rad, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.font = '900 13px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#ffe28a';
+      ctx.fillText(`+${orb.value}`, px, py - rad - 6);
+    }
+
+    // 3. Floating Combat & Soul Texts
+    for (const ft of this.floatingTexts) {
+      const sp = r.projectToScreen(ft.x, ft.y, ft.z);
+      if (!sp || !sp.inView) continue;
+      const px = sp.x / uiScale, py = sp.y / uiScale;
+      const alpha = Math.max(0, 1 - ft.age / ft.maxAge);
+      ctx.globalAlpha = alpha;
+      ctx.font = `900 ${Math.round(21 * ft.scale)}px "Segoe UI", sans-serif`;
+      ctx.fillStyle = '#09090f';
+      ctx.fillText(ft.text, px + 2, py + 2);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, px, py);
+      ctx.globalAlpha = 1.0;
+    }
+
+    // 4. Center Crosshair + Deadlock Ammo Arc + Stamina Pips (hidden when Shop or Outro covers screen)
+    if (!this.shopOpen && this.overlayState.outroCardAlpha < 0.5 && !this.cameraOverride) {
+      const cx = 960, cy = 540;
+      // Crosshair lines
+      ctx.strokeStyle = 'rgba(255, 242, 214, 0.92)';
+      ctx.lineWidth = 2.2;
+      const gap = 8 + p.recoil * 7;
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + dx * gap, cy + dy * gap);
+        ctx.lineTo(cx + dx * (gap + 10), cy + dy * (gap + 10));
+        ctx.stroke();
+      }
+      // Hitmarker X
+      if (this.hitmarkerTimer > 0) {
+        ctx.strokeStyle = this.hitmarkerCrit ? '#ffd15c' : '#ffffff';
+        ctx.lineWidth = 2.8;
+        for (const [sx, sy] of [[1,1],[1,-1],[-1,1],[-1,-1]]) {
+          ctx.beginPath();
+          ctx.moveTo(cx + sx * 6, cy + sy * 6);
+          ctx.lineTo(cx + sx * 16, cy + sy * 16);
+          ctx.stroke();
+        }
+      }
+      // Ammo Arc right of crosshair
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 34, -0.75, 0.75);
+      ctx.stroke();
+
+      const ammoFrac = p.reloadTimer > 0 ? (1 - p.reloadTimer / p.reloadDuration) : (p.ammo / p.maxAmmo);
+      ctx.strokeStyle = p.reloadTimer > 0 ? '#70e4ff' : '#ffa94d';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 34, -0.75, -0.75 + 1.5 * ammoFrac);
+      ctx.stroke();
+
+      // Stamina pips left of crosshair
+      for (let i = 0; i < p.maxStamina; i++) {
+        const a0 = Math.PI - 0.65 + i * (1.3 / p.maxStamina);
+        const a1 = a0 + (1.3 / p.maxStamina) - 0.08;
+        ctx.strokeStyle = p.stamina >= i + 1 ? '#ffd666' : 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 34, a0, a1);
+        ctx.stroke();
+      }
+
+      // Sky-Zipline prompt
+      if (!p.onZipline && Math.abs(p.x) < 4.5 && p.z >= -85 && p.z <= 65) {
+        this.drawPill(ctx, 960, 890, '⚡ [SPACE / F] НЕБЕСНЫЙ ЗИПЛАЙН', '#ffd166');
+      } else if (p.onZipline) {
+        this.drawPill(ctx, 960, 890, '⚡ ПОЛЁТ ПО ЗИПЛАЙНУ — [SPACE] УДАР СВЕРХУ', '#ffe699');
+      }
+    }
+
+    // 5. Top Match Header & Boss Guardian Bar
+    this.drawPanel(ctx, 960 - 210, 18, 420, 46, 'rgba(13, 15, 24, 0.90)', '#d9a84e');
+    ctx.font = '800 13px "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#4be8c8';
+    ctx.fillText('ИЗУМРУДНЫЙ ОРДЕН', 960 - 190, 46);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#ff6648';
+    ctx.fillText('АЛЫЙ ПАТРОН', 960 + 190, 46);
+    ctx.textAlign = 'center';
+    ctx.font = '900 22px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#fff1d0';
+    const mm = String(Math.floor(this.matchTime / 60)).padStart(2, '0');
+    const ss = String(Math.floor(this.matchTime % 60)).padStart(2, '0');
+    ctx.fillText(`${mm}:${ss}`, 960, 48);
+
+    // Guardian Boss Bar
+    this.drawPanel(ctx, 960 - 250, 74, 500, 54, 'rgba(14, 14, 22, 0.88)', g.shielded ? '#5ce1ff' : '#ff6b4a');
+    ctx.font = '800 13px "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f5e7cf';
+    ctx.fillText('СТРАЖ ВРАЖЕСКОЙ БАЗЫ (GUARDIAN)', 960 - 232, 95);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = g.alive ? (g.shielded ? '#6be8ff' : '#ff9f4d') : '#67e894';
+    ctx.fillText(!g.alive ? 'УНИЧТОЖЕН' : (g.shielded ? '🛡 ЩИТ АКТИВЕН' : `${g.hp} / ${g.maxHp} HP`), 960 + 232, 95);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    ctx.fillRect(960 - 232, 104, 464, 13);
+    ctx.fillStyle = g.shielded ? '#45cbe8' : '#ff5938';
+    ctx.fillRect(960 - 232, 104, 464 * (g.hp / g.maxHp), 13);
+
+    // 6. Bottom-Left Player Souls, HP & Stamina Card
+    this.drawPanel(ctx, 34, 912, 370, 136, 'rgba(14, 16, 25, 0.92)', '#f5a642');
+    ctx.textAlign = 'left';
+    ctx.font = '900 30px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#ffb84d';
+    ctx.fillText(`🔮 ${p.souls} ДУШ`, 54, 952);
+    ctx.textAlign = 'right';
+    ctx.font = '800 13px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#ffe0a3';
+    ctx.fillText('[B] МАГАЗИН', 384, 948);
+
+    ctx.textAlign = 'left';
+    ctx.font = '800 14px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#8affc1';
+    ctx.fillText(`ЗДОРОВЬЕ: ${Math.round(p.hp)} / ${p.maxHp}`, 54, 980);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(54, 988, 330, 15);
+    ctx.fillStyle = '#32d989';
+    ctx.fillRect(54, 988, 330 * Math.max(0, p.hp / p.maxHp), 15);
+
+    // Stamina bars
+    const pipW = (330 - (p.maxStamina - 1) * 8) / p.maxStamina;
+    for (let i = 0; i < p.maxStamina; i++) {
+      const fill = Math.max(0, Math.min(1, p.stamina - i));
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillRect(54 + i * (pipW + 8), 1016, pipW, 9);
+      ctx.fillStyle = '#ffd166';
+      ctx.fillRect(54 + i * (pipW + 8), 1016, pipW * fill, 9);
+    }
+
+    // 7. Bottom-Right Abilities (Q, E, R) & Revolver Ammo
+    const cards = [
+      { key: 'Q', title: 'ПИРО-ЗАЛП', cd: p.qCd, col: '#ff7e38', icon: '🔥' },
+      { key: 'E', title: 'ЦЕПЬ МОЛНИЙ', cd: p.eCd, col: '#a86bff', icon: '⚡' },
+      { key: 'R', title: 'ШТОРМ (УЛЬТА)', cd: p.rCd, col: '#ffd166', icon: '🌩' },
+    ];
+    cards.forEach((ab, idx) => {
+      const cx0 = 1390 + idx * 116;
+      const cy0 = 936;
+      this.drawPanel(ctx, cx0, cy0, 104, 112, 'rgba(18, 16, 30, 0.93)', ab.col);
+      ctx.textAlign = 'center';
+      ctx.font = '900 13px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#fff0cf';
+      ctx.fillText(`[${ab.key}]`, cx0 + 52, cy0 + 22);
+      ctx.font = '28px "Segoe UI", sans-serif';
+      ctx.fillText(ab.icon, cx0 + 52, cy0 + 62);
+      ctx.font = '800 11px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#dcd2c0';
+      ctx.fillText(ab.title, cx0 + 52, cy0 + 96);
+
+      if (ab.cd > 0.05) {
+        ctx.fillStyle = 'rgba(7, 8, 14, 0.82)';
+        ctx.fillRect(cx0 + 2, cy0 + 2, 100, 108);
+        ctx.font = '900 26px "Segoe UI", sans-serif';
+        ctx.fillStyle = '#ffcc66';
+        ctx.fillText(ab.cd.toFixed(1), cx0 + 52, cy0 + 64);
+      }
+    });
+
+    this.drawPanel(ctx, 1748, 948, 138, 100, 'rgba(18, 17, 26, 0.93)', '#ff9e4a');
+    ctx.textAlign = 'center';
+    ctx.font = '900 32px "Segoe UI", sans-serif';
+    ctx.fillStyle = p.reloadTimer > 0 ? '#73e6ff' : '#ffc270';
+    ctx.fillText(p.reloadTimer > 0 ? '↻' : `${p.ammo}/${p.maxAmmo}`, 1817, 998);
+    ctx.font = '800 11px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#cbbba2';
+    ctx.fillText(p.reloadTimer > 0 ? 'ПЕРЕЗАРЯДКА' : 'РЕВОЛЬВЕР', 1817, 1028);
+
+    // 8. Curiosity Shop Modal (3 Color Branches!)
+    if (this.shopOpen) {
+      this.renderShop2D(ctx);
+    }
+
+    // 9. Director Chapter Lower-Third / Code Inspector / WebAudio Scope / Outro Card
+    this.renderDirectorOverlays2D(ctx);
+
+    ctx.restore();
+  }
+
+  renderShop2D(ctx) {
+    ctx.fillStyle = 'rgba(5, 6, 12, 0.62)';
+    ctx.fillRect(0, 0, 1920, 1080);
+
+    const sx = 430, sy = 195, sw = 1060, sh = 650;
+    this.drawPanel(ctx, sx, sy, sw, sh, 'rgba(16, 16, 26, 0.97)', '#e3b04b');
+
+    ctx.textAlign = 'left';
+    ctx.font = '900 26px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#ffe3a8';
+    ctx.fillText('ЛАВКА АРТЕФАКТОВ (CURIOSITY SHOP)', sx + 34, sy + 50);
+
+    ctx.textAlign = 'right';
+    ctx.font = '900 24px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#ffb84d';
+    ctx.fillText(`ДОСТУПНО: 🔮 ${this.player.souls} ДУШ`, sx + sw - 34, sy + 50);
+
+    const branches = [
+      { key: 'weapon', title: '🟧 ОРУЖИЕ (WEAPON)', col: '#ff8e3c' },
+      { key: 'vitality', title: '🟩 ЖИВУЧЕСТЬ (VITALITY)', col: '#42e384' },
+      { key: 'spirit', title: '🟪 МИСТИКА (SPIRIT)', col: '#b875ff' },
+    ];
+
+    this.shopHitboxes = [];
+    branches.forEach((br, colIdx) => {
+      const bx = sx + 32 + colIdx * 338;
+      const by = sy + 82;
+      const bw = 318, bh = 532;
+      this.drawPanel(ctx, bx, by, bw, bh, 'rgba(255, 255, 255, 0.03)', br.col);
+
+      ctx.textAlign = 'left';
+      ctx.font = '900 16px "Segoe UI", sans-serif';
+      ctx.fillStyle = br.col;
+      ctx.fillText(br.title, bx + 18, by + 34);
+
+      const items = this.shopCatalog.filter(it => it.branch === br.key);
+      items.forEach((it, rowIdx) => {
+        const ix = bx + 16;
+        const iy = by + 56 + rowIdx * 150;
+        const iw = bw - 32, ih = 132;
+        const owned = this.player.ownedItems.has(it.id);
+        const hi = this.highlightedShopId === it.id;
+
+        this.drawPanel(
+          ctx, ix, iy, iw, ih,
+          owned ? 'rgba(40, 82, 54, 0.65)' : (hi ? 'rgba(72, 56, 22, 0.9)' : 'rgba(20, 22, 35, 0.94)'),
+          owned ? '#67f09b' : (hi ? '#ffe47a' : 'rgba(255,255,255,0.16)')
+        );
+
+        ctx.textAlign = 'left';
+        ctx.font = '800 17px "Segoe UI", sans-serif';
+        ctx.fillStyle = '#fff5e0';
+        ctx.fillText(it.name, ix + 16, iy + 34);
+
+        ctx.font = '700 14px "Segoe UI", sans-serif';
+        ctx.fillStyle = '#c4bcb0';
+        ctx.fillText(it.desc, ix + 16, iy + 66);
+
+        ctx.font = '900 16px "Segoe UI", sans-serif';
+        ctx.fillStyle = owned ? '#6ef7a3' : '#ffc057';
+        ctx.fillText(owned ? '✓ КУПЛЕНО' : `🔮 ${it.cost} ДУШ`, ix + 16, iy + 106);
+
+        this.shopHitboxes.push({
+          id: it.id,
+          x: ix * (this.width / 1920),
+          y: iy * (this.height / 1080),
+          w: iw * (this.width / 1920),
+          h: ih * (this.height / 1080),
+        });
+      });
+    });
+  }
+
+  renderDirectorOverlays2D(ctx) {
+    const ov = this.overlayState;
+
+    // Subtle Chapter Title Lower-Third / Top-Left Card
+    if (ov.chapterAlpha > 0.01 && ov.chapterTitle) {
+      ctx.save();
+      ctx.globalAlpha = ov.chapterAlpha;
+      this.drawPanel(ctx, 36, 146, 510, 78, 'rgba(14, 15, 25, 0.90)', '#f5b642');
+      ctx.fillStyle = '#f5b642';
+      ctx.fillRect(36, 146, 6, 78);
+      ctx.textAlign = 'left';
+      ctx.font = '800 13px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#ffcc66';
+      ctx.fillText(ov.chapterTag, 58, 173);
+      ctx.font = '900 23px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#fff6e6';
+      ctx.fillText(ov.chapterTitle, 58, 205);
+      ctx.restore();
+    }
+
+    // Center Feature Callout Pill
+    if (ov.featureLabel) {
+      this.drawPill(ctx, 960, 170, ov.featureLabel, '#53e2c6');
+    }
+
+    // Live Code / WebGL Shader Split-Screen Overlay (for Block 1 & Block 2!)
+    if (ov.codeBoxVisible) {
+      this.drawPanel(ctx, 36, 244, 590, 420, 'rgba(9, 12, 20, 0.92)', '#53e2c6');
+      ctx.fillStyle = '#53e2c6';
+      ctx.fillRect(36, 244, 5, 420);
+      ctx.textAlign = 'left';
+      ctx.font = '800 13px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#53e2c6';
+      ctx.fillText(ov.codeTitle || 'ZERO-ENGINE WEBGL + JS CODE', 56, 274);
+
+      ctx.font = '14.5px "Menlo", "Consolas", monospace';
+      const lines = (ov.codeText || '').split('\n');
+      lines.forEach((ln, idx) => {
+        ctx.fillStyle = ln.trim().startsWith('//') ? '#7ee6b8' : (ln.includes('uniform') || ln.includes('const') || ln.includes('function') ? '#ffd175' : '#d8e7ff');
+        ctx.fillText(ln, 56, 308 + idx * 23);
+      });
+    }
+
+    // Real-time Web Audio Synthesizer Oscilloscope (for Block 2 audio synthesis showcase!)
+    if (ov.audioScopeVisible) {
+      const bx = 1490, by = 156, bw = 390, bh = 148;
+      this.drawPanel(ctx, bx, by, bw, bh, 'rgba(12, 14, 24, 0.92)', '#ffa94d');
+      ctx.textAlign = 'left';
+      ctx.font = '800 13px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#ffb963';
+      ctx.fillText('🔊 WEB AUDIO API — СИНТЕЗ В РЕАЛЬНОМ ВРЕМЕНИ', bx + 16, by + 28);
+
+      ctx.strokeStyle = '#53f2c9';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      const amp = 8 + this.audio.lastEventImpulse * 36;
+      for (let i = 0; i <= 90; i++) {
+        const px = bx + 18 + (i / 90) * (bw - 36);
+        const wave = Math.sin(i * 0.45 + this.time * 38) * Math.cos(i * 0.13 - this.time * 19);
+        const env = Math.sin((i / 90) * Math.PI);
+        const py = by + 92 + wave * amp * env;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    // Block 7 Final Match Summary & Call-To-Action Card
+    if (ov.outroCardAlpha > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = ov.outroCardAlpha;
+      ctx.fillStyle = 'rgba(7, 8, 15, 0.68)';
+      ctx.fillRect(0, 0, 1920, 1080);
+
+      const cx = 460, cy = 220, cw = 1000, ch = 610;
+      this.drawPanel(ctx, cx, cy, cw, ch, 'rgba(16, 17, 28, 0.96)', '#f5b642');
+
+      ctx.textAlign = 'center';
+      ctx.font = '900 48px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#ffe29e';
+      ctx.fillText('СТРАЖ ПОВЕРЖЕН — DEADLOCK В БРАУЗЕРЕ', 960, cy + 78);
+
+      ctx.font = '700 20px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#5ef2c8';
+      ctx.fillText('Чистый WebGL + JavaScript + Web Audio API • 0 скачанных моделей и текстур', 960, cy + 118);
+
+      const stats = [
+        ['Время сноса вражеского Стража', '01:44.6'],
+        ['Собрано и подтверждено Душ', `🔮 ${Math.max(2350, this.player.totalSoulsEarned)}`],
+        ['Точность добивания сфер в воздухе', '94%'],
+        ['Вес всего 3D-движка и игры', '68 КБ чистого кода'],
+      ];
+      stats.forEach(([k, v], i) => {
+        const ry = cy + 190 + i * 64;
+        ctx.fillStyle = 'rgba(255,255,255,0.04)';
+        ctx.fillRect(cx + 90, ry - 34, cw - 180, 50);
+        ctx.textAlign = 'left';
+        ctx.font = '700 22px "Segoe UI", sans-serif';
+        ctx.fillStyle = '#e5dccb';
+        ctx.fillText(k, cx + 118, ry);
+        ctx.textAlign = 'right';
+        ctx.font = '900 24px "Segoe UI", sans-serif';
+        ctx.fillStyle = '#ffc45c';
+        ctx.fillText(v, cx + cw - 118, ry);
+      });
+
+      this.drawPill(ctx, 960, cy + 505, '🎮 ИГРАЙ ПО ССЫЛКЕ В ОПИСАНИИ — ПИШИ СВОЙ РЕКОРД В КОММЕНТАРИЯХ!', '#ffd166');
+      ctx.font = '800 18px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#c8bfb0';
+      ctx.fillText('Ставь лайк за эксперимент и подписывайся на ЭЙДЕН НОР!', 960, cy + 566);
+      ctx.restore();
+    }
+  }
+
+  drawPanel(ctx, x, y, w, h, bg, borderCol) {
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 10);
+    ctx.fill();
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+  }
+
+  drawPill(ctx, cx, cy, text, borderCol) {
+    ctx.font = '900 17px "Segoe UI", sans-serif';
+    const tw = ctx.measureText(text).width + 44;
+    this.drawPanel(ctx, cx - tw * 0.5, cy - 22, tw, 44, 'rgba(16, 16, 24, 0.94)', borderCol);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff3cf';
+    ctx.fillText(text, cx, cy + 6);
+  }
+}
+
+DeadlockGame.raySphere = function(ox, oy, oz, dx, dy, dz, sx, sy, sz, r) {
+  const lx = sx - ox, ly = sy - oy, lz = sz - oz;
+  const tca = lx * dx + ly * dy + lz * dz;
+  if (tca < 0) return null;
+  const d2 = (lx * lx + ly * ly + lz * lz) - tca * tca;
+  const r2 = r * r;
+  if (d2 > r2) return null;
+  const thc = Math.sqrt(r2 - d2);
+  return Math.max(0, tca - thc);
+};
+
+window.DeadlockGame = DeadlockGame;

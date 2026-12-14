@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DEADLOCK В БРАУЗЕРЕ — Чистый WebGL + JS (ЭЙДЕН НОР)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="glCanvas" width="1920" height="1080"></canvas>
+    <canvas id="hudCanvas" width="1920" height="1080"></canvas>
+
+    <!-- Playable Start Screen (hidden automatically in ?render=1 or ?director=1 mode) -->
+    <div id="startOverlay">
+      <div class="heroTitle">CURSED APPLE: DEADLOCK JS</div>
+      <div class="heroSub">
+        Трёхмерный браузерный экшен-MOBA с нуля без игровых движков, сторонних моделей и текстур.<br/>
+        Небесный зиплайн, подтверждение душ, лавка артефактов, 3 скилла и штурм Стража.
+      </div>
+      <div class="controlsGrid">
+        <div><b>WASD</b> — Движение</div>
+        <div><b>ЛКМ / V</b> — Выстрел / Перезарядка</div>
+        <div><b>SPACE / F</b> — Небесный Зиплайн</div>
+        <div><b>SHIFT</b> — Огненный рывок</div>
+        <div><b>CTRL / C</b> — Подкат</div>
+        <div><b>B</b> — Лавка артефактов</div>
+        <div><b>Q (1)</b> — Пиромантический залп</div>
+        <div><b>E (2)</b> — Цепная молния</div>
+        <div><b>R (3)</b> — Оккультный шторм</div>
+      </div>
+      <button class="playBtn" id="playBtn">ИГРАТЬ В БРАУЗЕРЕ</button>
+    </div>
+  </div>
+
+  <script src="audio.js"></script>
+  <script src="engine3d.js"></script>
+  <script src="game.js"></script>
+  <script src="director.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const isRenderMode = Boolean(window.FORCE_RENDER_MODE) || params.get('render') === '1';
+    const isDirectorDemo = params.get('director') === '1';
+
+    const glCanvas = document.getElementById('glCanvas');
+    const hudCanvas = document.getElementById('hudCanvas');
+    const startOverlay = document.getElementById('startOverlay');
+    const playBtn = document.getElementById('playBtn');
+
+    const audio = new DeadlockAudio();
+    const game = new DeadlockGame(glCanvas, hudCanvas, audio);
+    window.deadlockGame = game;
+
+    if (isRenderMode || isDirectorDemo) {
+      startOverlay.style.display = 'none';
+      game.directorActive = true;
+      game.resize(1920, 1080);
+      const director = new DeadlockDirector(game);
+      window.deadlockDirector = director;
+
+      if (isDirectorDemo) {
+        let last = performance.now();
+        const loop = (now) => {
+          const dt = Math.min(0.05, (now - last) / 1000);
+          last = now;
+          director.step(dt);
+          if (game.time < director.totalDuration) requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+      } else {
+        // Deterministic frame-by-frame render API for 1080p MP4 export!
+        const compCanvas = document.createElement('canvas');
+        compCanvas.width = 1920;
+        compCanvas.height = 1080;
+        const compCtx = compCanvas.getContext('2d');
+
+        window.stepAndCaptureFrame = (dt) => {
+          director.step(dt);
+          compCtx.drawImage(glCanvas, 0, 0);
+          compCtx.drawImage(hudCanvas, 0, 0);
+          return compCanvas.toDataURL('image/jpeg', 0.88);
+        };
+
+        window.renderYouTubeThumbnail = () => {
+          game.resetMatch();
+          game.directorActive = true;
+          const p = game.player;
+          p.x = 0; p.y = 6.1; p.z = 48; p.yaw = 0; p.onZipline = true;
+          game.renderer.wireframeWaveZ = 53;
+          game.guardian.alive = true;
+          game.guardian.shielded = false;
+          game.guardian.laserTarget = { isPlayer: false, pos: [-2.8, 1.3, 62] };
+          game.spawnCreepWave(60, 1, 3);
+          game.spawnCreepWave(64, -1, 4);
+          const o1 = game.spawnSoulOrb(-1.8, 4.8, 57, 75, false);
+          const o2 = game.spawnSoulOrb(2.2, 5.5, 59, 75, false);
+          game.addJaggedLightning([0.5, 7.3, 49], [2.2, 5.5, 59], [0.76, 0.48, 1.0], 1.0);
+          game.bullets.push({ p1: [0.5, 7.3, 49], p2: [-1.8, 5.8, 57], color: [1.0, 0.68, 0.2], age: 0, maxAge: 1, thickness: 0.22 });
+          game.cameraOverride = { eye: [2.8, 7.4, 42.2], target: [-0.4, 5.0, 76] };
+          game.render();
+
+          compCtx.drawImage(glCanvas, 0, 0);
+          // High-contrast YouTube Thumbnail Vignette & Bold Typography
+          const grad = compCtx.createLinearGradient(0, 0, 1050, 0);
+          grad.addColorStop(0, 'rgba(7, 8, 16, 0.86)');
+          grad.addColorStop(0.62, 'rgba(7, 8, 16, 0.35)');
+          grad.addColorStop(1, 'rgba(7, 8, 16, 0.0)');
+          compCtx.fillStyle = grad;
+          compCtx.fillRect(0, 0, 1920, 1080);
+
+          // Code snippet badge top-left
+          compCtx.fillStyle = 'rgba(12, 22, 30, 0.9)';
+          compCtx.strokeStyle = '#53e2c6';
+          compCtx.lineWidth = 3;
+          compCtx.beginPath();
+          compCtx.roundRect(64, 68, 548, 56, 12);
+          compCtx.fill();
+          compCtx.stroke();
+          compCtx.font = '900 24px "Segoe UI", sans-serif';
+          compCtx.fillStyle = '#5ef2c8';
+          compCtx.textAlign = 'left';
+          compCtx.fillText('</> 0 ДВИЖКОВ • 100% БРАУЗЕРНЫЙ КОД', 88, 105);
+
+          // Main Headline
+          compCtx.font = '900 124px "Segoe UI", sans-serif';
+          compCtx.lineWidth = 18;
+          compCtx.strokeStyle = '#07070c';
+          compCtx.strokeText('ИИ СДЕЛАЛ', 64, 265);
+          compCtx.fillStyle = '#ffffff';
+          compCtx.fillText('ИИ СДЕЛАЛ', 64, 265);
+
+          compCtx.font = '900 144px "Segoe UI", sans-serif';
+          compCtx.strokeText('DEADLOCK', 64, 415);
+          compCtx.fillStyle = '#ffb838';
+          compCtx.fillText('DEADLOCK', 64, 415);
+
+          // Yellow Accent Pill
+          compCtx.fillStyle = '#ff5733';
+          compCtx.beginPath();
+          compCtx.roundRect(64, 458, 690, 92, 16);
+          compCtx.fill();
+          compCtx.font = '900 54px "Segoe UI", sans-serif';
+          compCtx.fillStyle = '#fff9eb';
+          compCtx.fillText('В БРАУЗЕРЕ С НУЛЯ?!', 96, 523);
+
+          // Souls & Boss callout bottom-left
+          compCtx.font = '900 34px "Segoe UI", sans-serif';
+          compCtx.strokeStyle = '#07070c';
+          compCtx.lineWidth = 10;
+          compCtx.strokeText('⚡ ЗИПЛАЙН  •  🔮 ДУШИ  •  🛡 БОСС-СТРАЖ', 68, 995);
+          compCtx.fillStyle = '#ffe299';
+          compCtx.fillText('⚡ ЗИПЛАЙН  •  🔮 ДУШИ  •  🛡 БОСС-СТРАЖ', 68, 995);
+
+          return compCanvas.toDataURL('image/jpeg', 0.94);
+        };
+        // Render initial frame 0
+        game.render();
+        window.RENDER_READY = true;
+      }
+    } else {
+      const fitWindow = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        game.resize(Math.floor(window.innerWidth * dpr), Math.floor(window.innerHeight * dpr));
+      };
+      window.addEventListener('resize', fitWindow);
+      fitWindow();
+      game.render();
+
+      let running = false;
+      let last = performance.now();
+      playBtn.addEventListener('click', () => {
+        audio.init();
+        startOverlay.style.display = 'none';
+        glCanvas.requestPointerLock?.();
+        if (!running) {
+          running = true;
+          last = performance.now();
+          const loop = (now) => {
+            const dt = Math.min(0.05, (now - last) / 1000);
+            last = now;
+            game.update(dt);
+            game.render();
+            requestAnimationFrame(loop);
+          };
+          requestAnimationFrame(loop);
+        }
+      });
+    }
+  </script>
+</body>
+</html>
