@@ -61,6 +61,9 @@ class DeadlockGame {
     this.aftermath = typeof CombatAftermath === 'function'
       ? new CombatAftermath(this)
       : null;
+    this.abilityVfx = typeof AbilityVFX === 'function'
+      ? new AbilityVFX(this)
+      : null;
     this.atmosphere = typeof AtmosphereManager === 'function'
       ? new AtmosphereManager(this)
       : null;
@@ -438,6 +441,7 @@ class DeadlockGame {
     this.spawnCreepWave(28, -1);
     if (this.combatFeel) this.combatFeel.reset();
     if (this.aftermath) this.aftermath.reset();
+    if (this.abilityVfx) this.abilityVfx.reset();
   }
 
   bindInputs() {
@@ -1017,17 +1021,21 @@ class DeadlockGame {
     this.audio.playAbility('Q', muzzle);
 
     if (this.selectedHeroId === 'sister_sulfur') {
-      // SISTER SULFUR Q — "ПЕПЕЛЬНЫЙ ПАЛЛИАТИВ": Emerald ash-alchemy spray, poison DoT + self & ally creep heal
+      // SISTER SULFUR Q — "ПЕПЕЛЬНЫЙ ПАЛЛИАТИВ": Emerald ash-alchemy flasks, poison DoT + self & ally creep heal
       p.qCd = 5.2 * p.cdMult;
-      for (let i = -2; i <= 2; i++) {
-        const ang = baseYaw + i * 0.14;
-        const dx = Math.sin(ang), dz = Math.cos(ang);
-        const end = [muzzle[0] + dx * 21, muzzle[1] - 0.25, muzzle[2] + dz * 21];
-        this.bullets.push({
-          p1: muzzle, p2: end,
-          color: [0.34, 0.96, 0.72],
-          age: 0, maxAge: 0.34, thickness: 0.24,
-        });
+      if (this.abilityVfx) {
+        this.abilityVfx.spawnSulfurFlasks(muzzle[0], muzzle[1], muzzle[2], baseYaw);
+      } else {
+        for (let i = -2; i <= 2; i++) {
+          const ang = baseYaw + i * 0.14;
+          const dx = Math.sin(ang), dz = Math.cos(ang);
+          const end = [muzzle[0] + dx * 21, muzzle[1] - 0.25, muzzle[2] + dz * 21];
+          this.bullets.push({
+            p1: muzzle, p2: end,
+            color: [0.34, 0.96, 0.72],
+            age: 0, maxAge: 0.34, thickness: 0.24,
+          });
+        }
       }
       this.spawnBurstParticles(muzzle[0], muzzle[1], muzzle[2], [0.36, 0.96, 0.72], 24, 8.5, 0.28);
       if (this.aftermath) {
@@ -1086,20 +1094,24 @@ class DeadlockGame {
       return true;
     }
 
-    // MAESTRO NOIR Q — "АККОРД РАЗРЫВА": 5 blazing acoustic brass beams, burn DoT + knockback + scorch rings
+    // MAESTRO NOIR Q — "АККОРД РАЗРЫВА": Sculpted curved golden acoustic crescents, burn DoT + knockback + scorch rings
     p.qCd = 5.5 * p.cdMult;
-    for (let i = -2; i <= 2; i++) {
-      const ang = baseYaw + i * 0.11;
-      const dx = Math.sin(ang), dz = Math.cos(ang);
-      const end = [muzzle[0] + dx * 24, muzzle[1] - 0.3, muzzle[2] + dz * 24];
-      this.bullets.push({
-        p1: muzzle,
-        p2: end,
-        color: [1.0, 0.56, 0.16],
-        age: 0,
-        maxAge: 0.28,
-        thickness: 0.22,
-      });
+    if (this.abilityVfx) {
+      this.abilityVfx.spawnMaestroChord(muzzle[0], muzzle[1], muzzle[2], baseYaw);
+    } else {
+      for (let i = -2; i <= 2; i++) {
+        const ang = baseYaw + i * 0.11;
+        const dx = Math.sin(ang), dz = Math.cos(ang);
+        const end = [muzzle[0] + dx * 24, muzzle[1] - 0.3, muzzle[2] + dz * 24];
+        this.bullets.push({
+          p1: muzzle,
+          p2: end,
+          color: [1.0, 0.56, 0.16],
+          age: 0,
+          maxAge: 0.28,
+          thickness: 0.22,
+        });
+      }
     }
     this.spawnBurstParticles(muzzle[0], muzzle[1], muzzle[2], [1.0, 0.56, 0.16], 22, 9.5, 0.26);
 
@@ -1190,6 +1202,7 @@ class DeadlockGame {
         const tPos = [target.x, (target.y || 0) + 1.35, target.z];
         this.addJaggedLightning(muzzle, tPos, [0.42, 0.94, 0.98], 0.42);
         this.spawnBurstParticles(tPos[0], tPos[1], tPos[2], [0.45, 0.96, 0.82], 12, 6.0, 0.22);
+        if (this.abilityVfx) this.abilityVfx.spawnSiphonOrb(tPos);
         if (target.isGuardian) {
           this.damageGuardian(dmg * 1.15);
           totalHeal += dmg * 0.55;
@@ -1309,6 +1322,7 @@ class DeadlockGame {
     this.updateStormsAndEffects(dt);
     if (this.combatFeel) this.combatFeel.update(dt);
     if (this.aftermath) this.aftermath.update(dt);
+    if (this.abilityVfx) this.abilityVfx.update(dt);
 
     // Narrative subtitle timer
     if (this.activeNarrative) {
@@ -2367,39 +2381,23 @@ class DeadlockGame {
       r.drawTRS('sphere', [orb.x, orb.y, orb.z], 0, [s * 0.55, s * 0.55, s * 0.55], [1.0, 0.95, 0.65, 1.0], 4);
     }
 
-    // Hero Active Shield Aura (Cobb's Salt Armor) & Distinct Ultimate Vortices
-    const p = this.player;
-    if (p && p.ward > 0) {
-      const pulse = 1.0 + 0.06 * Math.sin(this.time * 10);
-      r.drawTRS('torus', [p.x, p.y + 1.15, p.z], this.time * 2.4, [1.55 * pulse, 0.35, 1.55 * pulse], [0.32, 0.96, 0.92, 0.55], 4);
-      r.drawTRS('sphere', [p.x, p.y + 1.15, p.z], 0, [1.35 * pulse, 1.85 * pulse, 1.35 * pulse], [0.22, 0.85, 0.96, 0.16], 4);
-    }
-
-    // Cobb's Rolling Saltwater Tidal Waves (Q)
-    if (this.tidalWaves) {
-      for (const w of this.tidalWaves) {
-        const alpha = Math.max(0, 1.0 - w.age / w.maxAge);
-        r.drawTRS('box', [w.x, 0.85, w.z], w.yaw, [w.width, 1.7, 1.35], [0.16, 0.74, 0.96, 0.72 * alpha], 4);
-        r.drawTRS('box', [w.x, 1.65, w.z], w.yaw, [w.width * 1.04, 0.36, 0.95], [0.78, 0.98, 1.0, 0.88 * alpha], 4);
+    if (this.abilityVfx) {
+      this.abilityVfx.render(r);
+    } else {
+      // Fallback primitives if AbilityVFX module is absent
+      const p = this.player;
+      if (p && p.ward > 0) {
+        const pulse = 1.0 + 0.06 * Math.sin(this.time * 10);
+        r.drawTRS('torus', [p.x, p.y + 1.15, p.z], this.time * 2.4, [1.55 * pulse, 0.35, 1.55 * pulse], [0.32, 0.96, 0.92, 0.55], 4);
       }
-    }
-
-    // Distinct Ultimate Zones per Hero
-    for (const st of this.storms) {
-      if (st.kind === 'sulfur_anesthesia') {
-        // Sister Sulfur R — Glowing lavender-emerald Anesthesia dome & tranquil ring
-        r.drawTRS('cylinder', [st.x, 0.08, st.z], this.time * 1.1, [st.radius * 2, 0.12, st.radius * 2], [0.35, 0.92, 0.74, 0.32], 4);
-        r.drawTRS('torus', [st.x, 0.35, st.z], -this.time * 1.6, [st.radius * 1.95, 0.28, st.radius * 1.95], [0.78, 0.52, 1.0, 0.62], 4);
-        r.drawTRS('sphere', [st.x, 0.1, st.z], 0, [st.radius * 1.85, st.radius * 0.75, st.radius * 1.85], [0.55, 0.88, 0.86, 0.12], 4);
-      } else if (st.kind === 'cobb_abyss') {
-        // Cobb R — Deep ocean whirlpool abyss with rotating concentric rings
-        r.drawTRS('cylinder', [st.x, 0.06, st.z], this.time * 3.8, [st.radius * 2, 0.10, st.radius * 2], [0.05, 0.24, 0.44, 0.65], 4);
-        r.drawTRS('torus', [st.x, 0.18, st.z], -this.time * 4.5, [st.radius * 1.7, 0.22, st.radius * 1.7], [0.24, 0.86, 1.0, 0.68], 4);
-        r.drawTRS('torus', [st.x, 0.24, st.z], this.time * 6.0, [st.radius * 0.95, 0.20, st.radius * 0.95], [0.68, 0.96, 1.0, 0.72], 4);
-      } else {
-        // Maestro Noir R — Golden-violet Triumphal March fanfare storm
+      if (this.tidalWaves) {
+        for (const w of this.tidalWaves) {
+          const alpha = Math.max(0, 1.0 - w.age / w.maxAge);
+          r.drawTRS('box', [w.x, 0.85, w.z], w.yaw, [w.width, 1.7, 1.35], [0.16, 0.74, 0.96, 0.72 * alpha], 4);
+        }
+      }
+      for (const st of this.storms) {
         r.drawTRS('cylinder', [st.x, 0.08, st.z], this.time * 2.5, [st.radius * 2, 0.12, st.radius * 2], [0.64, 0.32, 1.0, 0.38], 4);
-        r.drawTRS('cylinder', [st.x, 0.14, st.z], -this.time * 3.5, [st.radius * 1.25, 0.14, st.radius * 1.25], [1.0, 0.78, 0.32, 0.42], 4);
       }
     }
 
