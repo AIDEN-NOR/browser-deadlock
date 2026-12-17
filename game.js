@@ -1423,11 +1423,39 @@ class DeadlockGame {
 
     if (p.dashTimer > 0) {
       const step = Math.min(dt, p.dashTimer);
+      const prevX = p.x, prevZ = p.z;
       p.dashTimer -= step;
       const dashSpd = 27.0;
       p.x += p.dashDir[0] * dashSpd * step;
       p.z += p.dashDir[1] * dashSpd * step;
-      this.afterimages.push({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, age: 0, maxAge: 0.22 });
+      p._dashTrailCd = (p._dashTrailCd || 0) - step;
+      if (p._dashTrailCd <= 0) {
+        p._dashTrailCd = 0.032;
+        this.afterimages.push({
+          x: p.x, y: p.y, z: p.z,
+          prevX, prevZ,
+          dx: p.dashDir[0], dz: p.dashDir[1],
+          yaw: p.yaw,
+          age: 0,
+          maxAge: 0.28,
+        });
+      }
+      if (Math.random() < 0.7) {
+        const hd = this.getHeroData();
+        const ac = hd ? hd.accentColor : [1.0, 0.68, 0.24];
+        this.particles.push({
+          x: p.x + (Math.random() - 0.5) * 0.7,
+          y: p.y + 0.35 + Math.random() * 1.2,
+          z: p.z + (Math.random() - 0.5) * 0.7,
+          vx: -p.dashDir[0] * 3.5 + (Math.random() - 0.5) * 1.6,
+          vy: 0.4 + Math.random() * 0.9,
+          vz: -p.dashDir[1] * 3.5 + (Math.random() - 0.5) * 1.6,
+          color: [ac[0] * 1.25, ac[1] * 1.25, ac[2] * 1.25],
+          size: 0.085,
+          age: 0,
+          maxAge: 0.26,
+        });
+      }
     } else if (p.slideTimer > 0) {
       const step = Math.min(dt, p.slideTimer);
       p.slideTimer -= step;
@@ -1931,9 +1959,35 @@ class DeadlockGame {
     r.drawSkyDome();
     this.renderWorld3D(r);
     this.renderHero3D(r, this.player.x, this.player.y, this.player.z, this.player.yaw, 1.0);
-    for (const ai of this.afterimages) {
-      const alpha = (1 - ai.age / ai.maxAge) * 0.45;
-      r.drawTRS('box', [ai.x, ai.y + 1.1, ai.z], ai.yaw, [0.75, 1.8, 0.55], [1.0, 0.52, 0.16, alpha], 4);
+    if (this.afterimages.length > 0) {
+      const gl = r.gl;
+      const hd = this.getHeroData();
+      const ac = hd ? hd.accentColor : [1.0, 0.68, 0.24];
+      gl.depthMask(false);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      for (const ai of this.afterimages) {
+        const t = ai.age / ai.maxAge;
+        const inv = Math.max(0, 1 - t);
+        const alpha = inv * inv * 0.52;
+        const len = 1.65 * (0.45 + 0.55 * inv);
+        const rx = -(ai.dz || 0), rz = (ai.dx || 1);
+        // 3 sleek noir speed-ribbons (shoulder, waist, cloak hem)
+        const heights = [1.55, 1.05, 0.42];
+        const offsets = [-0.26, 0.0, 0.26];
+        for (let k = 0; k < 3; k++) {
+          const sx = ai.x + rx * offsets[k], sz = ai.z + rz * offsets[k];
+          const p1 = [sx, ai.y + heights[k], sz];
+          const p2 = [sx - (ai.dx || 0) * len, ai.y + heights[k] - 0.08, sz - (ai.dz || 0) * len];
+          r.drawBeam(p1, p2, 0.065 * inv, [ac[0] * 1.35, ac[1] * 1.35, ac[2] * 1.35, alpha], 4);
+        }
+        // Soft tapered cloak-shadow wisp + expanding mist ring on wet asphalt
+        const sc = 0.48 * inv + 0.14;
+        r.drawTRS('cone', [ai.x, ai.y + 0.85, ai.z], ai.yaw, [sc * 1.15, 1.55, sc * 0.85], [ac[0] * 0.75, ac[1] * 0.75, ac[2] * 0.75, alpha * 0.36], 4);
+        const ringR = 0.55 + t * 1.15;
+        r.drawTRS('torus', [ai.x, ai.y + 0.06, ai.z], ai.yaw, [ringR, 0.06, ringR], [ac[0] * 1.2, ac[1] * 1.2, ac[2] * 1.2, alpha * 0.48], 4);
+      }
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(true);
     }
     this.renderCreeps3D(r);
     if (!window.CityArt?.guardian?.(r, this)) this.renderGuardian3D(r);
