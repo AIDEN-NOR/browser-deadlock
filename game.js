@@ -64,6 +64,9 @@ class DeadlockGame {
     this.abilityVfx = typeof AbilityVFX === 'function'
       ? new AbilityVFX(this)
       : null;
+    this.talentTree = typeof TalentTreeUI === 'function'
+      ? new TalentTreeUI(this)
+      : null;
     this.atmosphere = typeof AtmosphereManager === 'function'
       ? new AtmosphereManager(this)
       : null;
@@ -497,6 +500,10 @@ class DeadlockGame {
     });
 
     window.addEventListener('mousemove', e => {
+      if (this.shopOpen && this.talentTree) {
+        this.talentTree.onMouseMove(e.clientX, e.clientY);
+        return;
+      }
       if (this.directorActive || this.shopOpen) return;
       if (document.pointerLockElement === this.glCanvas) {
         this.player.yaw -= e.movementX * 0.0024 * this.sensitivity;
@@ -2833,6 +2840,10 @@ class DeadlockGame {
   }
 
   renderShop2D(ctx) {
+    if (this.talentTree) {
+      this.talentTree.render(ctx);
+      return;
+    }
     ctx.fillStyle = 'rgba(5, 6, 12, 0.62)';
     ctx.fillRect(0, 0, 1920, 1080);
 
