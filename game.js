@@ -364,6 +364,7 @@ class DeadlockGame {
       qCd: 0,
       eCd: 0,
       rCd: 0,
+      unlockedAbilities: { Q: true, E: false, R: false },
 
       // Stats modified by Hero & Curiosity Shop
       fireRateMult: hStats.fireRateMult || 1.0,
@@ -459,11 +460,12 @@ class DeadlockGame {
       if (this.paused || e.repeat) return;
       this.keys[e.code] = true;
       if (this.directorActive) return;
-      if (e.code === 'KeyB') {
+      if (e.code === 'KeyB' || (e.code === 'Escape' && this.shopOpen)) {
         this.shopOpen = !this.shopOpen;
         this.mouseDown = false;
         this.keys = {};
         if (this.shopOpen && document.pointerLockElement) document.exitPointerLock();
+        return;
       }
       if (this.shopOpen) return;
       if (e.code === 'KeyM' && this.audio && typeof this.audio.toggleAmbient === 'function') {
@@ -474,12 +476,18 @@ class DeadlockGame {
         this.resetMatch();
         return;
       }
-      if (e.code === 'KeyR' && !e.shiftKey && this.player.ammo < this.player.maxAmmo && this.player.rCd > 0.1) {
+      if (e.code === 'KeyR' && !e.shiftKey && this.player.ammo < this.player.maxAmmo && (this.player.rCd > 0.1 || !this.isAbilityUnlocked('R'))) {
         this.startReload();
       }
       if (e.code === 'Digit1' || e.code === 'KeyQ') this.castPyromancy();
-      if (e.code === 'Digit2' || e.code === 'KeyE') this.castChainLightning();
-      if (e.code === 'Digit3' || e.code === 'KeyR') this.castOccultStorm();
+      if (e.code === 'Digit2' || e.code === 'KeyE') {
+        if (this.isAbilityUnlocked('E')) this.castChainLightning();
+        else this.addFloatingText(this.player.x, this.player.y + 2.5, this.player.z, '🔒 [E]: 550 ДУШ ИЛИ 1 ТАЛАНТ [B]', '#ffd166', 1.15);
+      }
+      if (e.code === 'Digit3' || e.code === 'KeyR') {
+        if (this.isAbilityUnlocked('R')) this.castOccultStorm();
+        else this.addFloatingText(this.player.x, this.player.y + 2.5, this.player.z, '🔒 [R]: 1100 ДУШ ИЛИ 2 ТАЛАНТА [B]', '#ffd166', 1.15);
+      }
       if (e.code === 'KeyV') this.startReload();
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.triggerDash();
       if (e.code === 'ControlLeft' || e.code === 'KeyC') this.triggerSlide();
@@ -545,6 +553,44 @@ class DeadlockGame {
     }
   }
 
+  isAbilityUnlocked(key) {
+    if (key === 'Q' || this.directorActive) return true;
+    const p = this.player;
+    if (!p) return false;
+    if (p.unlockedAbilities && p.unlockedAbilities[key]) return true;
+    const talents = p.ownedItems ? p.ownedItems.size : 0;
+    const hasKey = p.ownedItems && p.ownedItems.has('s3');
+    if (key === 'E') return hasKey || talents >= 1 || p.totalSoulsEarned >= 550;
+    if (key === 'R') return hasKey || talents >= 2 || p.totalSoulsEarned >= 1100;
+    return true;
+  }
+
+  checkAbilityUnlocks() {
+    const p = this.player;
+    if (!p || !p.unlockedAbilities) return;
+    const hd = this.getHeroData();
+    for (const key of ['E', 'R']) {
+      if (!p.unlockedAbilities[key] && this.isAbilityUnlocked(key)) {
+        p.unlockedAbilities[key] = true;
+        const ab = hd && hd.abilities && hd.abilities[key];
+        const title = ab ? ab.name : key;
+        this.addFloatingText(p.x, p.y + 2.9, p.z, `✦ ОТКРЫТО [${key}]: ${title}!`, '#ffe07a', 1.45);
+        this.spawnBurstParticles(p.x, p.y + 1.3, p.z, [1.0, 0.84, 0.34], 24, 8.5, 0.28);
+        if (this.audio && typeof this.audio.playSoulSecure === 'function') {
+          this.audio.playSoulSecure([p.x, p.y + 1.5, p.z]);
+        }
+        if (!this.directorActive) {
+          this.pushNarrative(
+            `НОВОЕ УМЕНИЕ · [${key}]`,
+            `Открыта способность «${title}»${ab && ab.desc ? ` — ${ab.desc}` : ''}!`,
+            ab ? ab.color : '#ffd166',
+            4.2
+          );
+        }
+      }
+    }
+  }
+
   locked(item) {
     return item.upgrade && this.shopCatalog.filter(other =>
       other.branch === item.branch && !other.upgrade && this.player.ownedItems.has(other.id)
@@ -572,6 +618,7 @@ class DeadlockGame {
     if (itemId === 's3') p.cdMult = 0.65;
 
     this.addFloatingText(p.x, p.y + 2.6, p.z, `+ ${item.name.toUpperCase()}`, '#ffe082', 1.25);
+    this.checkAbilityUnlocks();
     this.speakHeroQuote(0.65);
     return true;
   }
@@ -772,7 +819,8 @@ class DeadlockGame {
       this.hitmarkerCrit = true;
     } else if (hitKind === 'creep') {
       const isHeadshot = this.combatFeel ? this.combatFeel.checkHeadshot(ray, 'creep', hitObj) : false;
-      const dmg = isHeadshot ? Math.round(p.bulletDmg * 1.75) : p.bulletDmg;
+      const w4Boost = (p.ownedItems.has('w4') && this.storms.length > 0) ? 1.25 : 1.0;
+      const dmg = Math.round(p.bulletDmg * w4Boost * (isHeadshot ? 1.75 : 1.0));
       this.damageCreep(hitObj, dmg, true, isHeadshot ? '🎯' : '');
       this.spawnBurstParticles(hitPoint[0], hitPoint[1], hitPoint[2], isHeadshot ? [1.0, 0.85, 0.28] : [1.0, 0.55, 0.2], isHeadshot ? 14 : 8, 5.5, 0.15);
       this.hitmarkerTimer = isHeadshot ? 0.2 : 0.14;
@@ -780,7 +828,8 @@ class DeadlockGame {
       if (isHeadshot && this.combatFeel) this.combatFeel.onCritHit(hitPoint[0], hitPoint[1], hitPoint[2]);
     } else if (hitKind === 'guardian') {
       const isHeadshot = this.combatFeel ? this.combatFeel.checkHeadshot(ray, 'guardian', hitObj) : false;
-      const dmg = isHeadshot ? Math.round(p.bulletDmg * 1.75) : p.bulletDmg;
+      const w4Boost = (p.ownedItems.has('w4') && this.storms.length > 0) ? 1.25 : 1.0;
+      const dmg = Math.round(p.bulletDmg * w4Boost * (isHeadshot ? 1.75 : 1.0));
       this.damageGuardian(dmg);
       this.spawnBurstParticles(hitPoint[0], hitPoint[1], hitPoint[2],
         this.guardian.shielded ? [0.35, 0.9, 1.0] : (isHeadshot ? [1.0, 0.88, 0.3] : [1.0, 0.68, 0.22]), isHeadshot ? 16 : 10, 6.0, 0.18);
@@ -1024,12 +1073,18 @@ class DeadlockGame {
     const muzzle = this.getMuzzlePos();
     const baseYaw = p.yaw;
     const fx = Math.sin(baseYaw), fz = Math.cos(baseYaw);
-    const dmg = 58 * p.spiritMult;
+    const qCdMult = p.cdMult * (p.ownedItems.has('w1') ? 0.80 : 1.0);
+    const durMult = p.ownedItems.has('s1') ? 2.0 : 1.0;
+    const dmg = 58 * p.spiritMult * (p.ownedItems.has('w4') ? 1.35 : 1.0);
+    const qRange = p.ownedItems.has('w4') ? 29 : 25;
+    if (p.ownedItems.has('w1')) p.ammo = Math.min(p.maxAmmo, p.ammo + 2);
+    if (p.ownedItems.has('w3')) p.ammo = Math.min(p.maxAmmo, p.ammo + 3);
+    if (p.ownedItems.has('v3')) p.stamina = Math.min(p.maxStamina, p.stamina + 1);
     this.audio.playAbility('Q', muzzle);
 
     if (this.selectedHeroId === 'sister_sulfur') {
       // SISTER SULFUR Q — "ПЕПЕЛЬНЫЙ ПАЛЛИАТИВ": Emerald ash-alchemy flasks, poison DoT + self & ally creep heal
-      p.qCd = 5.2 * p.cdMult;
+      p.qCd = 5.2 * qCdMult;
       if (this.abilityVfx) {
         this.abilityVfx.spawnSulfurFlasks(muzzle[0], muzzle[1], muzzle[2], baseYaw);
       } else {
@@ -1061,19 +1116,20 @@ class DeadlockGame {
           c.hp = Math.min(c.maxHp, c.hp + heal);
           this.spawnBurstParticles(c.x, c.y + 1.3, c.z, [0.35, 0.98, 0.74], 10, 4.5, 0.2);
           this.addFloatingText(c.x, c.y + 2.4, c.z, `+${heal} ♥`, '#5ce6b8', 1.0);
-        } else if (c.team === -1 && dist < 23 && (vx * fx + vz * fz) / (dist || 1) > 0.68) {
+        } else if (c.team === -1 && dist < qRange - 2 && (vx * fx + vz * fz) / (dist || 1) > 0.68) {
           hitCount++;
           this.damageCreep(c, dmg * 0.88, true, '☠ ');
-          c.poisonTimer = 4.5;
+          c.poisonTimer = 4.5 * durMult;
           c.poisonTick = 0.2;
           this.spawnBurstParticles(c.x, c.y + 1.2, c.z, [0.34, 0.96, 0.72], 12, 5.0, 0.22);
         }
       }
-      if (this.guardian.alive && Math.hypot(this.guardian.x - p.x, this.guardian.z - p.z) < 24) {
+      if (this.guardian.alive && Math.hypot(this.guardian.x - p.x, this.guardian.z - p.z) < qRange) {
         this.damageGuardian(dmg * 1.05);
         hitCount++;
       }
-      const selfHeal = Math.round((72 + hitCount * 22) * p.spiritMult);
+      const v2Bonus = p.ownedItems.has('v2') ? Math.round(hitCount * dmg * 0.20) : 0;
+      const selfHeal = Math.round((72 + hitCount * 22) * p.spiritMult) + v2Bonus;
       p.hp = Math.min(p.maxHp, p.hp + selfHeal);
       this.addFloatingText(p.x, p.y + 2.5, p.z, `+${selfHeal} ♥`, '#5ce6b8', 1.2);
       return true;
@@ -1081,7 +1137,7 @@ class DeadlockGame {
 
     if (this.selectedHeroId === 'cobb_the_drowning') {
       // COBB Q — "ПРИЛИВ ДОЛГА": Rolling physical saltwater tidal wave that knocks back, slows & breaks crates
-      p.qCd = 5.8 * p.cdMult;
+      p.qCd = 5.8 * qCdMult;
       this.tidalWaves.push({
         x: p.x + fx * 1.4,
         z: p.z + fz * 1.4,
@@ -1089,10 +1145,11 @@ class DeadlockGame {
         dz: fz,
         yaw: baseYaw,
         speed: 21.0,
-        width: 7.4,
+        width: p.ownedItems.has('w4') ? 8.8 : 7.4,
         dmg: dmg * 1.15,
+        slowDur: 2.5 * durMult,
         age: 0,
-        maxAge: 1.25,
+        maxAge: p.ownedItems.has('w4') ? 1.5 : 1.25,
         hitIds: new Set(),
         hitGuardian: false,
       });
@@ -1102,7 +1159,7 @@ class DeadlockGame {
     }
 
     // MAESTRO NOIR Q — "АККОРД РАЗРЫВА": Sculpted curved golden acoustic crescents, burn DoT + knockback + scorch rings
-    p.qCd = 5.5 * p.cdMult;
+    p.qCd = 5.5 * qCdMult;
     if (this.abilityVfx) {
       this.abilityVfx.spawnMaestroChord(muzzle[0], muzzle[1], muzzle[2], baseYaw);
     } else {
@@ -1127,13 +1184,15 @@ class DeadlockGame {
       this.aftermath.addPyroScorch(p.x + fx * 13.5, p.z + fz * 13.5, 3.0);
       this.aftermath.triggerBlast(p.x + fx * 9.0, p.z + fz * 9.0, 9.5, dmg);
     }
+    let mHits = 0;
     for (const c of this.creeps) {
       if (c.team !== -1 || c.hp <= 0) continue;
       const vx = c.x - p.x, vz = c.z - p.z;
       const dist = Math.hypot(vx, vz);
-      if (dist < 25 && (vx * fx + vz * fz) / (dist || 1) > 0.72) {
+      if (dist < qRange && (vx * fx + vz * fz) / (dist || 1) > 0.72) {
+        mHits++;
         this.damageCreep(c, dmg, true, '🔥 ');
-        c.burnTimer = 4.0;
+        c.burnTimer = 4.0 * durMult;
         // Acoustic brass knockback
         c.x = Math.max(-10.5, Math.min(10.5, c.x + (vx / (dist || 1)) * 2.8));
         c.z = Math.max(-72, Math.min(72, c.z + (vz / (dist || 1)) * 2.8));
@@ -1143,7 +1202,11 @@ class DeadlockGame {
     if (this.guardian.alive) {
       const g = this.guardian;
       const dist = Math.hypot(g.x - p.x, g.z - p.z);
-      if (dist < 26) this.damageGuardian(dmg * 1.2);
+      if (dist < qRange + 1) { this.damageGuardian(dmg * 1.2); mHits++; }
+    }
+    if (p.ownedItems.has('v2') && mHits > 0) {
+      const qHeal = Math.round(mHits * dmg * 0.20);
+      p.hp = Math.min(p.maxHp, p.hp + qHeal);
     }
     return true;
   }
@@ -1151,13 +1214,18 @@ class DeadlockGame {
   castChainLightning() {
     const p = this.player;
     if (p.eCd > 0) return false;
+    const eDmgMult = p.ownedItems.has('w2') ? 1.30 : 1.0;
+    const eRangeMult = p.ownedItems.has('s2') ? 1.40 : 1.0;
 
     if (this.selectedHeroId === 'cobb_the_drowning') {
-      // COBB E — "СОЛЯНАЯ БРОНЯ": Instant 240 HP salt-crystal shield + 11.5m rusted-chain pull & shockwave!
+      // COBB E — "СОЛЯНАЯ БРОНЯ": Instant 240 HP salt-crystal shield (+90 with v1!) + rusted-chain pull & shockwave!
       p.eCd = 7.5 * p.cdMult;
-      p.ward = Math.round(240 * p.spiritMult);
+      const v1Shield = p.ownedItems.has('v1') ? 90 : 0;
+      p.ward = Math.round(240 * p.spiritMult) + v1Shield;
       p.wardTime = 5.0;
-      const dmg = 68 * p.spiritMult;
+      if (p.ownedItems.has('w3')) p.ammo = Math.min(p.maxAmmo, p.ammo + 3);
+      const dmg = 68 * p.spiritMult * eDmgMult;
+      const pullRadius = 13.0 * eRangeMult;
       this.audio.playAbility('E', [p.x, p.y + 1.4, p.z]);
       this.spawnBurstParticles(p.x, p.y + 1.2, p.z, [0.32, 0.96, 0.88], 28, 9.0, 0.26);
       this.addFloatingText(p.x, p.y + 2.6, p.z, `🛡 ЩИТ +${p.ward}`, '#63ffe1', 1.25);
@@ -1167,10 +1235,10 @@ class DeadlockGame {
         if (c.team !== -1 || c.hp <= 0) continue;
         const dx = p.x - c.x, dz = p.z - c.z;
         const dist = Math.hypot(dx, dz);
-        if (dist < 13.0) {
+        if (dist < pullRadius) {
           this.addJaggedLightning([p.x, p.y + 1.3, p.z], [c.x, c.y + 1.2, c.z], [0.28, 0.92, 0.94], 0.35);
           // Pull enemy creeps inward toward Cobb with rusted sea chains!
-          const pull = Math.min(dist - 2.2, 5.2);
+          const pull = Math.min(dist - 2.2, 5.2 * eRangeMult);
           if (pull > 0 && dist > 0.1) {
             c.x = Math.max(-10.5, Math.min(10.5, c.x + (dx / dist) * pull));
             c.z = Math.max(-72, Math.min(72, c.z + (dz / dist) * pull));
@@ -1179,7 +1247,7 @@ class DeadlockGame {
           this.damageCreep(c, dmg, true, '⚓ ');
         }
       }
-      if (this.guardian.alive && !this.guardian.shielded && Math.hypot(this.guardian.x - p.x, this.guardian.z - p.z) < 15.0) {
+      if (this.guardian.alive && !this.guardian.shielded && Math.hypot(this.guardian.x - p.x, this.guardian.z - p.z) < 15.0 * eRangeMult) {
         this.addJaggedLightning([p.x, p.y + 1.3, p.z], [this.guardian.x, this.guardian.y + 2.5, this.guardian.z], [0.28, 0.92, 0.94], 0.38);
         this.damageGuardian(dmg * 1.15);
       }
@@ -1192,7 +1260,9 @@ class DeadlockGame {
       enemies.push({ isGuardian: true, x: this.guardian.x, y: this.guardian.y + 2.2, z: this.guardian.z });
     }
     enemies.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
-    if (enemies.length === 0 || Math.hypot(enemies[0].x - p.x, enemies[0].z - p.z) > 34) return false;
+    if (enemies.length === 0 || Math.hypot(enemies[0].x - p.x, enemies[0].z - p.z) > 34 * eRangeMult) return false;
+    if (p.ownedItems.has('v1')) { p.ward = Math.max(p.ward, 90); p.wardTime = Math.max(p.wardTime, 3.5); }
+    if (p.ownedItems.has('w3')) p.ammo = Math.min(p.maxAmmo, p.ammo + 3);
 
     if (this.selectedHeroId === 'sister_sulfur') {
       // SISTER SULFUR E — "РЕВИЗИЯ": Siphons HP from all enemies near target (55% heal) & applies Debt Mark (+30% dmg)
@@ -1200,12 +1270,12 @@ class DeadlockGame {
       const anchor = enemies[0];
       const muzzle = this.getMuzzlePos();
       this.audio.playAbility('E', [anchor.x, (anchor.y || 0) + 1.3, anchor.z]);
-      const dmg = 68 * p.spiritMult;
+      const dmg = 68 * p.spiritMult * eDmgMult;
       let totalHeal = 0;
 
       for (const target of enemies) {
         const dToAnchor = Math.hypot(target.x - anchor.x, target.z - anchor.z);
-        if (dToAnchor > 12.5) continue;
+        if (dToAnchor > 12.5 * eRangeMult) continue;
         const tPos = [target.x, (target.y || 0) + 1.35, target.z];
         this.addJaggedLightning(muzzle, tPos, [0.42, 0.94, 0.98], 0.42);
         this.spawnBurstParticles(tPos[0], tPos[1], tPos[2], [0.45, 0.96, 0.82], 12, 6.0, 0.22);
@@ -1233,7 +1303,7 @@ class DeadlockGame {
     const visited = new Set();
     let current = enemies[0];
     const maxHits = p.chainBounces + 1;
-    const dmg = 82 * p.spiritMult;
+    const dmg = 82 * p.spiritMult * eDmgMult;
 
     for (let hop = 0; hop < maxHits && current; hop++) {
       visited.add(current);
@@ -1249,8 +1319,8 @@ class DeadlockGame {
       }
       prevPos = nextPos;
 
-      // Find next closest unvisited enemy within 14.5m
-      let best = null, bestD = 14.5;
+      // Find next closest unvisited enemy within 14.5m * eRangeMult
+      let best = null, bestD = 14.5 * eRangeMult;
       for (const cand of enemies) {
         if (visited.has(cand)) continue;
         const d = Math.hypot(cand.x - current.x, cand.z - current.z);
@@ -1272,18 +1342,28 @@ class DeadlockGame {
     const cz = centerOverride ? centerOverride[1] : p.z + Math.cos(p.yaw) * 8.5;
     this.audio.playAbility('R', [cx, 1.5, cz]);
 
-    const bonusR = p.ownedItems.has('s4') ? 3 : 0;
+    // Synergy v4 ("Второе дыхание"): Ult activation heals +220 HP & refunds 35% of Q & E cooldowns!
+    if (p.ownedItems.has('v4')) {
+      p.hp = Math.min(p.maxHp, p.hp + 220);
+      p.qCd *= 0.65;
+      p.eCd *= 0.65;
+      this.addFloatingText(p.x, p.y + 2.6, p.z, '✦ ВТОРОЕ ДЫХАНИЕ +220 ♥', '#6ef7a3', 1.25);
+    }
+
+    const hasS4 = p.ownedItems.has('s4');
+    const bonusR = hasS4 ? 3 : 0;
+    const bonusDur = hasS4 ? 2.0 : 0;
     let kind = 'maestro_march';
     let radius = 10.5 + bonusR;
-    let maxAge = 5.2;
+    let maxAge = 5.2 + bonusDur;
     if (this.selectedHeroId === 'sister_sulfur') {
       kind = 'sulfur_anesthesia';
       radius = 12.0 + bonusR;
-      maxAge = 6.0;
+      maxAge = 6.0 + bonusDur;
     } else if (this.selectedHeroId === 'cobb_the_drowning') {
       kind = 'cobb_abyss';
       radius = 11.5 + bonusR;
-      maxAge = 5.5;
+      maxAge = 5.5 + bonusDur;
     }
 
     this.storms.push({
@@ -1293,6 +1373,7 @@ class DeadlockGame {
       radius,
       age: 0,
       maxAge,
+      rateMult: hasS4 ? 0.75 : 1.0,
       strikeTimer: 0.05,
     });
     return true;
@@ -1327,6 +1408,7 @@ class DeadlockGame {
     this.updateGuardian(dt);
     this.updateSoulOrbs(dt);
     this.updateStormsAndEffects(dt);
+    this.checkAbilityUnlocks();
     if (this.combatFeel) this.combatFeel.update(dt);
     if (this.aftermath) this.aftermath.update(dt);
     if (this.abilityVfx) this.abilityVfx.update(dt);
@@ -1845,7 +1927,7 @@ class DeadlockGame {
           if (Math.hypot(c.x - w.x, c.z - w.z) <= w.width * 0.62) {
             w.hitIds.add(c.id);
             this.damageCreep(c, w.dmg, true, '🌊 ');
-            c.slowTimer = Math.max(c.slowTimer || 0, 2.5);
+            c.slowTimer = Math.max(c.slowTimer || 0, w.slowDur || 2.5);
             c.x = Math.max(-10.5, Math.min(10.5, c.x + w.dx * 3.8));
             c.z = Math.max(-72, Math.min(72, c.z + w.dz * 3.8));
             this.spawnBurstParticles(c.x, c.y + 1.2, c.z, [0.3, 0.9, 1.0], 12, 6.0, 0.22);
@@ -1893,7 +1975,7 @@ class DeadlockGame {
 
         if (st.kind === 'sulfur_anesthesia') {
           // SISTER SULFUR R — "АНЕСТЕЗИЯ": Rising lavender/emerald mist motes, drains enemies & heals player + allied creeps
-          st.strikeTimer = 0.40;
+          st.strikeTimer = 0.40 * (st.rateMult || 1.0);
           this.spawnBurstParticles(sx, 0.4, sz, [0.52, 0.96, 0.82], 7, 3.2, 0.22);
           if (Math.hypot(p.x - st.x, p.z - st.z) <= st.radius) {
             p.hp = Math.min(p.maxHp, p.hp + 26 * p.spiritMult);
@@ -1912,7 +1994,7 @@ class DeadlockGame {
           }
         } else if (st.kind === 'cobb_abyss') {
           // COBB R — "ПОХОРОНЫ НА ПИРСЕ": Erupting dark-teal sea-chain geysers from the abyssal pool!
-          st.strikeTimer = 0.32;
+          st.strikeTimer = 0.32 * (st.rateMult || 1.0);
           this.addJaggedLightning([sx, 0.1, sz], [sx + (Math.random() - 0.5) * 1.4, 7.5, sz + (Math.random() - 0.5) * 1.4], [0.22, 0.82, 1.0], 0.28);
           this.spawnBurstParticles(sx, 0.4, sz, [0.25, 0.88, 1.0], 10, 6.8, 0.24);
           if (this.aftermath) this.aftermath.triggerBlast(sx, sz, 3.5, 36);
@@ -1927,7 +2009,7 @@ class DeadlockGame {
           }
         } else {
           // MAESTRO NOIR R — "ТРИУМФАЛЬНЫЙ МАРШ": Golden-violet brass sky bolts + speed boost inside
-          st.strikeTimer = 0.26;
+          st.strikeTimer = 0.26 * (st.rateMult || 1.0);
           this.addJaggedLightning([sx, 12.5, sz], [sx, 0.2, sz], [0.95, 0.68, 1.0], 0.24);
           this.spawnBurstParticles(sx, 0.3, sz, [1.0, 0.78, 0.34], 8, 6.0, 0.2);
           if (this.aftermath) {
@@ -2712,21 +2794,58 @@ class DeadlockGame {
     cards.forEach((ab, idx) => {
       const cx0 = 1354 + idx * 126;
       const cy0 = 930;
-      this.drawPanel(ctx, cx0, cy0, 114, 118, 'rgba(13, 15, 24, 0.93)', ab.col);
+      const unlocked = this.isAbilityUnlocked(ab.key);
+      this.drawPanel(ctx, cx0, cy0, 114, 118, unlocked ? 'rgba(13, 15, 24, 0.93)' : 'rgba(10, 11, 16, 0.88)', unlocked ? ab.col : 'rgba(130, 134, 150, 0.45)');
       ctx.textAlign = 'center';
       ctx.font = '800 12px "Georgia", serif';
-      ctx.fillStyle = '#f2e0b8';
+      ctx.fillStyle = unlocked ? '#f2e0b8' : '#7b8090';
       ctx.fillText(`[${ab.key}]`, cx0 + 57, cy0 + 21);
 
-      // Unique illustrated 1949 Art-Deco ability icon per hero & slot
-      this.drawAbilityIcon(ctx, cx0 + 57, cy0 + 58, ab.icon, ab.col);
+      if (unlocked) {
+        // Unique illustrated 1949 Art-Deco ability icon per hero & slot
+        this.drawAbilityIcon(ctx, cx0 + 57, cy0 + 58, ab.icon, ab.col);
+      } else {
+        // Locked ability overlay: crisp Art-Deco padlock + unlock progress bar
+        ctx.save();
+        ctx.globalAlpha = 0.26;
+        this.drawAbilityIcon(ctx, cx0 + 57, cy0 + 54, ab.icon, '#8a90a2');
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(cx0 + 57, cy0 + 52);
+        ctx.strokeStyle = '#d9b061';
+        ctx.fillStyle = 'rgba(16, 17, 26, 0.92)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, -6, 6.5, Math.PI, 0);
+        ctx.stroke();
+        ctx.fillRect(-9, -5, 18, 14);
+        ctx.strokeRect(-9, -5, 18, 14);
+        ctx.fillStyle = '#ffd166';
+        ctx.beginPath();
+        ctx.arc(0, 1.5, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        const reqSouls = ab.key === 'E' ? 550 : 1100;
+        const reqTal = ab.key === 'E' ? '1 ТАЛ.' : '2 ТАЛ.';
+        const prog = Math.min(1, p.totalSoulsEarned / reqSouls);
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fillRect(cx0 + 14, cy0 + 76, 86, 5);
+        ctx.fillStyle = '#e8b95b';
+        ctx.fillRect(cx0 + 14, cy0 + 76, 86 * prog, 5);
+
+        ctx.font = '800 9px "Segoe UI", sans-serif';
+        ctx.fillStyle = '#d9b872';
+        ctx.fillText(`${reqSouls} ДУШ / ${reqTal}`, cx0 + 57, cy0 + 91);
+      }
 
       ctx.font = '700 10px "Georgia", serif';
-      ctx.fillStyle = '#dfd2b8';
+      ctx.fillStyle = unlocked ? '#dfd2b8' : '#7b8090';
       const shortTitle = ab.title.length > 15 ? ab.title.slice(0, 14) + '…' : ab.title;
-      ctx.fillText(shortTitle, cx0 + 57, cy0 + 104);
+      ctx.fillText(shortTitle, cx0 + 57, cy0 + 107);
 
-      if (ab.cd > 0.05) {
+      if (unlocked && ab.cd > 0.05) {
         ctx.fillStyle = 'rgba(7, 8, 14, 0.82)';
         ctx.fillRect(cx0 + 2, cy0 + 2, 110, 114);
         ctx.font = '900 26px "Georgia", serif';

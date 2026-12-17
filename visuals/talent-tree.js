@@ -8,23 +8,23 @@
 (function () {
   'use strict';
 
-  // Tree coordinates inside each branch column (normalized u in 0..1, row in 0..2)
+  // Tree coordinates & Skill Synergy metadata for every talent node
   const NODE_LAYOUT = {
     // Weapon branch
-    w1: { u: 0.50, row: 0, parents: [] },
-    w2: { u: 0.25, row: 1, parents: ['w1'] },
-    w3: { u: 0.75, row: 1, parents: ['w1'] },
-    w4: { u: 0.50, row: 2, parents: ['w2', 'w3'], capstone: true },
+    w1: { u: 0.50, row: 0, parents: [], skill: 'Q', synergy: 'Синергия [Q]: -20% КД и +2 патрона при применении Q' },
+    w2: { u: 0.25, row: 1, parents: ['w1'], skill: 'E', synergy: 'Синергия [E]: +30% критического урона умения E' },
+    w3: { u: 0.75, row: 1, parents: ['w1'], skill: 'Q·E', synergy: 'Синергия [Q/E]: каст Q или E возвращает +3 патрона' },
+    w4: { u: 0.50, row: 2, parents: ['w2', 'w3'], capstone: true, skill: 'Q·R', synergy: 'Синергия [Q/R]: Q +35% урона/дальности; +25% урона пуль в R' },
     // Vitality branch
-    v1: { u: 0.50, row: 0, parents: [] },
-    v2: { u: 0.25, row: 1, parents: ['v1'] },
-    v3: { u: 0.75, row: 1, parents: ['v1'] },
-    v4: { u: 0.50, row: 2, parents: ['v2', 'v3'], capstone: true },
+    v1: { u: 0.50, row: 0, parents: [], skill: 'E', synergy: 'Синергия [E]: каст E даёт щит +90 HP на 3.5 с (суммируется у Кобба)' },
+    v2: { u: 0.25, row: 1, parents: ['v1'], skill: 'Q·R', synergy: 'Синергия [Q/R]: 20% урона от Q и R исцеляет героя' },
+    v3: { u: 0.75, row: 1, parents: ['v1'], skill: 'Q', synergy: 'Синергия [Q]: применение Q мгновенно восстанавливает 1 заряд рывка' },
+    v4: { u: 0.50, row: 2, parents: ['v2', 'v3'], capstone: true, skill: 'R', synergy: 'Синергия [R]: ультимейт R лечит +220 HP и снимает 35% КД Q и E' },
     // Spirit branch
-    s1: { u: 0.50, row: 0, parents: [] },
-    s2: { u: 0.25, row: 1, parents: ['s1'] },
-    s3: { u: 0.75, row: 1, parents: ['s1'] },
-    s4: { u: 0.50, row: 2, parents: ['s2', 's3'], capstone: true },
+    s1: { u: 0.50, row: 0, parents: [], skill: 'Q', synergy: 'Синергия [Q]: x2 длительность ожога / яда / замедления от Q' },
+    s2: { u: 0.25, row: 1, parents: ['s1'], skill: 'E', synergy: 'Синергия [E]: +40% радиус и дальность цепи/выкачки/стяжки E' },
+    s3: { u: 0.75, row: 1, parents: ['s1'], skill: 'E·R', synergy: 'Синергия [E/R]: мгновенно открывает умения E и R + -35% КД' },
+    s4: { u: 0.50, row: 2, parents: ['s2', 's3'], capstone: true, skill: 'R', synergy: 'Синергия [R]: +3 м радиуса, +2 с длительности и +25% частоты импульсов R' },
   };
 
   const BRANCHES = [
@@ -94,7 +94,14 @@
 
       ctx.font = '700 13px "Georgia", serif';
       ctx.fillStyle = '#a89f8e';
-      ctx.fillText('Нажмите на доступный узел для изучения · [B] или [ESC] — закрыть', sx + 36, sy + 74);
+      const eUnl = g.isAbilityUnlocked ? g.isAbilityUnlocked('E') : true;
+      const rUnl = g.isAbilityUnlocked ? g.isAbilityUnlocked('R') : true;
+      const unlockHint = !eUnl
+        ? '1-й талант откроет умение [E] · 2-й талант откроет ультимейт [R] · [B] или [ESC] — закрыть'
+        : (!rUnl
+          ? 'Умение [E] открыто! Ещё 1 талант откроет ультимейт [R] · [B] или [ESC] — закрыть'
+          : 'Все умения [Q / E / R] открыты! Усиливайте их синергиями · [B] или [ESC] — закрыть');
+      ctx.fillText(unlockHint, sx + 36, sy + 74);
 
       // Souls counter pill
       ctx.textAlign = 'right';
@@ -266,6 +273,21 @@
           ctx.lineWidth = 1;
           ctx.strokeRect(nx + 4, ny + 4, nodeSize - 8, nodeSize - 8);
 
+          // Top-left Skill Synergy Badge ("[Q]", "[E]", "[R]")
+          if (c.lay.skill) {
+            const sbw = c.lay.skill.length > 2 ? 36 : 26;
+            const sbh = 18;
+            ctx.fillStyle = '#0c0d14';
+            ctx.fillRect(nx - 3, ny - 3, sbw, sbh);
+            ctx.strokeStyle = owned ? '#ffd166' : (locked ? '#4d515e' : br.col);
+            ctx.lineWidth = 1.4;
+            ctx.strokeRect(nx - 3, ny - 3, sbw, sbh);
+            ctx.textAlign = 'center';
+            ctx.font = '900 10px "Segoe UI", sans-serif';
+            ctx.fillStyle = owned ? '#ffe07a' : (locked ? '#7c808c' : br.col);
+            ctx.fillText(c.lay.skill, nx - 3 + sbw * 0.5, ny - 3 + 13);
+          }
+
           // WoW-style Rank Badge in bottom-right corner ("1/1" or "0/1")
           const bw = 34, bh = 20;
           const rbx = nx + nodeSize - bw + 4;
@@ -302,15 +324,22 @@
         const owned = p.ownedItems.has(hoveredItem.id);
         const locked = g.locked(hoveredItem);
         const missing = hoveredItem.cost - p.souls;
+        const lay = NODE_LAYOUT[hoveredItem.id] || {};
 
         ctx.textAlign = 'left';
-        ctx.font = '900 20px "Georgia", serif';
+        ctx.font = '900 19px "Georgia", serif';
         ctx.fillStyle = owned ? '#ffd166' : hoveredPos.branch.col;
-        ctx.fillText(`${hoveredItem.name.toUpperCase()}  (${hoveredPos.branch.title})`, tipX + 24, tipY + 34);
+        ctx.fillText(`${hoveredItem.name.toUpperCase()}  (${hoveredPos.branch.title})`, tipX + 24, tipY + 28);
 
-        ctx.font = '700 16px "Segoe UI", sans-serif';
+        ctx.font = '700 14px "Segoe UI", sans-serif';
         ctx.fillStyle = '#efe6d6';
-        ctx.fillText(hoveredItem.desc, tipX + 24, tipY + 66);
+        ctx.fillText(hoveredItem.desc, tipX + 24, tipY + 52);
+
+        if (lay.synergy) {
+          ctx.font = '800 14px "Segoe UI", sans-serif';
+          ctx.fillStyle = '#ffd97d';
+          ctx.fillText(`✦ ${lay.synergy}`, tipX + 24, tipY + 76);
+        }
 
         ctx.textAlign = 'right';
         ctx.font = '900 18px "Georgia", serif';
