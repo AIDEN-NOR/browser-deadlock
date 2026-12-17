@@ -13,6 +13,8 @@ verify_sources:
     - node --check lod.js
     - node --check audio.js
     - node --check combat_feel.js
+    - node --check ai/targets.js
+    - node --test tests/core.test.cjs
     - node --check game.js
     - node --check director.js
     - node -e "JSON.parse(require('fs').readFileSync('sprint-1/src/lore.json', 'utf8')); console.log('lore.json OK');"
@@ -25,7 +27,8 @@ build_bundles:
     - test -f sprint-1/index.html
     - test -f index.html
     - mkdir -p public/sprint-1
-    - mkdir -p public/visuals
+    - mkdir -p public/visuals public/ai
+    - cp ai/targets.js ai/targets.wasm public/ai/
     - cp visuals/guardian.js public/visuals/
     - cp index.html styles.css lore_data.js engine3d.js postprocess.js lod.js audio.js combat_feel.js game.js director.js public/
     - cp sprint-1/index.html public/sprint-1/index.html

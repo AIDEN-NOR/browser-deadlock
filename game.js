@@ -1258,7 +1258,10 @@ class DeadlockGame {
       if (enemyCount < 8 && this.guardian.alive) this.spawnCreepWave(68, -1, 4);
     }
 
-    for (const c of this.creeps) {
+    const count = this.creeps.length;
+    const targets = window.creepTargets?.prepare(this.creeps);
+    for (let i = 0; i < this.creeps.length; i++) {
+      const c = this.creeps[i];
       if (c.hp <= 0) continue;
       c.animPhase += dt * 7.5;
 
@@ -1270,7 +1273,10 @@ class DeadlockGame {
           c.burnTick = 0.45;
           this.damageCreep(c, 16 * this.player.spiritMult, true, '🔥');
           this.spawnBurstParticles(c.x, c.y + 1.5, c.z, [1.0, 0.42, 0.1], 3, 2.5, 0.14);
-          if (c.hp <= 0) continue;
+          if (c.hp <= 0) {
+            targets?.write(i, c);
+            continue;
+          }
         }
       }
 
@@ -1291,13 +1297,21 @@ class DeadlockGame {
       if (deniedOrb) continue;
 
       // Find nearest opponent
-      let bestTarget = null;
-      let bestDist = 20.0;
-      for (const other of this.creeps) {
-        if (other.team === c.team || other.hp <= 0) continue;
-        const d = Math.hypot(other.x - c.x, other.z - c.z);
-        if (d < bestDist) { bestDist = d; bestTarget = other; }
+      // A boss phase change can append a wave mid-frame. Use JS until the next snapshot.
+      let targetIndex = -1;
+      if (targets && this.creeps.length === count) {
+        targetIndex = targets.nearest(count, c.x, c.z, c.team);
+      } else {
+        let distance = 20 * 20;
+        for (let j = 0; j < this.creeps.length; j++) {
+          const other = this.creeps[j];
+          if (other.team === c.team || other.hp <= 0) continue;
+          const d = (other.x - c.x) ** 2 + (other.z - c.z) ** 2;
+          if (d < distance) { distance = d; targetIndex = j; }
+        }
       }
+      let bestTarget = targetIndex < 0 ? null : this.creeps[targetIndex];
+      let bestDist = bestTarget ? Math.hypot(bestTarget.x - c.x, bestTarget.z - c.z) : 20;
       if (c.team === 1 && !bestTarget && this.guardian.alive) {
         const dg = Math.hypot(this.guardian.x - c.x, this.guardian.z - c.z);
         if (dg < 22) { bestDist = dg; bestTarget = this.guardian; }
@@ -1320,6 +1334,7 @@ class DeadlockGame {
             this.damageGuardian(12);
           } else {
             this.damageCreep(bestTarget, 18, false);
+            if (bestTarget.hp <= 0 && targetIndex < count) targets?.write(targetIndex, bestTarget);
           }
         }
       } else {
@@ -1327,6 +1342,7 @@ class DeadlockGame {
         const marchLimit = c.team === 1 ? 70 : -72;
         if ((c.team === 1 && c.z < marchLimit) || (c.team === -1 && c.z > marchLimit)) {
           c.z += c.team * 4.4 * dt;
+          if (i < count) targets?.write(i, c);
         }
       }
     }

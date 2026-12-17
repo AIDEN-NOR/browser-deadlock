@@ -10,6 +10,7 @@ function match(hero) {
   for (const file of ['lore_data.js','game.js']) vm.runInContext(fs.readFileSync(file,'utf8'), scope);
   const audio = new Proxy({}, {get: () => () => {}});
   const g = new window.DeadlockGame(window, {getContext() {}}, audio);
+  g.host = window;
   if (hero) g.setHero(hero);
   g.press = code => events.keydown({code});
   return g;
@@ -93,4 +94,57 @@ test('Center of pillar resolves to a valid position', () => {
   Object.assign(g.player,{x:pillar.x,z:pillar.z});
   g.updatePlayer(.016);
   assert.ok(Math.hypot(g.player.x-pillar.x,g.player.z-pillar.z) >= pillar.r+.549);
+});
+
+async function loadTargets() {
+  const window = {};
+  await vm.runInNewContext(fs.readFileSync('ai/targets.js','utf8'), {
+    window, location:{protocol:'https:'}, console,
+    fetch: async path => ({ok:true, arrayBuffer:()=>fs.readFileSync(path)})
+  });
+  assert.ok(window.creepTargets);
+  return window.creepTargets;
+}
+
+test('WASM targeting matches original scan, including ties and range limits', async () => {
+  const t = await loadTargets();
+  const creep = (x,z,team,hp=100) => ({x,z,team,hp});
+  const wave = [creep(0,0,1),creep(1,0,-1,0),creep(20,0,-1)];
+  t.prepare(wave);
+  assert.equal(t.nearest(3,0,0,1),-1);
+  wave.push(creep(3,4,-1),creep(-3,4,-1));
+  t.prepare(wave);
+  assert.equal(t.nearest(5,0,0,1),3);
+  assert.equal(t.prepare(Array(257)),null);
+  for (const n of [8,20,50,100,200,256]) {
+    const rows = Array.from({length:n}, (_,i)=>creep(i*37%23,i*71%143,i%2?1:-1,i%7));
+    t.prepare(rows);
+    for (const c of rows) {
+      let best=-1, distance=20;
+      rows.forEach((v,i)=>{
+        if (!v.hp || v.team===c.team) return;
+        const d=Math.hypot(v.x-c.x,v.z-c.z);
+        if(d<distance) {best=i;distance=d;}
+      });
+      assert.equal(t.nearest(n,c.x,c.z,c.team),best);
+    }
+  }
+});
+
+test('Mid-frame deaths, movement and boss reinforcements agree with JS', async () => {
+  const t = await loadTargets();
+  function frame(accelerator) {
+    const g = match();
+    g.host.creepTargets = accelerator;
+    g.waveTimer = 10;
+    const unit = (z,team,hp=100) => ({x:0,y:0,z,team,hp,shootCd:0,animPhase:0});
+    g.creeps = [unit(0,1),unit(2,-1,1),unit(5,1),unit(21,-1),unit(70,1),unit(70,1)];
+    g.guardian.shielded=false;
+    g.damageGuardian = () => g.creeps.push(unit(69,-1));
+    g.updateWavesAndCreeps(.05);
+    assert.equal(g.creeps.length,6);
+    assert.equal(g.creeps.at(-1).hp,82);
+    return JSON.stringify(g.creeps.map(c=>[c.z,c.hp]));
+  }
+  assert.equal(frame(t),frame(null));
 });
