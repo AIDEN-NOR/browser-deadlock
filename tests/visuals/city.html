@@ -7,19 +7,29 @@
 <script src="../../lod.js"></script>
 <script src="../../postprocess.js"></script>
 <script src="../../combat_feel.js"></script>
+<script src="../../visuals/combat-aftermath.js"></script>
 <script src="../../visuals/environment.js"></script>
 <script src="../../visuals/animations.js"></script>
 <script src="../../visuals/weapons.js"></script>
+<script src="../../visuals/gltf-loader.js"></script>
+<script src="../../visuals/skinned-hero.js"></script>
 <script src="../../visuals/characters.js"></script>
 <script src="../../visuals/buildings.js"></script>
 <script src="../../visuals/street-details.js"></script>
 <script src="../../visuals/guardian.js"></script>
+<script src="../../visuals/atmosphere/depth-utils.js"></script>
+<script src="../../visuals/atmosphere/atmospheric-scattering.js"></script>
+<script src="../../visuals/atmosphere/soft-particles.js"></script>
 <script src="../../visuals/atmosphere/wind.js"></script>
 <script src="../../visuals/atmosphere/particles.js"></script>
 <script src="../../visuals/atmosphere/rain.js"></script>
 <script src="../../visuals/atmosphere/fog.js"></script>
+<script src="../../visuals/atmosphere/fog-volumes.js"></script>
 <script src="../../visuals/atmosphere/lightning.js"></script>
 <script src="../../visuals/atmosphere/volumetric.js"></script>
+<script src="../../visuals/atmosphere/volumetric-fog.js"></script>
+<script src="../../visuals/atmosphere/god-rays.js"></script>
+<script src="../../visuals/atmosphere/temporal-filter.js"></script>
 <script src="../../visuals/atmosphere/weather.js"></script>
 <script src="../../visuals/atmosphere/atmosphere-manager.js"></script>
 <script src="../../game.js"></script>
@@ -41,6 +51,7 @@ try {
     }
     game.setDistrict(district.id);
     game.setHero(game.lore.heroes[i % game.lore.heroes.length].id);
+    game.player.z = game.objective.z - 4;
     game.render();
     game.keys.KeyW = true;
     for (let n=0; n<60; n++) game.atmosphere.update(0.05);

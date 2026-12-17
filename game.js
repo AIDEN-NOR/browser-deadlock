@@ -310,6 +310,12 @@ class DeadlockGame {
     this.time = 0;
     this.matchTime = 0;
     this.victory = false;
+    this.front = 0;
+    this.outposts = [
+      { name: 'Фонарная площадь', x: -2, z: -16, duration: 14, reward: 300 },
+      { name: 'Таможня', x: 2, z: 37, duration: 20, reward: 500 },
+    ].map(site => ({ ...site, radius: 6, held: 0, started: false, counter: false }));
+    this.frontSpawn = -74;
     this.victoryTime = 0;
     this.paused = false;
     this.shopOpen = false;
@@ -854,8 +860,8 @@ class DeadlockGame {
   damageGuardian(dmg) {
     const g = this.guardian;
     if (!g.alive) return;
-    if (g.shielded) {
-      this.addFloatingText(g.x, g.y + 4.5, g.z - 2.5, 'ЩИТ АКТИВЕН (НУЖНЫ КРИПЫ)', '#67e8ff', 1.05);
+    if (g.shielded || this.objective) {
+      this.addFloatingText(g.x, g.y + 4.5, g.z - 2.5, this.objective ? 'ЗАХВАТИ РУБЕЖИ' : 'ЩИТ АКТИВЕН (НУЖНЫ КРИПЫ)', '#67e8ff', 1.05);
       return;
     }
     const actual = Math.round(dmg);
@@ -1296,6 +1302,7 @@ class DeadlockGame {
     if (this.hitmarkerTimer > 0) this.hitmarkerTimer -= dt;
 
     this.updatePlayer(dt);
+    this.updateOutposts(dt);
     this.updateWavesAndCreeps(dt);
     this.updateGuardian(dt);
     this.updateSoulOrbs(dt);
@@ -1537,13 +1544,74 @@ class DeadlockGame {
     }
   }
 
+  get objective() {
+    return this.directorActive || this.victory ? null : this.outposts[this.front];
+  }
+
+  occupation(site) {
+    const inside = u => Math.hypot(u.x - site.x, u.z - site.z) <= site.radius;
+    const p = this.player;
+    const present = inside(p) && !p.onZipline && p.y < 0.1 && p.hp > 0;
+    let enemies = 0, allies = 0;
+    for (const c of this.creeps) {
+      if (c.hp <= 0 || !inside(c)) continue;
+      if (c.team === 1) allies++;
+      else enemies++;
+    }
+    return { present, enemies, allies };
+  }
+
+  sendDefenders(site, count) {
+    const start = this.creeps.length;
+    this.spawnCreepWave(site.z + 10, -1, count);
+    for (let i = 0; i < count; i++) {
+      const c = this.creeps[start + i];
+      c.x = site.x + (i - (count - 1) / 2) * 1.65;
+      c.post = site;
+    }
+  }
+
+  updateOutposts(dt) {
+    const site = this.objective;
+    if (!site || this.shopOpen) return;
+    const { present, enemies, allies } = this.occupation(site);
+    if (!present) {
+      // A retreat costs progress, but the counterattack checkpoint is permanent.
+      const floor = site.counter ? site.duration / 2 : 0;
+      site.held = Math.max(floor, site.held - dt * 0.5);
+      return;
+    }
+    if (!site.started) {
+      site.started = true;
+      this.sendDefenders(site, 2 + this.front);
+      this.pushNarrative(site.name, 'Удерживай круг. Союзники ускоряют захват.', '#ffd166', 3);
+    }
+    if (enemies) return;
+    site.held = Math.min(site.duration, site.held + dt * (allies ? 1.5 : 1));
+    if (!site.counter && site.held >= site.duration / 2) {
+      site.counter = true;
+      this.sendDefenders(site, 3 + this.front);
+      this.pushNarrative('КОНТРАТАКА', 'Вторая волна! Не дай врагам занять круг.', '#ff8966', 3);
+    }
+    if (site.held < site.duration) return;
+    this.front++;
+    this.frontSpawn = site.z - 3;
+    this.player.souls += site.reward;
+    this.player.totalSoulsEarned += site.reward;
+    this.spawnCreepWave(this.frontSpawn, 1, 4);
+    this.spawnBurstParticles(site.x, 1, site.z, [0.2, 1, 0.75], 30, 7, 0.25);
+    this.pushNarrative(site.name + ' · +' + site.reward + ' душ',
+      this.objective ? 'Подкрепление уже здесь. Следующая цель — Таможня.' :
+        'Оба рубежа наши! Проведи союзников к Счётчику, чтобы снять щит.', '#66ffd4', 5);
+  }
+
   updateWavesAndCreeps(dt) {
     this.waveTimer -= dt;
     if (this.waveTimer <= 0) {
       this.waveTimer = 17.0;
       const allyCount = this.creeps.filter(c => c.team === 1 && c.hp > 0).length;
       const enemyCount = this.creeps.filter(c => c.team === -1 && c.hp > 0).length;
-      if (allyCount < 8) this.spawnCreepWave(-74, 1, 4);
+      if (allyCount < 8) this.spawnCreepWave(this.directorActive ? -74 : this.frontSpawn, 1, 4);
       if (enemyCount < 8 && this.guardian.alive) this.spawnCreepWave(68, -1, 4);
     }
 
@@ -1650,7 +1718,7 @@ class DeadlockGame {
       } else {
         // March forward along lane (slowed by Anesthesia / Salt Tide / Abyss!)
         const slowMult = c.slowTimer > 0 ? 0.35 : 1.0;
-        const marchLimit = c.team === 1 ? 70 : -72;
+        const marchLimit = c.post && c.post === this.objective ? c.post.z + 1 : (c.team === 1 ? 70 : -72);
         if ((c.team === 1 && c.z < marchLimit) || (c.team === -1 && c.z > marchLimit)) {
           c.z += c.team * 4.4 * slowMult * dt;
           if (i < count) targets?.write(i, c);
@@ -1685,7 +1753,7 @@ class DeadlockGame {
     // Shield drops ONLY when allied creeps push within 22m of the Guardian steps!
     const nearbyAllies = this.creeps.filter(c => c.team === 1 && c.hp > 0 && Math.hypot(c.x - g.x, c.z - g.z) < 22.5);
     const wasShielded = g.shielded;
-    g.shielded = nearbyAllies.length === 0 && !g.forceUnshielded;
+    g.shielded = !!this.objective || (nearbyAllies.length === 0 && !g.forceUnshielded);
     if (wasShielded && !g.shielded) {
       this.addFloatingText(g.x, g.y + 4.8, g.z - 2, 'ПЕЧАТЬ СЧЁТЧИКА СНЯТА!', '#5ef298', 1.4);
       this.spawnBurstParticles(g.x, g.y + 3.0, g.z, [0.35, 0.92, 1.0], 28, 10.0, 0.28);
@@ -1958,6 +2026,7 @@ class DeadlockGame {
     r.beginFrame(this.time, this);
     r.drawSkyDome();
     this.renderWorld3D(r);
+    if (!this.directorActive) this.renderOutposts(r);
     this.renderHero3D(r, this.player.x, this.player.y, this.player.z, this.player.yaw, 1.0);
     if (this.afterimages.length > 0) {
       const gl = r.gl;
@@ -1997,6 +2066,29 @@ class DeadlockGame {
     if (this.atmosphere) this.atmosphere.render(r);
     if (this.postProcess) this.postProcess.render(this.time);
     this.renderHud2D();
+  }
+
+  renderOutposts(r) {
+    const gold = [1, 0.71, 0.21], mint = [0.19, 0.93, 0.76];
+    for (const [i, site] of this.outposts.entries()) {
+      if (Math.abs(site.z - this.player.z) > 85) continue;
+      const active = site === this.objective;
+      const contested = active && this.occupation(site).enemies > 0;
+      const color = contested ? [1, 0.28, 0.18] : active ? gold : i < this.front ? mint : [0.33, 0.35, 0.49];
+      // Flat segmented boundary keeps projectiles and navigation unobstructed.
+      const n = active ? 32 : 16;
+      for (let j = 0; j < n; j++) {
+        const a = j * Math.PI * 2 / n;
+        const pos = [site.x + Math.sin(a)*site.radius, 0.055, site.z + Math.cos(a)*site.radius];
+        r.drawTRS('box', pos, a, [site.radius * 5 / n, 0.055, 0.16],
+          active && j < Math.floor(n*site.held/site.duration) ? mint : color, 4);
+      }
+      if (!active) continue;
+      const y = 3.9 + 0.18 * Math.sin(this.time * 2.5);
+      for (const side of [-1, 1]) {
+        r.drawTRS('box', [site.x, y + side*0.17, site.z], this.time, [0.64,0.64,0.64], color, 4, 0, Math.PI/4);
+      }
+    }
   }
 
   renderWorld3D(r) {
@@ -2344,6 +2436,11 @@ class DeadlockGame {
       ctx.arc(unit.x * 4, -unit.z * 1.28, size, 0, Math.PI * 2);
       ctx.fill();
     };
+    for (const [i, site] of this.outposts.entries()) {
+      ctx.strokeStyle = i < this.front ? '#56e5cd' : i === this.front ? '#ffd166' : '#928ca6';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(site.x*4-8, -site.z*1.28-8, 16, 16);
+    }
     for (const pillar of this.pillars) mark(pillar, '#786957', 4);
     for (const c of this.creeps) if (c.hp > 0) mark(c, c.team === 1 ? '#56e5cd' : '#ff766b', 4);
     if (this.guardian.alive) mark(this.guardian, '#fbae49', 8);
@@ -2511,27 +2608,52 @@ class DeadlockGame {
     const ss = String(Math.floor(this.matchTime % 60)).padStart(2, '0');
     ctx.fillText(`${mm}:${ss}`, 960, 48);
 
-    // Boss "Счётчик" Bar with 3-Phase Indicator
-    const phaseRom = g.phase === 3 ? 'III' : (g.phase === 2 ? 'II' : 'I');
-    const phaseLabel = this.lore ? this.lore.boss.phases[g.phase - 1].name : `ФАЗА ${phaseRom}`;
-    this.drawPanel(ctx, 960 - 270, 72, 540, 56, 'rgba(12, 14, 22, 0.90)', g.shielded ? '#5ce1ff' : (g.phase === 3 ? '#ff4a38' : '#e8a84a'));
-    ctx.font = '800 13px "Georgia", serif';
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#f5e7cf';
-    ctx.fillText(`СЧЁТЧИК · ${phaseLabel}`, 960 - 250, 94);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = g.alive ? (g.shielded ? '#6be8ff' : '#ff9f4d') : '#67e894';
-    ctx.fillText(!g.alive ? 'БАЛАНС ОБНУЛЁН' : (g.shielded ? 'ПЕЧАТЬ АКТИВНА' : `${g.hp} / ${g.maxHp} HP`), 960 + 250, 94);
+    const site = this.objective;
+    if (site) {
+      const { present, enemies, allies } = this.occupation(site);
+      const distance = Math.ceil(Math.hypot(site.x-p.x, site.z-p.z));
+      const behind = (site.x-p.x)*Math.sin(p.yaw) + (site.z-p.z)*Math.cos(p.yaw) < 0;
+      const tip = !present ? (p.onZipline && distance <= 6 ? 'Спрыгни в круг' :
+        (behind ? 'Развернись' : 'Войди в круг') + ' · ' + distance + ' м') :
+        enemies ? 'Очисти круг · врагов ' + enemies : allies ? 'Захват ×1,5' : 'Удерживай круг';
+      const tint = enemies && present ? '#ff906b' : '#ffd166';
+      this.drawPanel(ctx, 650, 72, 620, 66, 'rgba(12,14,22,0.94)', tint);
+      ctx.font = '800 18px "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fff2d6';
+      ctx.fillText(`${this.front+1}/2  ·  ${site.name}`, 666, 100);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = tint;
+      ctx.fillText(tip + '  ·  ' + Math.floor(100*site.held/site.duration) + '%', 1254, 100);
+      ctx.fillStyle = '#434251';
+      ctx.fillRect(666, 114, 588, 9);
+      ctx.fillStyle = tint;
+      ctx.fillRect(666, 114, 588*site.held/site.duration, 9);
+      ctx.fillStyle = '#fff2d6';
+      ctx.fillRect(959, 111, 2, 15);
+    } else {
+      // Boss "Счётчик" Bar with 3-Phase Indicator
+      const phaseRom = g.phase === 3 ? 'III' : (g.phase === 2 ? 'II' : 'I');
+      const phaseLabel = this.lore ? this.lore.boss.phases[g.phase - 1].name : `ФАЗА ${phaseRom}`;
+      this.drawPanel(ctx, 960 - 270, 72, 540, 56, 'rgba(12, 14, 22, 0.90)', g.shielded ? '#5ce1ff' : (g.phase === 3 ? '#ff4a38' : '#e8a84a'));
+      ctx.font = '800 13px "Georgia", serif';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#f5e7cf';
+      ctx.fillText(`СЧЁТЧИК · ${phaseLabel}`, 960 - 250, 94);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = g.alive ? (g.shielded ? '#6be8ff' : '#ff9f4d') : '#67e894';
+      ctx.fillText(!g.alive ? 'БАЛАНС ОБНУЛЁН' : (g.shielded ? 'ПЕЧАТЬ АКТИВНА' : `${g.hp} / ${g.maxHp} HP`), 960 + 250, 94);
 
-    ctx.fillStyle = 'rgba(255,255,255,0.10)';
-    ctx.fillRect(960 - 250, 104, 500, 13);
-    ctx.fillStyle = g.shielded ? '#45cbe8' : (g.phase === 3 ? '#ff4433' : '#e87838');
-    ctx.fillRect(960 - 250, 104, 500 * (g.hp / g.maxHp), 13);
-    // Phase 33% and 66% threshold notches
-    ctx.fillStyle = 'rgba(10, 12, 18, 0.85)';
-    ctx.fillRect(960 - 250 + 500 * 0.33, 104, 2, 13);
-    ctx.fillRect(960 - 250 + 500 * 0.66, 104, 2, 13);
+      ctx.fillStyle = 'rgba(255,255,255,0.10)';
+      ctx.fillRect(960 - 250, 104, 500, 13);
+      ctx.fillStyle = g.shielded ? '#45cbe8' : (g.phase === 3 ? '#ff4433' : '#e87838');
+      ctx.fillRect(960 - 250, 104, 500 * (g.hp / g.maxHp), 13);
+      // Phase 33% and 66% threshold notches
+      ctx.fillStyle = 'rgba(10, 12, 18, 0.85)';
+      ctx.fillRect(960 - 250 + 500 * 0.33, 104, 2, 13);
+      ctx.fillRect(960 - 250 + 500 * 0.66, 104, 2, 13);
 
+    }
     // Top-Left District & Hero Art-Deco Plate
     if (distData && heroData && !this.directorActive) {
       this.drawPanel(ctx, 34, 18, 320, 62, 'rgba(11, 14, 22, 0.86)', '#c9a054');

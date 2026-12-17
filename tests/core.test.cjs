@@ -59,8 +59,8 @@ test('Chain gives ammunition or a temporary ward', () => {
     assert.ok(g.castChainLightning());
     if (id === 'maestro_noir') assert.equal(p.ammo,3);
     else {
-      assert.equal(p.ward,160);
-      for(let i=0;i<81;i++) g.updatePlayer(.05);
+      assert.equal(p.ward,240);
+      for(let i=0;i<101;i++) g.updatePlayer(.05);
       assert.equal(p.ward,0);
     }
   }
@@ -71,7 +71,7 @@ test('Storm heals its caster inside the radius', () => {
   g.player.hp = 100;
   g.castOccultStorm();
   g.updateStormsAndEffects(.06);
-  assert.equal(g.player.hp,116);
+  assert.equal(g.player.hp,126);
 });
 
 test('Shop clicks follow centered HUD at 2x pixel density', () => {
@@ -147,4 +147,62 @@ test('Mid-frame deaths, movement and boss reinforcements agree with JS', async (
     return JSON.stringify(g.creeps.map(c=>[c.z,c.hp]));
   }
   assert.equal(frame(t),frame(null));
+});
+
+test('Outposts require ground presence, repel a counterattack and retain the halfway checkpoint', () => {
+  const g = match(), site = g.objective;
+  g.creeps = [];
+  Object.assign(g.player,{x:site.x,z:site.z,onZipline:true});
+  g.updateOutposts(.05);
+  assert.equal(site.started,false);
+  g.player.onZipline = false;
+  g.updateOutposts(.05);
+  assert.equal(g.creeps.length,2);
+  g.waveTimer = 50;
+  for(let i=0;i<80;i++) g.updateWavesAndCreeps(.05);
+  assert.equal(g.occupation(site).enemies,2);
+  const old = site.held;
+  g.updateOutposts(.05);
+  assert.equal(site.held,old);
+  g.creeps = [{team:1,hp:100,x:site.x,z:site.z}];
+  for(let i=0;i<100;i++) g.updateOutposts(.05);
+  assert.ok(site.counter);
+  assert.equal(g.creeps.length,4);
+  g.player.z = 0;
+  for(let i=0;i<100;i++) g.updateOutposts(.05);
+  assert.equal(site.held,7);
+  assert.equal(g.creeps.length,4);
+});
+
+test('Two ordered captures unlock the escort phase exactly once, then reset on restart', () => {
+  const g = match(), boss = g.guardian;
+  const hp = boss.hp, souls = g.player.souls;
+  g.player.z = g.outposts[1].z;
+  g.updateOutposts(.05);
+  assert.equal(g.front,0);
+  for (const site of g.outposts) {
+    boss.shielded = false;
+    g.damageGuardian(100);
+    assert.equal(boss.hp,hp);
+    Object.assign(g.player,{x:site.x,z:site.z});
+    for(let i=0;i<450 && g.objective===site;i++) {
+      g.creeps=[];
+      g.updateOutposts(.05);
+    }
+    assert.equal(g.frontSpawn,site.z-3);
+    assert.equal(g.creeps.length,4);
+  }
+  g.updateOutposts(.05);
+  assert.equal(g.player.souls,souls+800);
+  g.updateGuardian(.05);
+  assert.ok(boss.shielded);
+  g.spawnCreepWave(69,1);
+  g.updateGuardian(.05);
+  assert.equal(boss.shielded,false);
+  g.damageGuardian(10);
+  assert.equal(boss.hp,hp-10);
+  g.resetMatch();
+  assert.equal(g.front,0);
+  assert.equal(g.objective.held,0);
+  assert.equal(g.frontSpawn,-74);
 });
