@@ -36,6 +36,7 @@ window.CURSED_APPLE_LORE = {
   heroes: [
     {
       id: 'maestro_noir',
+      specialty: 'E · +2 цели цепи и патрон за каждое попадание',
       name: 'Маэстро Нуар',
       role: 'Контроль / Стрелок',
       faction: 'velvet_order',
@@ -59,6 +60,7 @@ window.CURSED_APPLE_LORE = {
     },
     {
       id: 'sister_sulfur',
+      specialty: 'R · +16 здоровья за импульс внутри своей бури',
       name: 'Сестра Сера',
       role: 'Поддержка / Вампиризм',
       faction: 'broken_seal',
@@ -82,6 +84,7 @@ window.CURSED_APPLE_LORE = {
     },
     {
       id: 'cobb_the_drowning',
+      specialty: 'E · щит на 160 урона от луча на 4 секунды',
       name: 'Кобб Утопленник',
       role: 'Танк / Авангард',
       faction: 'broken_seal',

@@ -44,6 +44,13 @@ class DeadlockGame {
       { id: 's3', branch: 'spirit', name: 'Чары Хроноса', cost: 600, desc: '-35% перезарядка способностей' },
     ];
 
+    this.shopCatalog = this.shopCatalog.concat([
+      {id:'w4', branch:'weapon', name:'Последний аккорд', cost:850, desc:'+20 урона за выстрел', upgrade:true},
+      {id:'v4', branch:'vitality', name:'Второе дыхание', cost:750, desc:'+50% восстановления сил', upgrade:true},
+      {id:'s4', branch:'spirit', name:'Око урагана', cost:900, desc:'+3 м к радиусу бури', upgrade:true}
+    ]);
+    this.sensitivity = 1;
+    this.showMap = true;
     this.buildWorldGeometry();
     this.applyDistrictAtmosphere();
     this.resetMatch();
@@ -336,7 +343,8 @@ class DeadlockGame {
       lifesteal: hStats.lifesteal || 0.0,
       moveSpeed: hStats.moveSpeed || 9.2,
       spiritMult: 1.0,
-      chainBounces: 3,
+      chainBounces: this.selectedHeroId === 'maestro_noir' ? 5 : 3,
+      ward: 0, wardTime: 0,
       cdMult: 1.0,
       ownedItems: new Set(),
     };
@@ -409,13 +417,21 @@ class DeadlockGame {
     this.keys = {};
     this.mouseDown = false;
 
+    window.addEventListener('blur', () => {
+      this.keys = {};
+      this.mouseDown = false;
+    });
     window.addEventListener('keydown', e => {
+      if (this.paused || e.repeat) return;
       this.keys[e.code] = true;
       if (this.directorActive) return;
       if (e.code === 'KeyB') {
         this.shopOpen = !this.shopOpen;
+        this.mouseDown = false;
+        this.keys = {};
         if (this.shopOpen && document.pointerLockElement) document.exitPointerLock();
       }
+      if (this.shopOpen) return;
       if (e.code === 'KeyM' && this.audio && typeof this.audio.toggleAmbient === 'function') {
         const on = this.audio.toggleAmbient();
         this.pushNarrative('РАДИО МАНХЭТА', on ? 'Ночной эфир и шум дождя включены.' : 'Эфир приглушён.', '#d9b872', 2.4);
@@ -433,7 +449,15 @@ class DeadlockGame {
       if (e.code === 'KeyV') this.startReload();
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.triggerDash();
       if (e.code === 'ControlLeft' || e.code === 'KeyC') this.triggerSlide();
-      if (e.code === 'KeyF' || e.code === 'Space') this.handleJumpOrZipline();
+      if (e.code === 'KeyF') this.handleJumpOrZipline();
+      if (e.code === 'Space') {
+        const p = this.player;
+        if (p.onZipline) this.detachZipline(true);
+        else if (p.y === 0 && !p.vy) {
+          p.slideTimer = 0;
+          p.vy = 7.5;
+        }
+      }
       if (e.code === 'KeyX' && this.combatFeel) this.combatFeel.triggerMelee();
     });
 
@@ -444,8 +468,8 @@ class DeadlockGame {
     window.addEventListener('mousemove', e => {
       if (this.directorActive || this.shopOpen) return;
       if (document.pointerLockElement === this.glCanvas) {
-        this.player.yaw -= e.movementX * 0.0024;
-        this.player.pitch = Math.max(-0.65, Math.min(0.72, this.player.pitch - e.movementY * 0.0022));
+        this.player.yaw -= e.movementX * 0.0024 * this.sensitivity;
+        this.player.pitch = Math.max(-0.65, Math.min(0.72, this.player.pitch - e.movementY * 0.0022 * this.sensitivity));
       }
     });
 
@@ -483,15 +507,22 @@ class DeadlockGame {
     }
   }
 
+  locked(item) {
+    return item.upgrade && this.shopCatalog.filter(other =>
+      other.branch === item.branch && !other.upgrade && this.player.ownedItems.has(other.id)
+    ).length < 2;
+  }
+
   buyItem(itemId, forceFree = false) {
     const item = this.shopCatalog.find(it => it.id === itemId);
     if (!item || this.player.ownedItems.has(itemId)) return false;
-    if (!forceFree && this.player.souls < item.cost) return false;
+    if (!forceFree && (this.locked(item) || this.player.souls < item.cost)) return false;
     if (!forceFree) this.player.souls -= item.cost;
     this.player.ownedItems.add(itemId);
     this.audio.playBuy();
 
     const p = this.player;
+    if (itemId === 'w4') p.bulletDmg += 20;
     if (itemId === 'w1') p.fireRateMult += 0.42;
     if (itemId === 'w2') p.bulletDmg = Math.round(p.bulletDmg * 1.55);
     if (itemId === 'w3') { p.maxAmmo += 8; p.ammo = p.maxAmmo; p.reloadDuration = 0.78; }
@@ -851,8 +882,9 @@ class DeadlockGame {
 
   triggerDash(dirOverride = null) {
     const p = this.player;
-    if (p.onZipline || p.stamina < 1.0 || p.dashTimer > 0.05) return false;
+    if (p.onZipline || p.stamina < 1.0 || p.dashTimer > 0) return false;
     p.stamina -= 1.0;
+    p.slideTimer = p.vx = p.vz = 0;
     p.dashTimer = 0.26;
 
     let dx = 0, dz = 0;
@@ -876,7 +908,9 @@ class DeadlockGame {
 
   triggerSlide() {
     const p = this.player;
-    if (p.onZipline || p.slideTimer > 0.1) return false;
+    if (p.onZipline || p.slideTimer > 0 || p.dashTimer > 0 || p.y > 0 || p.vy) return false;
+    p.vx = p.vz = 0;
+    p.slideYaw = p.yaw;
     p.slideTimer = 0.68;
     this.audio.playDash();
     return true;
@@ -890,14 +924,14 @@ class DeadlockGame {
     }
     // Check proximity to overhead Golden Sky-Zipline (x near 0, z in [-84 .. 66])
     if (forceAttach || (Math.abs(p.x) < 4.5 && p.z >= -85 && p.z <= 65)) {
+      p.dashTimer = p.slideTimer = p.vx = p.vy = p.vz = 0;
       p.onZipline = true;
       p.ziplineDir = Math.cos(p.yaw) >= -0.2 ? 1 : -1;
       p.x = 0;
       p.y = 6.1;
       this.audio.setZiplineActive(true);
       this.spawnBurstParticles(0, 8.5, p.z, [1.0, 0.84, 0.3], 14, 5.5, 0.18);
-    } else if (p.y <= 0.05) {
-      p.vy = 7.5;
+
     }
   }
 
@@ -998,6 +1032,13 @@ class DeadlockGame {
       }
       current = best;
     }
+    if (this.selectedHeroId === 'maestro_noir') {
+      p.ammo = Math.min(p.maxAmmo, p.ammo + visited.size);
+    }
+    if (this.selectedHeroId === 'cobb_the_drowning') {
+      p.ward = 160;
+      p.wardTime = 4;
+    }
     return true;
   }
 
@@ -1013,7 +1054,7 @@ class DeadlockGame {
     this.storms.push({
       x: Math.max(-10, Math.min(10, cx)),
       z: cz,
-      radius: 10.5,
+      radius: 10.5 + (p.ownedItems.has('s4') ? 3 : 0),
       age: 0,
       maxAge: 5.2,
       strikeTimer: 0.05,
@@ -1081,6 +1122,8 @@ class DeadlockGame {
 
   updatePlayer(dt) {
     const p = this.player;
+    p.wardTime = Math.max(0, p.wardTime - dt);
+    if (!p.wardTime) p.ward = 0;
     if (p.fireCooldown > 0) p.fireCooldown -= dt;
     if (p.qCd > 0) p.qCd = Math.max(0, p.qCd - dt);
     if (p.eCd > 0) p.eCd = Math.max(0, p.eCd - dt);
@@ -1095,7 +1138,7 @@ class DeadlockGame {
       }
     }
 
-    p.stamina = Math.min(p.maxStamina, p.stamina + dt * 0.55);
+    p.stamina = Math.min(p.maxStamina, p.stamina + dt * 0.55 * (p.ownedItems.has('v4') ? 1.5 : 1));
     if (!this.guardian.laserTarget || !this.guardian.laserTarget.isPlayer) {
       p.hp = Math.min(p.maxHp, p.hp + 42 * dt);
     }
@@ -1123,16 +1166,18 @@ class DeadlockGame {
     }
 
     if (p.dashTimer > 0) {
-      p.dashTimer -= dt;
+      const step = Math.min(dt, p.dashTimer);
+      p.dashTimer -= step;
       const dashSpd = 27.0;
-      p.x += p.dashDir[0] * dashSpd * dt;
-      p.z += p.dashDir[1] * dashSpd * dt;
+      p.x += p.dashDir[0] * dashSpd * step;
+      p.z += p.dashDir[1] * dashSpd * step;
       this.afterimages.push({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, age: 0, maxAge: 0.22 });
     } else if (p.slideTimer > 0) {
-      p.slideTimer -= dt;
-      const slideSpd = 16.5 * (0.45 + 0.55 * (p.slideTimer / 0.68));
-      p.x += Math.sin(p.yaw) * slideSpd * dt;
-      p.z += Math.cos(p.yaw) * slideSpd * dt;
+      const step = Math.min(dt, p.slideTimer);
+      p.slideTimer -= step;
+      const slideSpd = 16.5 * (0.45 + 0.55 * ((p.slideTimer + step / 2) / 0.68));
+      p.x += Math.sin(p.slideYaw) * slideSpd * step;
+      p.z += Math.cos(p.slideYaw) * slideSpd * step;
       if (Math.random() < 0.6) {
         this.particles.push({
           x: p.x + (Math.random() - 0.5) * 0.6,
@@ -1156,10 +1201,12 @@ class DeadlockGame {
       if (this.keys['KeyD']) { mx += rx; mz += rz; }
       if (this.keys['KeyA']) { mx -= rx; mz -= rz; }
       const l = Math.hypot(mx, mz);
-      if (l > 0.01) {
-        p.x += (mx / l) * p.moveSpeed * dt;
-        p.z += (mz / l) * p.moveSpeed * dt;
-      }
+      const speed = p.moveSpeed / Math.max(1, l);
+      const blend = 1 - Math.exp(-(p.y > 0 ? 6 : 24) * dt);
+      p.vx += (mx * speed - p.vx) * blend;
+      p.vz += (mz * speed - p.vz) * blend;
+      p.x += p.vx * dt;
+      p.z += p.vz * dt;
       if (this.mouseDown) this.fireRevolver();
     }
 
@@ -1190,9 +1237,13 @@ class DeadlockGame {
       const dx = p.x - pil.x, dz = p.z - pil.z;
       const d = Math.hypot(dx, dz);
       const minD = pil.r + 0.55;
-      if (d < minD && d > 0.001) {
-        p.x = pil.x + (dx / d) * minD;
-        p.z = pil.z + (dz / d) * minD;
+      if (d < minD) {
+        const nx = d ? dx / d : 1, nz = d ? dz / d : 0;
+        p.x = pil.x + nx * minD;
+        p.z = pil.z + nz * minD;
+        const inward = Math.min(0, p.vx * nx + p.vz * nz);
+        p.vx -= inward * nx;
+        p.vz -= inward * nz;
       }
     }
   }
@@ -1337,7 +1388,9 @@ class DeadlockGame {
       g.laserTarget = { isPlayer: true, pos: [p.x, p.y + 1.25, p.z] };
       const phaseMult = 1 + (g.phase - 1) * 0.16;
       const rawDmg = (g.shielded ? 155 : 95) * phaseMult * (1 - p.armor) * dt;
-      p.hp = Math.max(85, p.hp - rawDmg);
+      const absorbed = Math.min(p.ward, rawDmg);
+      p.ward -= absorbed;
+      p.hp = Math.max(85, p.hp - (rawDmg - absorbed));
     } else if (nearbyAllies.length > 0) {
       const targetCreep = nearbyAllies[0];
       g.laserTarget = { isPlayer: false, pos: [targetCreep.x, targetCreep.y + 1.2, targetCreep.z] };
@@ -1371,6 +1424,10 @@ class DeadlockGame {
         this.addJaggedLightning([sx, 12.5, sz], [sx, 0.2, sz], [0.82, 0.55, 1.0], 0.24);
         this.spawnBurstParticles(sx, 0.3, sz, [0.85, 0.58, 1.0], 8, 6.0, 0.2);
 
+        const p = this.player;
+        if (this.selectedHeroId === 'sister_sulfur' && Math.hypot(p.x - st.x, p.z - st.z) <= st.radius) {
+          p.hp = Math.min(p.maxHp, p.hp + 16);
+        }
         const tickDmg = 34 * this.player.spiritMult;
         for (const c of this.creeps) {
           if (c.team === -1 && c.hp > 0 && Math.hypot(c.x - st.x, c.z - st.z) <= st.radius) {
@@ -1787,12 +1844,39 @@ class DeadlockGame {
   }
 
   // Complete crisp 2D Canvas HUD (captures 100% cleanly into 1080p MP4!)
+  drawLaneMap(ctx) {
+    ctx.save();
+    ctx.translate(1810, 205);
+    this.drawPanel(ctx, -66, -124, 132, 248, 'rgba(9,14,24,.87)', '#ad9360');
+    const mark = (unit, color, size) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(unit.x * 4, -unit.z * 1.28, size, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    for (const pillar of this.pillars) mark(pillar, '#786957', 4);
+    for (const c of this.creeps) if (c.hp > 0) mark(c, c.team === 1 ? '#56e5cd' : '#ff766b', 4);
+    if (this.guardian.alive) mark(this.guardian, '#fbae49', 8);
+    const p = this.player;
+    ctx.translate(p.x * 4, -p.z * 1.28);
+    ctx.rotate(p.yaw);
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.moveTo(0,-11);
+    ctx.lineTo(-7,7);
+    ctx.lineTo(7,7);
+    ctx.fill();
+    ctx.restore();
+  }
+
   renderHud2D() {
     const ctx = this.ctx;
     const W = this.width, H = this.height;
-    const uiScale = W / 1920;
+    const uiScale = Math.min(W / 1920, H / 1080);
+    const ox = (W - 1920 * uiScale) / 2, oy = (H - 1080 * uiScale) / 2;
     ctx.clearRect(0, 0, W, H);
     ctx.save();
+    ctx.translate(ox, oy);
     ctx.scale(uiScale, uiScale);
 
     const r = this.renderer;
@@ -1804,7 +1888,7 @@ class DeadlockGame {
     for (const ns of this.neonSigns) {
       const sp = r.projectToScreen(ns.x - ns.side * 0.35, ns.y, ns.z);
       if (sp && sp.inView && sp.w < 68) {
-        const px = sp.x / uiScale, py = sp.y / uiScale;
+        const px = (sp.x - ox) / uiScale, py = (sp.y - oy) / uiScale;
         const fs = Math.max(9, Math.min(18, 360 / sp.w));
         ctx.font = `900 ${fs}px "Segoe UI", sans-serif`;
         ctx.fillStyle = `rgb(${Math.round(ns.col[0]*255)}, ${Math.round(ns.col[1]*255)}, ${Math.round(ns.col[2]*255)})`;
@@ -1819,7 +1903,7 @@ class DeadlockGame {
     for (const c of this.creeps) {
       const sp = r.projectToScreen(c.x, c.y + 2.15, c.z);
       if (!sp || !sp.inView || sp.w > 75) continue;
-      const px = sp.x / uiScale, py = sp.y / uiScale;
+      const px = (sp.x - ox) / uiScale, py = (sp.y - oy) / uiScale;
       const bw = Math.max(38, Math.min(76, 850 / sp.w));
       const bh = 7;
       ctx.fillStyle = 'rgba(8, 10, 16, 0.82)';
@@ -1836,7 +1920,7 @@ class DeadlockGame {
     for (const orb of this.soulOrbs) {
       const sp = r.projectToScreen(orb.x, orb.y, orb.z);
       if (!sp || !sp.inView) continue;
-      const px = sp.x / uiScale, py = sp.y / uiScale;
+      const px = (sp.x - ox) / uiScale, py = (sp.y - oy) / uiScale;
       const rad = Math.max(16, Math.min(44, 520 / sp.w));
       ctx.strokeStyle = 'rgba(255, 210, 96, 0.92)';
       ctx.lineWidth = 2.4;
@@ -1852,7 +1936,7 @@ class DeadlockGame {
     for (const ft of this.floatingTexts) {
       const sp = r.projectToScreen(ft.x, ft.y, ft.z);
       if (!sp || !sp.inView) continue;
-      const px = sp.x / uiScale, py = sp.y / uiScale;
+      const px = (sp.x - ox) / uiScale, py = (sp.y - oy) / uiScale;
       const alpha = Math.max(0, 1 - ft.age / ft.maxAge);
       ctx.globalAlpha = alpha;
       ctx.font = `900 ${Math.round(21 * ft.scale)}px "Segoe UI", sans-serif`;
@@ -1913,7 +1997,7 @@ class DeadlockGame {
 
       // Sky-Zipline prompt
       if (!p.onZipline && Math.abs(p.x) < 4.5 && p.z >= -85 && p.z <= 65) {
-        this.drawPill(ctx, 960, 890, '⚡ [SPACE / F] НЕБЕСНЫЙ ЗИПЛАЙН', '#ffd166');
+        this.drawPill(ctx, 960, 890, '⚡ [F] НЕБЕСНЫЙ ЗИПЛАЙН', '#ffd166');
       } else if (p.onZipline) {
         this.drawPill(ctx, 960, 890, '⚡ ПОЛЁТ ПО ЗИПЛАЙНУ — [SPACE] УДАР СВЕРХУ', '#ffe699');
       }
@@ -2137,6 +2221,10 @@ class DeadlockGame {
       this.drawPill(ctx, 960, cy + 515, '[ENTER] НОВЫЙ КОНТРАКТ', '#e8b95b');
     }
 
+    if (!this.directorActive && !this.shopOpen && !this.victory) {
+      if (this.showMap) this.drawLaneMap(ctx);
+      if (p.ward > 0) this.drawPill(ctx, 960, 820, `ЩИТ ${Math.ceil(p.ward)} · ${p.wardTime.toFixed(1)} с`, '#63ffe1');
+    }
     // 8. Curiosity Shop Modal (3 Color Branches!)
     if (this.shopOpen) {
       this.renderShop2D(ctx);
@@ -2187,8 +2275,8 @@ class DeadlockGame {
       const items = this.shopCatalog.filter(it => it.branch === br.key);
       items.forEach((it, rowIdx) => {
         const ix = bx + 16;
-        const iy = by + 56 + rowIdx * 150;
-        const iw = bw - 32, ih = 132;
+        const iy = by + 56 + rowIdx * 118;
+        const iw = bw - 32, ih = 110;
         const owned = this.player.ownedItems.has(it.id);
         const hi = this.highlightedShopId === it.id;
 
@@ -2205,18 +2293,23 @@ class DeadlockGame {
 
         ctx.font = '700 14px "Segoe UI", sans-serif';
         ctx.fillStyle = '#c4bcb0';
-        ctx.fillText(it.desc, ix + 16, iy + 66);
+        ctx.fillText(it.desc, ix + 16, iy + 61, iw - 32);
 
         ctx.font = '900 16px "Segoe UI", sans-serif';
         ctx.fillStyle = owned ? '#6ef7a3' : '#ffc057';
-        ctx.fillText(owned ? '✓ КУПЛЕНО' : `🔮 ${it.cost} ДУШ`, ix + 16, iy + 106);
+        const missing = it.cost - this.player.souls;
+        let label = `${it.cost} душ` + (missing > 0 ? ` · нужно ещё ${missing}` : '');
+        if (this.locked(it)) label = `${it.cost} · нужны 2 из ветки`;
+        if (owned) label = '✓ КУПЛЕНО';
+        ctx.fillText(label, ix + 16, iy + 93, iw - 32);
 
+        const t = ctx.getTransform();
         this.shopHitboxes.push({
           id: it.id,
-          x: ix * (this.width / 1920),
-          y: iy * (this.height / 1080),
-          w: iw * (this.width / 1920),
-          h: ih * (this.height / 1080),
+          x: ix * t.a + t.e,
+          y: iy * t.d + t.f,
+          w: iw * t.a,
+          h: ih * t.d,
         });
       });
     });

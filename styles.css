@@ -701,3 +701,11 @@ html, body {
   font-weight: 900;
   color: #ffc45c;
 }
+
+#startOverlay { overflow-y: auto; justify-content: safe center; }
+#startOverlay > * { flex-shrink: 0; }
+#optionsBtn { background: transparent; border: 0; cursor: pointer; }
+#options { background: #16141f; color: #ffe3a8; border: 1px solid #ad9360; padding: 32px; }
+#options::backdrop { background: #05050bbb; }
+#options form { display: grid; gap: 24px; }
+#options input { accent-color: #efbd68; vertical-align: middle; }

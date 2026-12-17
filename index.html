@@ -30,7 +30,7 @@
         <div><b>WASD</b> — Движение</div>
         <div><b>ЛКМ / V</b> — Огонь / Перезарядка</div>
         <div><b>ПКМ / X</b> — Ближний бой (души)</div>
-        <div><b>SPACE / F</b> — Небесный Зиплайн</div>
+        <div><b>SPACE / F</b> — Прыжок / Зиплайн</div>
         <div><b>SHIFT / C</b> — Рывок / Подкат</div>
         <div><b>B / M</b> — Лавка артефактов / Эфир</div>
         <div><b>Q (1)</b> — Умение I</div>
@@ -40,11 +40,20 @@
 
       <div class="startActions">
         <button class="playBtn" id="playBtn">НАЧАТЬ КОНТРАКТ</button>
+        <button id="optionsBtn" class="protoLink">Настройки [P]</button>
         <a class="protoLink" href="sprint-1/index.html">Прототип Three.js (sprint-1) →</a>
       </div>
     </div>
   </div>
 
+  <dialog id="options">
+    <form method="dialog">
+      <strong>Настройки · P</strong>
+      <label>Чувствительность мыши <input id="aim" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
+      <label><input id="radar" type="checkbox" checked> Мини-карта</label>
+      <button class="playBtn">Вернуться</button>
+    </form>
+  </dialog>
   <script src="lore_data.js"></script>
   <script src="audio.js"></script>
   <script src="engine3d.js"></script>
@@ -198,6 +207,8 @@
             card.innerHTML = `
               <div class="heroCardName">${h.name}</div>
               <div class="heroCardMeta">${fac.name} · ${h.role}</div>
+              <div class="heroCardMeta">${h.stats.maxHp} HP · Урон ${h.stats.bulletDmg} · Скорость ${h.stats.moveSpeed}</div>
+              <div class="heroCardBio">${h.specialty}</div>
               <div class="heroCardBio">${h.shortBio}</div>
             `;
             card.onclick = () => { game.setHero(h.id); renderSelectors(); game.render(); };
@@ -219,7 +230,41 @@
         renderSelectors();
       }
 
+      game.paused = true;
       let running = false;
+      const options = document.querySelector('#options');
+      const aim = document.querySelector('#aim');
+      const radar = document.querySelector('#radar');
+      const prefKey = 'cursedApple.controls';
+      try {
+        const prefs = JSON.parse(localStorage.getItem(prefKey) || '{}');
+        aim.value = prefs.aim ?? 1;
+        radar.checked = prefs.map !== false;
+      } catch {}
+      function applyControls() {
+        game.sensitivity = aim.valueAsNumber;
+        game.showMap = radar.checked;
+      }
+      applyControls();
+      function toggleOptions() {
+        if (options.open) return options.close();
+        game.paused = true;
+        game.keys = {};
+        game.mouseDown = false;
+        if (document.pointerLockElement) document.exitPointerLock();
+        options.showModal();
+      }
+      document.querySelector('#optionsBtn').onclick = toggleOptions;
+      window.addEventListener('keydown', e => {
+        if (e.code === 'KeyP' && !e.repeat) toggleOptions();
+      });
+      options.onclose = () => {
+        applyControls();
+        game.paused = !running;
+        try {
+          localStorage.setItem(prefKey, JSON.stringify({aim:game.sensitivity, map:game.showMap}));
+        } catch {}
+      };
       let last = performance.now();
       playBtn.addEventListener('click', () => {
         audio.init();
@@ -227,12 +272,13 @@
         startOverlay.style.display = 'none';
         Promise.resolve(glCanvas.requestPointerLock?.()).catch(() => {});
         if (!running) {
+          game.paused = false;
           running = true;
           last = performance.now();
           const loop = (now) => {
             const dt = Math.min(0.05, (now - last) / 1000);
             last = now;
-            game.update(dt);
+            if (!game.paused) game.update(dt);
             game.render();
             requestAnimationFrame(loop);
           };
