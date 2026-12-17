@@ -370,3 +370,52 @@ test('Road geometry is bounded, reused and disposed, platforms stay intact',()=>
   g.resetMatch();
   assert.equal(deletes,2);
 });
+
+test('Blast knocks enemies down once, allies keep fighting, damage ticks while prone',()=>{
+  const g=match();
+  g.creeps=[];
+  g.waveTimer=30;
+  g.spawnCreepWave(0,-1,1);
+  g.spawnCreepWave(2,1,1);
+  const [enemy,ally]=g.creeps;
+  enemy.x=ally.x=0;
+  enemy.shootCd=0;
+  enemy.burnTimer=1;
+  enemy.burnTick=0;
+  ally.shootCd=4;
+  g.progress.gain(176);
+  g.castOccultStorm([0,0]);
+  for(let i=0;i<10;i++)g.updateWavesAndCreeps(.05);
+  assert.equal(enemy.fall,1);
+  assert.ok(enemy.hp<enemy.maxHp);
+  assert.ok(!ally.trip);
+  assert.equal(ally.hp,ally.maxHp);
+  for(let i=0;i<80;i++)g.updateWavesAndCreeps(.05);
+  assert.equal(enemy.fall,0);
+  assert.ok(ally.hp<ally.maxHp);
+});
+
+test('A later wave trips forward once crossing a crater and resumes marching',()=>{
+  for (const fps of [30,60,144]){
+    const g=match();
+    g.creeps=[];
+    g.waveTimer=30;
+    g.progress.gain(176);
+    g.castOccultStorm([0,0]);
+    g.storms=[];
+    g.spawnCreepWave(6,-1,1);
+    const c=g.creeps[0];
+    c.x=0;
+    let falls=0;
+    for(let i=0;i<4*fps;i++){
+      const before=c.trip;
+      g.updateWavesAndCreeps(1/fps);
+      if(!before && c.trip) {
+        falls++;
+        assert.equal(c.trip.direction,-1);
+      }
+    }
+    assert.equal(falls,1);
+    assert.ok(c.z < -6 && !c.trip);
+  }
+});

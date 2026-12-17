@@ -36,6 +36,12 @@ class RoadDamage {
       h(i+w+1)*(a+b-1)+h(i+1)*(1-b)+h(i+w)*(1-a);
   }
 
+  broken(x,z) {
+    if (!this.color || Math.abs(x)>=12 || Math.abs(z)>=105) return false;
+    const i=Math.round((z+105)*3)*RoadDamage.width+Math.round((x+12)*3);
+    return this.color[4*i+3]>.35;
+  }
+
   impact(x,z,radius,time,tint) {
     if (z>66 || z< -88 || Math.hypot(x,z+82)<5.5) return false;
     if (!this.pos) this.init();

@@ -113,7 +113,8 @@ class CursedAppleCombatFeel {
     if (hitKind === 'creep' && hitObj) {
       const th = DeadlockGame.raySphere(
         ray.ox, ray.oy, ray.oz, ray.dx, ray.dy, ray.dz,
-        hitObj.x, hitObj.y + 1.68, hitObj.z, 0.44
+        hitObj.x, hitObj.y + 1.68*Math.cos((hitObj.fall || 0)*1.45) + .24*Math.abs(hitObj.fall || 0),
+        hitObj.z - .83*hitObj.team*Math.sin((hitObj.fall || 0)*1.45), 0.44
       );
       return th !== null;
     }

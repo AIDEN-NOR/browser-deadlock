@@ -760,7 +760,9 @@ class DeadlockGame {
     // 2. Check Enemy Creeps
     for (const c of this.creeps) {
       if (c.team !== -1 || c.hp <= 0) continue;
-      const t = DeadlockGame.raySphere(ray.ox, ray.oy, ray.oz, ray.dx, ray.dy, ray.dz, c.x, c.y + 1.15, c.z, 1.05);
+      const angle = (c.fall || 0)*1.45;
+      const t = DeadlockGame.raySphere(ray.ox, ray.oy, ray.oz, ray.dx, ray.dy, ray.dz,
+        c.x, c.y + 1.15*Math.cos(angle) + .24*Math.abs(c.fall || 0), c.z-.3*c.team*Math.sin(angle), 1.05);
       if (t !== null && t < bestT) {
         bestT = t;
         hitKind = 'creep';
@@ -1383,6 +1385,10 @@ class DeadlockGame {
     const fractured = p.level >= 5 && this.road.impact(centerX,cz,radius*.38,this.time,this.getHeroData().accentColor);
     if (fractured) {
       this.visuals?.refreshMarkings?.(this.road);
+      for (const c of this.creeps) {
+        if (c.team === -1 && c.hp > 0 && Math.hypot(c.x-centerX,c.z-cz) <= radius*.38 &&
+            this.road.broken(c.x,c.z)) this.tripCreep(c,true);
+      }
       this.spawnBurstParticles(centerX,.25,cz,[.24,.22,.21],36,7,.28);
       this.combatFeel?.addShake(.19);
       this.aftermath?.disturbArea(centerX,cz,radius*.5,5);
@@ -1734,6 +1740,38 @@ class DeadlockGame {
         'Оба рубежа наши! Проведи союзников к Счётчику, чтобы снять щит.', '#66ffd4', 5);
   }
 
+  tripCreep(c, blast) {
+    if (c.trip || c.tripCooldown > 0) return;
+    c.trip = {age:0, direction:blast ? 1 : -1, duration:blast ? 1.35 : .95};
+    c.onRubble = true;
+    c.tripCooldown = 3;
+  }
+
+  updateTrip(c, dt) {
+    if (c.team !== -1 || !this.road.pos) return false;
+    c.tripCooldown = Math.max(0,(c.tripCooldown || 0)-dt);
+    const broken = this.road.broken(c.x,c.z);
+    if (broken && !c.onRubble) this.tripCreep(c,false);
+    c.onRubble = broken;
+    const trip = c.trip;
+    if (!trip) return false;
+    const before = trip.age;
+    trip.age += dt;
+    if (trip.age >= trip.duration) {
+      c.trip = null;
+      c.fall = 0;
+      c.shootCd = Math.max(.18,c.shootCd);
+      return false;
+    }
+    const contact = .28;
+    const t = Math.min(1,trip.age/contact,(trip.duration-trip.age)/.4);
+    c.fall = trip.direction*t*t*(3-2*t);
+    if (before < contact && trip.age >= contact) {
+      this.spawnBurstParticles(c.x,c.y+.24,c.z,[.44,.38,.32],8,1.7,.12);
+    }
+    return true;
+  }
+
   updateWavesAndCreeps(dt) {
     this.waveTimer -= dt;
     if (this.waveTimer <= 0) {
@@ -1782,6 +1820,9 @@ class DeadlockGame {
           }
         }
       }
+
+      // Status damage still ticks while down. The creep cannot shoot, deny or march.
+      if (this.updateTrip(c,dt)) continue;
 
       // Enemy sharpshooter tries to DENY floating Soul Orbs after orb.denyDelay!
       let deniedOrb = false;
@@ -2419,6 +2460,14 @@ class DeadlockGame {
       const visorCol = isAlly ? [0.28, 0.96, 0.84] : [1.0, 0.32, 0.20];
       const yaw = isAlly ? 0 : Math.PI;
       const step = Math.sin(c.animPhase) * 0.18;
+      if (c.fall) {
+        const pitch = -c.fall*1.45;
+        for (const [h,size,color] of [[.42,[.42,.8,.24],bodyCol],[1.08,[.68,.82,.44],bodyCol],[1.68,[.44,.42,.44],visorCol]]) {
+          const pos = [c.x,c.y+.24*Math.abs(c.fall)+h*Math.cos(pitch),c.z+(h-.85)*c.team*Math.sin(pitch)];
+          r.drawTRS('box',pos,yaw,size,color,0,pitch);
+        }
+        continue;
+      }
 
       r.drawShadow(c.x, c.z, 0.72, 0.46);
       r.drawTRS('box', [c.x - 0.16, c.y + 0.38, c.z + step], yaw, [0.20, 0.75, 0.22], [0.15, 0.15, 0.18], 0);

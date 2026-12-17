@@ -515,7 +515,10 @@
         const model = this.creepModel(kind), yaw = ally ? 0 : PI, h = st.rig.hurt;
         const tint = h > 0.02 ? [1 + h * 1.5, 1 - h * 0.6, 1 - h * 0.6, 1] : null;
         r.drawShadow(c.x, c.z, 0.72, 0.46);
-        this.drawModel(r, model, st.rig, c.x, c.y, c.z, yaw, tint, 0, dist > 52);
+        // Pivot around the body centre so a prone unit stays inside its hit volume.
+        const fall = c.fall || 0;
+        const feetZ = c.z + c.team*.85*Math.sin(fall*1.45);
+        this.drawModel(r, model, st.rig, c.x, c.y+.24*Math.abs(fall), feetZ, yaw, tint, fall, dist > 52);
         this.teamRing(r, c.x, c.z, model.ring, 0.5);
         if (c.burnTimer > 0) {
           const fl = 0.48 + Math.sin(game.time * 22 + c.id) * 0.1;
