@@ -23,6 +23,13 @@ try {
   game.resize(640, 360);
   const gl = game.renderer.gl;
   for (const [i, district] of game.lore.districts.entries()) {
+    const preset = ['high', 'low', 'medium', 'ultra', 'high'][i];
+    const pp = game.postProcess;
+    pp.setPreset(preset);
+    if (i === 4) {
+      pp.half = null; // Simulate a device without half-float textures.
+      game.resize(512, 288);
+    }
     game.setDistrict(district.id);
     game.setHero(game.lore.heroes[i % game.lore.heroes.length].id);
     game.render();
@@ -45,6 +52,10 @@ try {
       result.textContent += ' shadow pixels=' + darker;
       game.renderer.shadows.enabled = true;
     }
+    if (!pp.targets || pp.capturing || gl.getParameter(gl.FRAMEBUFFER_BINDING)) throw Error('Scene target not restored');
+    if (!!pp.targets.display !== pp.params.fxaaEnabled) throw Error('FXAA mismatch');
+    if ((!pp.params.hdrEnabled || i === 4) && pp.hdrActive) throw Error('LDR fallback failed');
+    result.textContent += ' ' + preset + (pp.hdrActive ? '/HDR' : '/LDR');
     const chars = game.visuals.chars;
     if (!chars.heroState || !chars.creepMap.size || !game.visuals.recs.length || !game.visuals.chunks.length) throw Error('Missing visuals');
     const error = gl.getError();

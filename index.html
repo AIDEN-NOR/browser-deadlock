@@ -50,6 +50,14 @@
     <form method="dialog">
       <strong>Настройки · P</strong>
       <label>Чувствительность мыши <input id="aim" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
+      <label>Постобработка
+        <select id="quality">
+          <option value="low">Низкая</option>
+          <option value="medium">Средняя</option>
+          <option value="high" selected>Высокая</option>
+          <option value="ultra">Ультра</option>
+        </select>
+      </label>
       <label><input id="moonShadows" type="checkbox" checked> Динамические тени</label>
       <label><input id="radar" type="checkbox" checked> Мини-карта</label>
       <button class="playBtn">Вернуться</button>
@@ -244,18 +252,21 @@
       const options = document.querySelector('#options');
       const aim = document.querySelector('#aim');
       const radar = document.querySelector('#radar');
+      const quality = document.querySelector('#quality');
       const shadows = document.querySelector('#moonShadows');
       shadows.disabled = !game.renderer.shadows.available;
       const prefKey = 'cursedApple.controls';
       try {
         const prefs = JSON.parse(localStorage.getItem(prefKey) || '{}');
         aim.value = prefs.aim ?? 1;
+        if (Array.from(quality.options).some(o => o.value === prefs.quality)) quality.value = prefs.quality;
         radar.checked = prefs.map !== false;
         shadows.checked = prefs.shadows !== false;
       } catch {}
       function applyControls() {
         game.sensitivity = aim.valueAsNumber;
         game.showMap = radar.checked;
+        game.postProcess?.setPreset(quality.value);
         shadows.checked = shadows.checked && !shadows.disabled;
         game.renderer.shadows.enabled = shadows.checked;
       }
@@ -276,7 +287,7 @@
         applyControls();
         game.paused = !running;
         try {
-          localStorage.setItem(prefKey, JSON.stringify({aim:game.sensitivity, map:game.showMap, shadows:shadows.checked}));
+          localStorage.setItem(prefKey, JSON.stringify({aim:game.sensitivity, map:game.showMap, quality:quality.value, shadows:shadows.checked}));
         } catch {}
       };
       let last = performance.now();

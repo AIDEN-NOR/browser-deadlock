@@ -11,10 +11,10 @@ class DeadlockGame {
       : null;
     this.postProcess = typeof CursedApplePostProcess === 'function'
       ? new CursedApplePostProcess(glCanvas, this.renderer.gl, {
-          bloomStrength: 0.72,
-          bloomThreshold: 0.72,
+          bloomStrength: 0.65,
+          bloomThreshold: 1.0,
           bloomRadius: 2.2,
-          exposure: 1.04,
+          exposure: 1.0,
           vignette: 0.28,
           chroma: 0.0014,
           grain: 0.018,
@@ -1556,6 +1556,7 @@ class DeadlockGame {
       r.addPointLight(sl.x * 0.92, 4.9, sl.z, 17.5, 1.0 * lampDim, 0.72 * lampDim, 0.34 * lampDim);
     }
 
+    this.postProcess?.beginScene(); // The shadow pass restores this framebuffer.
     r.beginFrame(this.time, this);
     r.drawSkyDome();
     this.renderWorld3D(r);

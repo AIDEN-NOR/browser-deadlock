@@ -125,6 +125,17 @@ class CursedApple3D {
         return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
       }
 
+      uniform bool uLinearScene;
+      vec3 linearRGB(vec3 c) {
+        c = max(c, vec3(0.0));
+        return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+      }
+      vec4 sceneColor(vec3 radiance, float opacity) {
+        vec3 c = max(radiance, vec3(0.0));
+        if (!uLinearScene) c = pow(c,vec3(1.0/2.2));
+        return vec4(c, opacity);
+      }
+
       float visibility(vec3 n) {
         if (uTexel == 0.0) return 1.0;
         vec3 q = (uLightVP * vec4(vWorldPos + n * 0.045, 1.0)).xyz * 0.5 + 0.5;
@@ -170,7 +181,7 @@ class CursedApple3D {
           float c2 = valueNoise(cloudUV * 5.0 - vec2(uTime * 0.02, 0.0));
           float cloud = smoothstep(0.45, 0.85, c1 * 0.65 + c2 * 0.35) * smoothstep(0.0, 0.35, dir.y);
           sky += vec3(0.14, 0.11, 0.19) * cloud * 0.55;
-          gl_FragColor = vec4(sky, 1.0);
+          gl_FragColor = sceneColor(linearRGB(sky), 1.0);
           return;
         }
 
@@ -178,7 +189,7 @@ class CursedApple3D {
         if (uMatType == 5) {
           float r = length(vLocalPos.xz) * 2.0;
           float falloff = clamp(exp(-r * r * 3.2) * (1.0 - smoothstep(0.75, 1.0, r)), 0.0, 1.0);
-          gl_FragColor = vec4(base, alpha * falloff);
+          gl_FragColor = sceneColor(linearRGB(base), alpha * falloff);
           return;
         }
 
@@ -189,7 +200,7 @@ class CursedApple3D {
           float pulse = 0.92 + 0.08 * sin(uTime * 4.0 + vWorldPos.z * 0.3);
           float dist = length(uCamPos - vWorldPos);
           float fog = clamp(exp(-dist * 0.009), 0.0, 1.0);
-          gl_FragColor = vec4(base * pulse, alpha * vFade * edge * fog);
+          gl_FragColor = sceneColor(linearRGB(base) * pulse, alpha * vFade * edge * fog);
           return;
         }
 
@@ -214,18 +225,18 @@ class CursedApple3D {
           float sd = length(uCamPos - vWorldPos);
           float sfog = clamp(exp(-sd * 0.0040), 0.0, 1.0);
           vec3 sfogCol = mix(uFogNear, uFogFar, clamp((vWorldPos.z + 90.0) / 200.0, 0.0, 1.0));
-          gl_FragColor = vec4(mix(sfogCol, scol, sfog), alpha);
+          gl_FragColor = sceneColor(mix(linearRGB(sfogCol), linearRGB(scol), sfog), alpha);
           return;
         }
 
         // Material 4: Pure Emissive / Neon / Shield / Beam
         if (uMatType == 4) {
           float fres = 1.0 - abs(dot(N, V));
-          vec3 col = base * (1.12 + 0.52 * fres);
+          vec3 col = linearRGB(base) * (1.12 + 0.52 * fres);
           float dist = length(uCamPos - vWorldPos);
           float fog = clamp(exp(-dist * 0.0052), 0.0, 1.0);
           vec3 fogCol = mix(uFogNear, uFogFar, clamp((vWorldPos.z + 90.0) / 200.0, 0.0, 1.0));
-          gl_FragColor = vec4(mix(fogCol, col, fog), alpha);
+          gl_FragColor = sceneColor(mix(linearRGB(fogCol), col, fog), alpha);
           return;
         }
 
@@ -337,7 +348,7 @@ class CursedApple3D {
         }
 
         // Bridge authored display colours to linear lighting. Glass remains dielectric.
-        vec3 albedo = pow(clamp(base,0.0,1.0),vec3(2.2));
+        vec3 albedo = linearRGB(clamp(base,0.0,1.0));
         vec3 Ldir = normalize(vec3(-0.31,0.87,-0.39));
         float sun = visibility(N);
         vec3 indirect = mix(vec3(0.14,0.12,0.17),vec3(0.25,0.27,0.38),N.y*0.5+0.5);
@@ -365,9 +376,7 @@ class CursedApple3D {
           }
         }
 
-        // Existing LDR compositor consumes display-space colour.
-        lit = pow(max(lit,vec3(0.0)),vec3(1.0/2.2));
-        lit += windowGlow;
+        lit += linearRGB(windowGlow);
         if (emissive > 0.001) {
           float fl = 1.0;
           if (flickerOn > 0.5) {
@@ -375,7 +384,7 @@ class CursedApple3D {
             fl = 0.95 + 0.05 * sin(uTime * 2.6 + cell * 40.0);
             fl *= 1.0 - 0.85 * step(0.993, hash21(vec2(cell * 91.0, floor(uTime * 0.7))));
           }
-          lit = mix(lit, base * fl, emissive);
+          lit = mix(lit, linearRGB(base) * fl, emissive);
         }
 
         // Sweeping Code-Blueprint Wave Effect (for Director showcase)
@@ -392,9 +401,9 @@ class CursedApple3D {
         float fog = clamp(exp(-dist * 0.0078), 0.0, 1.0);
         fog = mix(fog, clamp(exp(-dist * 0.0042), 0.0, 1.0), emissive);
         vec3 fogCol = mix(uFogNear, uFogFar, clamp((vWorldPos.z + 90.0) / 200.0, 0.0, 1.0));
-        vec3 finalCol = mix(fogCol, lit, fog);
+        vec3 finalCol = mix(linearRGB(fogCol), lit, fog);
 
-        gl_FragColor = vec4(finalCol, alpha);
+        gl_FragColor = sceneColor(finalCol, alpha);
       }
     `;
 
@@ -420,6 +429,7 @@ class CursedApple3D {
       aNorm: gl.getAttribLocation(prog, 'aNorm'),
       aCol: gl.getAttribLocation(prog, 'aCol'),
       aMat: gl.getAttribLocation(prog, 'aMat'),
+      uLinearScene: gl.getUniformLocation(prog, 'uLinearScene'),
       uMoonDepth: gl.getUniformLocation(prog, 'uMoonDepth'),
       uLightVP: gl.getUniformLocation(prog, 'uLightVP'),
       uTexel: gl.getUniformLocation(prog, 'uTexel'),
@@ -694,6 +704,7 @@ class CursedApple3D {
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, active ? shadows.depth : this.atlasTex);
     gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(this.locs.uLinearScene, game?.postProcess?.capturing ? 1 : 0);
     gl.uniform1i(this.locs.uMoonDepth, 3);
     gl.uniform1f(this.locs.uTexel, active ? 1/shadows.size : 0);
     gl.uniformMatrix4fv(this.locs.uLightVP, false, shadows.matrix);
