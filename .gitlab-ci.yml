@@ -1,0 +1,46 @@
+stages:
+  - verify
+  - build
+  - deploy
+
+verify_sources:
+  stage: verify
+  image: node:20-alpine
+  script:
+    - node --check lore_data.js
+    - node --check engine3d.js
+    - node --check postprocess.js
+    - node --check lod.js
+    - node --check audio.js
+    - node --check combat_feel.js
+    - node --check game.js
+    - node --check director.js
+    - node -e "JSON.parse(require('fs').readFileSync('sprint-1/src/lore.json', 'utf8')); console.log('lore.json OK');"
+
+build_bundles:
+  stage: build
+  image: python:3.12-alpine
+  script:
+    - python3 sprint-1/build.py
+    - test -f sprint-1/index.html
+    - test -f index.html
+    - mkdir -p public/sprint-1
+    - cp index.html styles.css lore_data.js engine3d.js postprocess.js lod.js audio.js combat_feel.js game.js director.js public/
+    - cp sprint-1/index.html public/sprint-1/index.html
+  artifacts:
+    paths:
+      - public
+      - sprint-1/index.html
+    expire_in: 1 week
+
+pages:
+  stage: deploy
+  needs:
+    - build_bundles
+  script:
+    - echo "Deploying Cursed Apple to GitLab Pages"
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

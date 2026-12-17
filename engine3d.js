@@ -12,6 +12,12 @@ class CursedApple3D {
     this.height = canvas.height;
     this.wireframeWaveZ = -9999; // Sweeping code-geometry shader wave
 
+    // Configurable district atmosphere palette (overridden per district in game.js)
+    this.fogNearCol = [0.065, 0.058, 0.115];
+    this.fogFarCol = [0.16, 0.095, 0.125];
+    this.skyTopCol = [0.035, 0.038, 0.085];
+    this.skyHorizonCol = [0.18, 0.11, 0.14];
+
     this.camPos = [0, 4, -70];
     this.camTarget = [0, 3, -50];
     this.fov = (58 * Math.PI) / 180;
@@ -20,9 +26,10 @@ class CursedApple3D {
     this.viewMat = new Float32Array(16);
     this.vpMat = new Float32Array(16);
 
-    // Up to 6 dynamic point lights: [x,y,z, radius, r,g,b]
-    this.pointLightsPos = new Float32Array(6 * 4);
-    this.pointLightsCol = new Float32Array(6 * 3);
+    // Up to 8 dynamic point lights: [x,y,z, radius, r,g,b]
+    this.maxPointLights = 8;
+    this.pointLightsPos = new Float32Array(this.maxPointLights * 4);
+    this.pointLightsCol = new Float32Array(this.maxPointLights * 3);
     this.numPointLights = 0;
 
     this.initShaders();
@@ -74,14 +81,29 @@ class CursedApple3D {
       uniform vec3 uCamPos;
       uniform float uTime;
       uniform float uWireWaveZ;
+      uniform vec3 uFogNear;
+      uniform vec3 uFogFar;
+      uniform vec3 uSkyTop;
+      uniform vec3 uSkyHorizon;
 
-      uniform vec4 uLightPos[6];
-      uniform vec3 uLightCol[6];
+      uniform vec4 uLightPos[8];
+      uniform vec3 uLightCol[8];
 
       float hash21(vec2 p) {
         p = fract(p * vec2(123.34, 456.21));
         p += dot(p, p + 45.32);
         return fract(p.x * p.y);
+      }
+
+      float valueNoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
       }
 
       void main() {
@@ -90,31 +112,69 @@ class CursedApple3D {
         vec3 base = uColor.rgb;
         float alpha = uColor.a;
 
+        // Material 8: Noir Twilight Sky Dome with drifting clouds & skyline glow
+        if (uMatType == 8) {
+          vec3 dir = normalize(vWorldPos - uCamPos);
+          float h = clamp(dir.y * 1.45 + 0.08, 0.0, 1.0);
+          vec3 sky = mix(uSkyHorizon, uSkyTop, pow(h, 0.65));
+          vec2 cloudUV = dir.xz / (max(dir.y, 0.14) + 0.18) * 1.6 + vec2(uTime * 0.015, uTime * 0.008);
+          float c1 = valueNoise(cloudUV * 2.2);
+          float c2 = valueNoise(cloudUV * 5.0 - vec2(uTime * 0.02, 0.0));
+          float cloud = smoothstep(0.45, 0.85, c1 * 0.65 + c2 * 0.35) * smoothstep(0.0, 0.35, dir.y);
+          sky += vec3(0.14, 0.11, 0.19) * cloud * 0.55;
+          gl_FragColor = vec4(sky, 1.0);
+          return;
+        }
+
+        // Material 5: Soft Contact Shadow / Ground Decal
+        if (uMatType == 5) {
+          float r = length(vLocalPos.xz) * 2.0;
+          float falloff = clamp(exp(-r * r * 3.2) * (1.0 - smoothstep(0.75, 1.0, r)), 0.0, 1.0);
+          gl_FragColor = vec4(base, alpha * falloff);
+          return;
+        }
+
+        // Material 6: Volumetric Streetlamp Light Cone / Occult Mist
+        if (uMatType == 6) {
+          float vFade = smoothstep(-0.5, 0.45, vLocalPos.y);
+          float edge = pow(abs(dot(N, V)), 1.35);
+          float pulse = 0.92 + 0.08 * sin(uTime * 4.0 + vWorldPos.z * 0.3);
+          float dist = length(uCamPos - vWorldPos);
+          float fog = clamp(exp(-dist * 0.009), 0.0, 1.0);
+          gl_FragColor = vec4(base * pulse, alpha * vFade * edge * fog);
+          return;
+        }
+
         // Material 4: Pure Emissive / Neon / Shield / Beam
         if (uMatType == 4) {
           float fres = 1.0 - abs(dot(N, V));
-          vec3 col = base * (1.08 + 0.45 * fres);
+          vec3 col = base * (1.12 + 0.52 * fres);
           float dist = length(uCamPos - vWorldPos);
-          float fog = clamp(exp(-dist * 0.0055), 0.0, 1.0);
-          vec3 fogCol = vec3(0.065, 0.062, 0.115);
+          float fog = clamp(exp(-dist * 0.0052), 0.0, 1.0);
+          vec3 fogCol = mix(uFogNear, uFogFar, clamp((vWorldPos.z + 90.0) / 200.0, 0.0, 1.0));
           gl_FragColor = vec4(mix(fogCol, col, fog), alpha);
           return;
         }
 
-        // Material 1: 1940s NY Brick Tenement + Lit Windows
-        float emissiveBoost = 0.0;
+        float specPower = 24.0;
+        float specStrength = 0.22;
         vec3 windowGlow = vec3(0.0);
+
+        // Material 1: 1940s NY Brick Tenement + Lit Art-Deco Windows + Ground AO
         if (uMatType == 1) {
           vec2 uv = (abs(N.x) > 0.5) ? vWorldPos.zy : vWorldPos.xy;
-          // Brick pattern
           vec2 brickUV = uv * vec2(1.4, 2.8);
           brickUV.x += step(1.0, mod(brickUV.y, 2.0)) * 0.5;
           vec2 bf = fract(brickUV);
           float mortar = step(0.08, bf.x) * step(0.12, bf.y);
-          float bNoise = hash21(floor(brickUV)) * 0.18;
-          base = mix(vec3(0.11, 0.09, 0.10), base * (0.88 + bNoise), mortar);
+          float bNoise = hash21(floor(brickUV)) * 0.20;
+          base = mix(vec3(0.09, 0.08, 0.10), base * (0.86 + bNoise), mortar);
 
-          // Procedural Apartment / Occult Windows above ground floor
+          // Ground-level ambient occlusion gradient
+          float groundAO = smoothstep(0.0, 3.2, vWorldPos.y);
+          base *= mix(0.58, 1.0, groundAO);
+          specStrength = 0.14;
+
           if (abs(N.y) < 0.3 && vWorldPos.y > 2.6) {
             vec2 cell = vec2(uv.x * 0.36, (vWorldPos.y - 2.2) * 0.31);
             vec2 cf = fract(cell);
@@ -122,72 +182,109 @@ class CursedApple3D {
             float inWin = step(0.24, cf.x) * step(cf.x, 0.76) * step(0.20, cf.y) * step(cf.y, 0.80);
             if (inWin > 0.5) {
               float rnd = hash21(cid + floor(vWorldPos.z * 0.05));
-              // Mullion crossbars
               float frame = step(abs(cf.x - 0.5), 0.03) + step(abs(cf.y - 0.52), 0.025);
               if (frame > 0.5) {
-                base = vec3(0.06, 0.05, 0.07);
-              } else if (rnd > 0.38) {
-                float flicker = 0.9 + 0.1 * sin(uTime * 2.5 + rnd * 30.0);
-                vec3 warmWin = mix(vec3(1.0, 0.68, 0.28), vec3(0.32, 0.88, 0.78), step(0.87, rnd));
-                windowGlow = warmWin * flicker * (0.65 + 0.45 * fract(rnd * 13.7));
-                emissiveBoost = 1.0;
+                base = vec3(0.05, 0.05, 0.07);
+              } else if (rnd > 0.36) {
+                float flicker = 0.90 + 0.10 * sin(uTime * 2.4 + rnd * 30.0);
+                vec3 warmWin = mix(vec3(1.0, 0.68, 0.28), vec3(0.32, 0.92, 0.80), step(0.86, rnd));
+                // Subtle Venetian blind stripes inside lit windows
+                float blind = 0.82 + 0.18 * sin(cf.y * 42.0);
+                windowGlow = warmWin * flicker * blind * (0.65 + 0.45 * fract(rnd * 13.7));
+                specStrength = 0.65;
               } else {
-                base = vec3(0.05, 0.06, 0.10);
+                base = vec3(0.05, 0.06, 0.11);
+                specStrength = 0.72;
+                specPower = 48.0;
               }
             }
           }
         }
-        // Material 2: Wet Cobblestone Avenue & Lane Markings
+        // Material 2: Wet Cobblestone Avenue, Rain Puddles & Ripples
         else if (uMatType == 2) {
           vec2 ruv = vWorldPos.xz * 0.85;
           ruv.x += step(1.0, mod(ruv.y, 2.0)) * 0.5;
           vec2 rf = fract(ruv);
           float edge = smoothstep(0.03, 0.12, rf.x) * smoothstep(0.03, 0.12, rf.y);
           float stoneVar = hash21(floor(ruv)) * 0.12;
-          base = mix(vec3(0.05, 0.05, 0.07), base + stoneVar * 0.4, edge);
+          base = mix(vec3(0.04, 0.045, 0.065), base + stoneVar * 0.38, edge);
 
-          // Center golden transit lane guide & curbs
+          // Procedural wet puddles with animated raindrop ripples
+          float puddleMask = smoothstep(0.46, 0.68, valueNoise(vWorldPos.xz * 0.16 + vec2(3.1, 1.7)));
+          vec2 ripCell = fract(vWorldPos.xz * 0.75) - 0.5;
+          float ripPhase = fract(uTime * 0.9 + hash21(floor(vWorldPos.xz * 0.75)));
+          float ripRing = exp(-abs(length(ripCell) - ripPhase * 0.45) * 28.0) * (1.0 - ripPhase);
+          N = normalize(N + vec3(ripCell.x, 0.0, ripCell.y) * ripRing * puddleMask * 0.45);
+
+          // Darken wet stone and boost puddle specular
+          base = mix(base, base * 0.62, puddleMask * 0.75);
+          specPower = mix(28.0, 96.0, puddleMask);
+          specStrength = mix(0.32, 1.05, puddleMask);
+
+          // Curb AO darkening
+          float curbAO = smoothstep(12.2, 9.8, abs(vWorldPos.x));
+          base *= mix(0.62, 1.0, curbAO);
+
+          // Center golden transit lane guide
           float centerStripe = smoothstep(0.22, 0.14, abs(vWorldPos.x)) * step(0.4, fract(vWorldPos.z * 0.18));
-          base = mix(base, vec3(0.52, 0.38, 0.16), centerStripe * 0.65);
+          base = mix(base, vec3(0.58, 0.42, 0.18), centerStripe * 0.7);
 
-          // Wet overhead golden zipline reflection down the center of the street
-          float zipRefl = exp(-abs(vWorldPos.x) * 0.32) * 0.22;
-          windowGlow += vec3(0.95, 0.68, 0.24) * zipRefl;
+          // Wet reflections of overhead golden zipline & streetlamps in puddles
+          float zipRefl = exp(-abs(vWorldPos.x) * 0.30) * (0.18 + 0.34 * puddleMask);
+          float lampWave = exp(-pow(abs(abs(vWorldPos.x) - 10.6), 1.4) * 0.45) * (0.12 + 0.32 * puddleMask);
+          windowGlow += vec3(0.95, 0.70, 0.25) * (zipRefl + lampWave * 0.85);
+          windowGlow += vec3(0.25, 0.85, 0.78) * ripRing * puddleMask * 0.12;
         }
-        // Material 3: Carved Occult Stone Arches & Pillars
+        // Material 3: Carved Occult Art-Deco Stone Arches & Pillars
         else if (uMatType == 3) {
-          float flute = sin(vLocalPos.x * 18.0) * sin(vLocalPos.z * 18.0) * 0.06;
-          float band = step(0.88, fract(vWorldPos.y * 0.55)) * 0.12;
-          base = base * (0.94 + flute) + vec3(0.18, 0.14, 0.08) * band;
+          float flute = sin(vLocalPos.x * 18.0) * sin(vLocalPos.z * 18.0) * 0.07;
+          float band = step(0.88, fract(vWorldPos.y * 0.55)) * 0.14;
+          float groundAO = smoothstep(0.0, 1.8, vWorldPos.y);
+          base = (base * (0.93 + flute) + vec3(0.22, 0.17, 0.09) * band) * mix(0.68, 1.0, groundAO);
+          specPower = 32.0;
+          specStrength = 0.28;
+        }
+        // Material 7: Polished Art-Deco Brass / Mercury Metal
+        else if (uMatType == 7) {
+          specPower = 72.0;
+          specStrength = 1.15;
+          float envBand = 0.5 + 0.5 * sin(N.y * 5.0 + vWorldPos.z * 0.15);
+          base *= (0.88 + 0.24 * envBand);
         }
 
-        // Directional Moonlight + Warm Bounce
+        // Directional Moonlight + Warm Bounce + Blinn-Phong Specular
         vec3 Ldir = normalize(vec3(-0.42, 0.82, -0.38));
         float ndl = max(dot(N, Ldir), 0.0);
-        vec3 ambient = vec3(0.17, 0.16, 0.25) + vec3(0.08, 0.05, 0.03) * max(0.0, -N.y);
-        vec3 lit = base * (ambient + vec3(0.68, 0.66, 0.82) * ndl);
+        vec3 Hdir = normalize(Ldir + V);
+        float moonSpec = pow(max(dot(N, Hdir), 0.0), specPower) * specStrength;
+
+        vec3 ambient = vec3(0.16, 0.15, 0.24) + vec3(0.09, 0.06, 0.03) * max(0.0, -N.y);
+        vec3 lit = base * (ambient + vec3(0.66, 0.66, 0.84) * ndl) + vec3(0.75, 0.82, 1.0) * moonSpec * 0.55;
 
         // Subtle Rim Light for Silhouette Clarity
         float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-        lit += vec3(0.22, 0.26, 0.42) * rim * 0.55;
+        lit += vec3(0.24, 0.30, 0.48) * rim * 0.55;
 
-        // Dynamic Point Lights
-        for (int i = 0; i < 6; i++) {
+        // Dynamic Point Lights (Diffuse + Specular)
+        for (int i = 0; i < 8; i++) {
           float rad = uLightPos[i].w;
           if (rad > 0.1) {
             vec3 toL = uLightPos[i].xyz - vWorldPos;
             float d = length(toL);
             if (d < rad) {
+              vec3 L = toL / max(d, 0.001);
               float att = pow(1.0 - d / rad, 2.0);
-              float pNdl = max(dot(N, toL / max(d, 0.001)), 0.15);
-              lit += base * uLightCol[i] * att * pNdl * 2.1 + uLightCol[i] * att * 0.22;
+              float pNdl = max(dot(N, L), 0.12);
+              vec3 pH = normalize(L + V);
+              float pSpec = pow(max(dot(N, pH), 0.0), specPower) * specStrength;
+              lit += base * uLightCol[i] * att * pNdl * 2.15 + uLightCol[i] * att * (0.18 + pSpec * 1.15);
             }
           }
         }
 
         lit += windowGlow;
 
-        // Sweeping Code-Blueprint Wave Effect (for Block 1 & Block 2 code reveal!)
+        // Sweeping Code-Blueprint Wave Effect (for Director showcase)
         float waveDist = abs(vWorldPos.z - uWireWaveZ);
         if (waveDist < 16.0) {
           float wMask = 1.0 - waveDist / 16.0;
@@ -196,10 +293,10 @@ class CursedApple3D {
           lit = mix(lit, vec3(0.18, 0.95, 0.82) * (0.35 + gridLine * 1.3), wMask * 0.78);
         }
 
-        // Atmospheric Cursed-Apple Evening Fog
+        // Atmospheric Cursed-Apple Evening Fog (district-tinted)
         float dist = length(uCamPos - vWorldPos);
-        float fog = clamp(exp(-dist * 0.0082), 0.0, 1.0);
-        vec3 fogCol = mix(vec3(0.075, 0.068, 0.125), vec3(0.16, 0.10, 0.11), clamp((vWorldPos.z + 90.0) / 200.0, 0.0, 1.0));
+        float fog = clamp(exp(-dist * 0.0078), 0.0, 1.0);
+        vec3 fogCol = mix(uFogNear, uFogFar, clamp((vWorldPos.z + 90.0) / 200.0, 0.0, 1.0));
         vec3 finalCol = mix(fogCol, lit, fog);
 
         gl_FragColor = vec4(finalCol, alpha);
@@ -233,6 +330,10 @@ class CursedApple3D {
       uCamPos: gl.getUniformLocation(prog, 'uCamPos'),
       uTime: gl.getUniformLocation(prog, 'uTime'),
       uWireWaveZ: gl.getUniformLocation(prog, 'uWireWaveZ'),
+      uFogNear: gl.getUniformLocation(prog, 'uFogNear'),
+      uFogFar: gl.getUniformLocation(prog, 'uFogFar'),
+      uSkyTop: gl.getUniformLocation(prog, 'uSkyTop'),
+      uSkyHorizon: gl.getUniformLocation(prog, 'uSkyHorizon'),
       uLightPos: gl.getUniformLocation(prog, 'uLightPos[0]'),
       uLightCol: gl.getUniformLocation(prog, 'uLightCol[0]'),
     };
@@ -288,7 +389,6 @@ class CursedApple3D {
       const k = i * 2;
       ci.push(k, k + 2, k + 3, k, k + 3, k + 1);
     }
-    // Top & bottom caps
     const topCenter = cp.length / 3;
     cp.push(0, 0.5, 0); cn.push(0, 1, 0);
     for (let i = 0; i <= segs; i++) {
@@ -324,6 +424,64 @@ class CursedApple3D {
       }
     }
     this.meshes.sphere = this.createMesh(sp, sn, si);
+
+    // 4. Unit Cone (apex at y=+0.5, base radius 0.5 at y=-0.5) — for light cones & Art-Deco spires
+    const kp = [], kn = [], ki = [];
+    const cSegs = 18;
+    for (let i = 0; i <= cSegs; i++) {
+      const a = (i / cSegs) * Math.PI * 2;
+      const cx = Math.cos(a), cz = Math.sin(a);
+      const ny = 0.4472;
+      const nr = 0.8944;
+      kp.push(cx * 0.5, -0.5, cz * 0.5);
+      kn.push(cx * nr, ny, cz * nr);
+      kp.push(0, 0.5, 0);
+      kn.push(cx * nr, ny, cz * nr);
+    }
+    for (let i = 0; i < cSegs; i++) {
+      const k = i * 2;
+      ki.push(k, k + 2, k + 1);
+    }
+    this.meshes.cone = this.createMesh(kp, kn, ki);
+
+    // 5. Unit Torus (major radius 0.42, minor radius 0.08, lies in XZ plane) — for occult halos
+    const tp = [], tn = [], ti = [];
+    const tMaj = 24, tMin = 10;
+    const R = 0.42, rTube = 0.08;
+    for (let i = 0; i <= tMaj; i++) {
+      const u = (i / tMaj) * Math.PI * 2;
+      const cu = Math.cos(u), su = Math.sin(u);
+      for (let j = 0; j <= tMin; j++) {
+        const v = (j / tMin) * Math.PI * 2;
+        const cv = Math.cos(v), sv = Math.sin(v);
+        const px = (R + rTube * cv) * cu;
+        const py = rTube * sv;
+        const pz = (R + rTube * cv) * su;
+        tp.push(px, py, pz);
+        tn.push(cv * cu, sv, cv * su);
+      }
+    }
+    for (let i = 0; i < tMaj; i++) {
+      for (let j = 0; j < tMin; j++) {
+        const a = i * (tMin + 1) + j;
+        const b = a + tMin + 1;
+        ti.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+    this.meshes.torus = this.createMesh(tp, tn, ti);
+
+    // 6. Flat Unit Disc (radius 0.5 in XZ plane, y = 0) — for contact shadows & ground seals
+    const dp = [0, 0, 0], dn = [0, 1, 0], di = [];
+    const dSegs = 20;
+    for (let i = 0; i <= dSegs; i++) {
+      const a = (i / dSegs) * Math.PI * 2;
+      dp.push(Math.cos(a) * 0.5, 0, Math.sin(a) * 0.5);
+      dn.push(0, 1, 0);
+    }
+    for (let i = 0; i < dSegs; i++) {
+      di.push(0, 1 + i + 1, 1 + i);
+    }
+    this.meshes.disc = this.createMesh(dp, dn, di);
   }
 
   clearLights() {
@@ -333,7 +491,7 @@ class CursedApple3D {
   }
 
   addPointLight(x, y, z, radius, r, g, b) {
-    if (this.numPointLights >= 6) return;
+    if (this.numPointLights >= this.maxPointLights) return;
     const i = this.numPointLights++;
     this.pointLightsPos[i * 4 + 0] = x;
     this.pointLightsPos[i * 4 + 1] = y;
@@ -346,10 +504,10 @@ class CursedApple3D {
 
   beginFrame(timeSec) {
     const gl = this.gl;
-    gl.clearColor(0.065, 0.06, 0.115, 1.0);
+    gl.clearColor(this.fogNearCol[0], this.fogNearCol[1], this.fogNearCol[2], 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-    CursedApple3D.mat4Perspective(this.projMat, this.fov, this.width / this.height, 0.25, 260.0);
+    CursedApple3D.mat4Perspective(this.projMat, this.fov, this.width / this.height, 0.25, 290.0);
     CursedApple3D.mat4LookAt(this.viewMat, this.camPos, this.camTarget, [0, 1, 0]);
     CursedApple3D.mat4Mul(this.vpMat, this.projMat, this.viewMat);
 
@@ -358,13 +516,17 @@ class CursedApple3D {
     gl.uniform3fv(this.locs.uCamPos, this.camPos);
     gl.uniform1f(this.locs.uTime, timeSec);
     gl.uniform1f(this.locs.uWireWaveZ, this.wireframeWaveZ);
+    gl.uniform3fv(this.locs.uFogNear, this.fogNearCol);
+    gl.uniform3fv(this.locs.uFogFar, this.fogFarCol);
+    gl.uniform3fv(this.locs.uSkyTop, this.skyTopCol);
+    gl.uniform3fv(this.locs.uSkyHorizon, this.skyHorizonCol);
     gl.uniform4fv(this.locs.uLightPos, this.pointLightsPos);
     gl.uniform3fv(this.locs.uLightCol, this.pointLightsCol);
   }
 
   bindMesh(name) {
     const gl = this.gl;
-    const m = this.meshes[name];
+    const m = this.meshes[name] || this.meshes.box;
     if (this.boundMesh === m) return m;
     this.boundMesh = m;
     gl.bindBuffer(gl.ARRAY_BUFFER, m.vboPos);
@@ -394,6 +556,36 @@ class CursedApple3D {
     this.drawMesh(meshName, m, color, matType);
   }
 
+  // Draw a soft contact shadow disc slightly above ground (depthMask disabled to prevent z-fight)
+  drawShadow(x, z, radius, opacity = 0.52) {
+    const gl = this.gl;
+    gl.depthMask(false);
+    this.drawTRS('disc', [x, 0.03, z], 0, [radius * 2, 1, radius * 2], [0.02, 0.02, 0.04, opacity], 5);
+    gl.depthMask(true);
+  }
+
+  // Draw an additive volumetric light cone (depthMask off, culling off)
+  drawLightCone(x, y, z, radius, height, color, opacity = 0.16) {
+    const gl = this.gl;
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    this.drawTRS('cone', [x, y, z], 0, [radius * 2, height, radius * 2], [color[0], color[1], color[2], opacity], 6);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.CULL_FACE);
+    gl.depthMask(true);
+  }
+
+  // Draw the noir twilight sky dome around the camera
+  drawSkyDome() {
+    const gl = this.gl;
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    this.drawTRS('sphere', [this.camPos[0], this.camPos[1] - 10, this.camPos[2]], 0, [240, 240, 240], [1, 1, 1, 1], 8);
+    gl.enable(gl.CULL_FACE);
+    gl.depthMask(true);
+  }
+
   // Draw an oriented 3D beam / cable / lightning segment between two 3D points
   drawBeam(p1, p2, thickness, color, matType = 4) {
     const dx = p2[0] - p1[0], dy = p2[1] - p1[1], dz = p2[2] - p1[2];
@@ -404,7 +596,6 @@ class CursedApple3D {
     const mz = (p1[2] + p2[2]) * 0.5;
 
     const ux = dx / len, uy = dy / len, uz = dz / len;
-    // Build orthonormal basis with Y aligned along beam
     let ax = 0, ay = 1, az = 0;
     if (Math.abs(uy) > 0.92) { ax = 1; ay = 0; az = 0; }
     let rx = ay * uz - az * uy;
@@ -493,7 +684,6 @@ CursedApple3D.mat4TRS = function(out, pos, rx, ry, rz, scale) {
   const cy = Math.cos(ry), sy = Math.sin(ry);
   const cz = Math.cos(rz), sz = Math.sin(rz);
 
-  // R = Ry * Rx * Rz
   const r00 = cy * cz + sy * sx * sz;
   const r01 = cz * sy * sx - cy * sz;
   const r02 = cx * sy;

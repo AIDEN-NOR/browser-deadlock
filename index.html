@@ -11,29 +11,41 @@
     <canvas id="glCanvas" width="1920" height="1080"></canvas>
     <canvas id="hudCanvas" width="1920" height="1080"></canvas>
 
-    <!-- Playable Start Screen (hidden automatically in ?render=1 or ?director=1 mode) -->
+    <!-- Playable Art-Deco 1949 Start Screen (hidden automatically in ?render=1 or ?director=1 mode) -->
     <div id="startOverlay">
-      <div class="heroTitle">CURSED APPLE: DEADLOCK JS</div>
+      <div class="noirYearTag">НЬЮ-ЙОРК · 1949 · СДЕЛКА 1609 ГОДА</div>
+      <div class="heroTitle" style="font-family: Georgia, serif;">CURSED APPLE</div>
       <div class="heroSub">
-        Трёхмерный браузерный экшен-MOBA с нуля без игровых движков, сторонних моделей и текстур.<br/>
-        Небесный зиплайн, подтверждение душ, лавка артефактов, 3 скилла и штурм Стража.
+        Четыре века вечные фонари сдерживали Тёмную Сторону. Теперь фонари гаснут, а в электросети проснулся <b>Счётчик</b>.<br/>
+        Выбери героя, фракцию и район Манхэта — перепиши договор или сломай печать.
       </div>
+
+      <div class="loreSelectWrap">
+        <div class="heroCards" id="heroCards"></div>
+        <div class="districtBar" id="districtBar"></div>
+        <div class="districtDesc" id="districtDesc"></div>
+      </div>
+
       <div class="controlsGrid">
         <div><b>WASD</b> — Движение</div>
-        <div><b>ЛКМ / V</b> — Выстрел / Перезарядка</div>
-        <div><b>ПКМ / X</b> — Ближний бой (добивание душ)</div>
+        <div><b>ЛКМ / V</b> — Огонь / Перезарядка</div>
+        <div><b>ПКМ / X</b> — Ближний бой (души)</div>
         <div><b>SPACE / F</b> — Небесный Зиплайн</div>
-        <div><b>SHIFT</b> — Огненный рывок</div>
-        <div><b>CTRL / C</b> — Подкат</div>
-        <div><b>B</b> — Лавка артефактов</div>
-        <div><b>Q (1)</b> — Пиромантический залп</div>
-        <div><b>E (2)</b> — Цепная молния</div>
-        <div><b>R (3)</b> — Оккультный шторм</div>
+        <div><b>SHIFT / C</b> — Рывок / Подкат</div>
+        <div><b>B / M</b> — Лавка артефактов / Эфир</div>
+        <div><b>Q (1)</b> — Умение I</div>
+        <div><b>E (2)</b> — Умение II</div>
+        <div><b>R (3)</b> — Ультимейт</div>
       </div>
-      <button class="playBtn" id="playBtn">ИГРАТЬ В БРАУЗЕРЕ</button>
+
+      <div class="startActions">
+        <button class="playBtn" id="playBtn">НАЧАТЬ КОНТРАКТ</button>
+        <a class="protoLink" href="sprint-1/index.html">Прототип Three.js (sprint-1) →</a>
+      </div>
     </div>
   </div>
 
+  <script src="lore_data.js"></script>
   <script src="audio.js"></script>
   <script src="engine3d.js"></script>
   <script src="lod.js"></script>
@@ -170,10 +182,48 @@
       fitWindow();
       game.render();
 
+      // Populate Art-Deco Hero & District selectors from CURSED_APPLE_LORE
+      const lore = window.CURSED_APPLE_LORE;
+      const heroCardsEl = document.getElementById('heroCards');
+      const districtBarEl = document.getElementById('districtBar');
+      const districtDescEl = document.getElementById('districtDesc');
+
+      if (lore && heroCardsEl && districtBarEl) {
+        const renderSelectors = () => {
+          heroCardsEl.innerHTML = '';
+          lore.heroes.forEach(h => {
+            const fac = lore.factions[h.faction];
+            const card = document.createElement('div');
+            card.className = 'heroCard' + (game.selectedHeroId === h.id ? ' selected' : '');
+            card.innerHTML = `
+              <div class="heroCardName">${h.name}</div>
+              <div class="heroCardMeta">${fac.name} · ${h.role}</div>
+              <div class="heroCardBio">${h.shortBio}</div>
+            `;
+            card.onclick = () => { game.setHero(h.id); renderSelectors(); game.render(); };
+            heroCardsEl.appendChild(card);
+          });
+
+          districtBarEl.innerHTML = '';
+          lore.districts.forEach(d => {
+            const btn = document.createElement('button');
+            btn.className = 'districtBtn' + (game.selectedDistrictId === d.id ? ' selected' : '');
+            btn.textContent = d.name;
+            btn.onclick = () => { game.setDistrict(d.id); renderSelectors(); game.render(); };
+            districtBarEl.appendChild(btn);
+          });
+
+          const curDist = game.getDistrictData();
+          if (curDist && districtDescEl) districtDescEl.textContent = `«${curDist.description}»`;
+        };
+        renderSelectors();
+      }
+
       let running = false;
       let last = performance.now();
       playBtn.addEventListener('click', () => {
         audio.init();
+        audio.startAmbient();
         startOverlay.style.display = 'none';
         Promise.resolve(glCanvas.requestPointerLock?.()).catch(() => {});
         if (!running) {

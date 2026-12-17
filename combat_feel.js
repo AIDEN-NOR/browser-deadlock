@@ -72,7 +72,8 @@ class CursedAppleCombatFeel {
   // Synthesize crisp headshot chime or heavy melee thud using game's existing AudioContext
   playCritSfx() {
     const a = this.game.audio;
-    if (!a || !a.ctx || !a.masterGain) return;
+    const dest = a && (a.master || a.masterGain);
+    if (!a || !a.ctx || !dest) return;
     const ctx = a.ctx;
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
@@ -83,14 +84,15 @@ class CursedAppleCombatFeel {
     g.gain.setValueAtTime(0.22, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
     osc.connect(g);
-    g.connect(a.masterGain);
+    g.connect(dest);
     osc.start(now);
     osc.stop(now + 0.15);
   }
 
   playMeleeSfx() {
     const a = this.game.audio;
-    if (!a || !a.ctx || !a.masterGain) return;
+    const dest = a && (a.master || a.masterGain);
+    if (!a || !a.ctx || !dest) return;
     const ctx = a.ctx;
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
@@ -101,7 +103,7 @@ class CursedAppleCombatFeel {
     g.gain.setValueAtTime(0.28, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
     osc.connect(g);
-    g.connect(a.masterGain);
+    g.connect(dest);
     osc.start(now);
     osc.stop(now + 0.19);
   }

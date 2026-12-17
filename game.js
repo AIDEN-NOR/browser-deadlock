@@ -25,7 +25,11 @@ class DeadlockGame {
     this.width = glCanvas.width;
     this.height = glCanvas.height;
 
-    this.shopCatalog = [
+    this.lore = window.CURSED_APPLE_LORE || null;
+    this.selectedHeroId = this.lore ? this.lore.heroes[0].id : 'maestro_noir';
+    this.selectedDistrictId = this.lore ? this.lore.districts[0].id : 'brass_bridge';
+
+    this.shopCatalog = this.lore ? this.lore.shopCatalog : [
       // Weapon (Orange)
       { id: 'w1', branch: 'weapon', name: 'Скоростной барабан', cost: 250, desc: '+40% скорострельности' },
       { id: 'w2', branch: 'weapon', name: 'Рунические пули', cost: 400, desc: '+55% урона револьвера' },
@@ -41,6 +45,7 @@ class DeadlockGame {
     ];
 
     this.buildWorldGeometry();
+    this.applyDistrictAtmosphere();
     this.resetMatch();
     this.combatFeel = typeof CursedAppleCombatFeel === 'function'
       ? new CursedAppleCombatFeel(this)
@@ -116,11 +121,73 @@ class DeadlockGame {
     });
 
     for (let z = -76; z <= 68; z += 18) {
-      this.streetLamps.push({ x: -11.4, z });
-      this.streetLamps.push({ x: 11.4, z });
+      this.streetLamps.push({ x: -11.4, z, flickerPhase: (z + 76) * 0.13 });
+      this.streetLamps.push({ x: 11.4, z, flickerPhase: (z + 90) * 0.19 });
+    }
+
+    // Floating paper receipts (квитанции) drifting in the wind near the boss arena
+    this.floatingReceipts = [];
+    for (let i = 0; i < 22; i++) {
+      this.floatingReceipts.push({
+        x: (rand() - 0.5) * 20,
+        y: 1.2 + rand() * 7.5,
+        z: 18 + rand() * 68,
+        phase: rand() * Math.PI * 2,
+        speed: 0.6 + rand() * 0.9,
+      });
     }
 
     this.registerWorldLOD();
+  }
+
+  getHeroData() {
+    if (!this.lore) return null;
+    return this.lore.heroes.find(h => h.id === this.selectedHeroId) || this.lore.heroes[0];
+  }
+
+  getDistrictData() {
+    if (!this.lore) return null;
+    return this.lore.districts.find(d => d.id === this.selectedDistrictId) || this.lore.districts[0];
+  }
+
+  setHero(heroId) {
+    this.selectedHeroId = heroId;
+    this.resetMatch();
+  }
+
+  setDistrict(districtId) {
+    this.selectedDistrictId = districtId;
+    this.applyDistrictAtmosphere();
+    this.resetMatch();
+  }
+
+  applyDistrictAtmosphere() {
+    const dist = this.getDistrictData();
+    if (!dist) return;
+    this.renderer.fogNearCol = dist.fogNear.slice();
+    this.renderer.fogFarCol = dist.fogFar.slice();
+    this.renderer.skyTopCol = dist.skyTop.slice();
+    this.renderer.skyHorizonCol = dist.skyHorizon.slice();
+    if (dist.signs && this.neonSigns) {
+      for (let i = 0; i < this.neonSigns.length && i < dist.signs.length; i++) {
+        this.neonSigns[i].text = dist.signs[i];
+      }
+    }
+  }
+
+  pushNarrative(speaker, text, color = '#e8c478', duration = 4.8) {
+    if (this.directorActive) return;
+    this.activeNarrative = { speaker, text, color, age: 0, maxAge: duration };
+  }
+
+  speakHeroQuote(chance = 1.0) {
+    const hero = this.getHeroData();
+    if (!hero || !hero.quotes || !hero.quotes.length) return;
+    if (Math.random() > chance) return;
+    if (this.activeNarrative && this.activeNarrative.age < 1.6) return;
+    const q = hero.quotes[Math.floor(Math.random() * hero.quotes.length)];
+    const fac = this.lore.factions[hero.faction];
+    this.pushNarrative(`${hero.name} · ${fac.name}`, `«${q}»`, fac.accent, 3.8);
   }
 
   registerWorldLOD() {
@@ -223,6 +290,9 @@ class DeadlockGame {
     this.shopOpen = false;
     this.highlightedShopId = null;
 
+    const heroData = this.getHeroData();
+    const hStats = heroData ? heroData.stats : {};
+
     this.player = {
       x: 0,
       y: 0,
@@ -232,8 +302,8 @@ class DeadlockGame {
       vz: 0,
       yaw: 0, // 0 faces +Z toward enemy Guardian
       pitch: -0.06,
-      hp: 750,
-      maxHp: 750,
+      hp: hStats.maxHp || 750,
+      maxHp: hStats.maxHp || 750,
       souls: 300,
       totalSoulsEarned: 300,
       orbsSecured: 0,
@@ -258,13 +328,13 @@ class DeadlockGame {
       eCd: 0,
       rCd: 0,
 
-      // Stats modified by Curiosity Shop
-      fireRateMult: 1.0,
-      bulletDmg: 46,
+      // Stats modified by Hero & Curiosity Shop
+      fireRateMult: hStats.fireRateMult || 1.0,
+      bulletDmg: hStats.bulletDmg || 46,
       reloadDuration: 1.25,
-      armor: 0.0,
-      lifesteal: 0.0,
-      moveSpeed: 9.2,
+      armor: hStats.armor || 0.0,
+      lifesteal: hStats.lifesteal || 0.0,
+      moveSpeed: hStats.moveSpeed || 9.2,
       spiritMult: 1.0,
       chainBounces: 3,
       cdMult: 1.0,
@@ -275,14 +345,31 @@ class DeadlockGame {
       x: 0,
       y: 1.8,
       z: 81,
-      hp: 3400,
-      maxHp: 3400,
+      hp: 3600,
+      maxHp: 3600,
       alive: true,
       shielded: true,
       laserTarget: null,
       laserCharge: 0,
       ringAngle: 0,
+      phase: 1,
+      auditTimer: 4.0,
     };
+
+    this.activeNarrative = null;
+    this.lanternEventTimer = 24.0;
+    this.lanternDimTimer = 0;
+
+    const dist = this.getDistrictData();
+    if (heroData && dist && !this.directorActive) {
+      const fac = this.lore.factions[heroData.faction];
+      this.pushNarrative(
+        `${dist.name.toUpperCase()} · 1949`,
+        `${dist.description} (${heroData.name} — ${fac.name})`,
+        fac.accent,
+        6.2
+      );
+    }
 
     this.creeps = [];
     this.soulOrbs = [];
@@ -328,6 +415,14 @@ class DeadlockGame {
       if (e.code === 'KeyB') {
         this.shopOpen = !this.shopOpen;
         if (this.shopOpen && document.pointerLockElement) document.exitPointerLock();
+      }
+      if (e.code === 'KeyM' && this.audio && typeof this.audio.toggleAmbient === 'function') {
+        const on = this.audio.toggleAmbient();
+        this.pushNarrative('РАДИО МАНХЭТА', on ? 'Ночной эфир и шум дождя включены.' : 'Эфир приглушён.', '#d9b872', 2.4);
+      }
+      if (e.code === 'Enter' && this.victory && !this.directorActive) {
+        this.resetMatch();
+        return;
       }
       if (e.code === 'KeyR' && !e.shiftKey && this.player.ammo < this.player.maxAmmo && this.player.rCd > 0.1) {
         this.startReload();
@@ -408,6 +503,7 @@ class DeadlockGame {
     if (itemId === 's3') p.cdMult = 0.65;
 
     this.addFloatingText(p.x, p.y + 2.6, p.z, `+ ${item.name.toUpperCase()}`, '#ffe082', 1.25);
+    this.speakHeroQuote(0.65);
     return true;
   }
 
@@ -645,6 +741,7 @@ class DeadlockGame {
     }
     this.spawnBurstParticles(orb.x, orb.y, orb.z, [1.0, 0.24, 0.22], 18, 7.2, 0.22);
     this.addFloatingText(orb.x, orb.y + 0.5, orb.z, 'ЗАДЕНАЕНО!', '#ff5252', 1.35);
+    this.speakHeroQuote(0.4);
   }
 
   damageCreep(creep, dmg, fromPlayer = false, labelPrefix = '') {
@@ -665,6 +762,7 @@ class DeadlockGame {
         this.player.souls += 35;
         this.player.totalSoulsEarned += 35;
         this.spawnSoulOrb(creep.x, creep.y + 0.6, creep.z, 75, true);
+        if (this.player.creepsKilled % 4 === 1) this.speakHeroQuote(0.7);
       }
     }
   }
@@ -689,6 +787,27 @@ class DeadlockGame {
       '#ffcc5c',
       1.2
     );
+
+    // 3-Phase Boss "Счётчик" (The Meter) transitions
+    const hpRatio = g.hp / g.maxHp;
+    if (g.phase === 1 && hpRatio <= 0.66 && g.alive) {
+      g.phase = 2;
+      this.audio.playAbility('R');
+      this.spawnBurstParticles(g.x, g.y + 3.5, g.z, [1.0, 0.78, 0.28], 36, 11.0, 0.3);
+      this.addFloatingText(g.x, g.y + 5.4, g.z - 2, 'ФАЗА II: КВАРТАЛЬНЫЙ ОТЧЁТ', '#ffd166', 1.45);
+      this.spawnCreepWave(66, -1, 3);
+      if (this.lore) {
+        this.pushNarrative('СЧЁТЧИК · ФАЗА II', this.lore.boss.phases[1].quote, '#ff8e5c', 5.2);
+      }
+    } else if (g.phase === 2 && hpRatio <= 0.33 && g.alive) {
+      g.phase = 3;
+      this.audio.playAbility('R');
+      this.spawnBurstParticles(g.x, g.y + 3.8, g.z, [1.0, 0.28, 0.22], 48, 13.0, 0.34);
+      this.addFloatingText(g.x, g.y + 5.6, g.z - 2, 'ФАЗА III: ПОЛНАЯ ВЫПЛАТА!', '#ff5c4d', 1.55);
+      if (this.lore) {
+        this.pushNarrative('СЧЁТЧИК · ФАЗА III', this.lore.boss.phases[2].quote, '#ff5c4d', 5.5);
+      }
+    }
 
     if (g.hp <= 0 && g.alive) {
       this.triggerGuardianDestruction();
@@ -722,7 +841,12 @@ class DeadlockGame {
       orb.vy = 2.0 + Math.random() * 1.6;
       orb.maxAge = 8.0;
     }
-    this.addFloatingText(g.x, g.y + 5.5, g.z, 'СТРАЖ ПОВЕРЖЕН!', '#ffe066', 1.7);
+    this.addFloatingText(g.x, g.y + 5.5, g.z, 'СЧЁТЧИК ПОВЕРЖЕН!', '#ffe066', 1.7);
+    const hero = this.getHeroData();
+    if (hero && this.lore) {
+      const fac = this.lore.factions[hero.faction];
+      this.pushNarrative(fac.endingTitle, fac.endingText, fac.accent, 10.0);
+    }
   }
 
   triggerDash(dirOverride = null) {
@@ -926,6 +1050,33 @@ class DeadlockGame {
     this.updateSoulOrbs(dt);
     this.updateStormsAndEffects(dt);
     if (this.combatFeel) this.combatFeel.update(dt);
+
+    // Narrative subtitle timer
+    if (this.activeNarrative) {
+      this.activeNarrative.age += dt;
+      if (this.activeNarrative.age >= this.activeNarrative.maxAge) {
+        this.activeNarrative = null;
+      }
+    }
+
+    // Eternal Lanterns (Вечные фонари) noir atmosphere event
+    if (!this.victory && !this.directorActive) {
+      if (this.lanternDimTimer > 0) {
+        this.lanternDimTimer -= dt;
+      } else {
+        this.lanternEventTimer -= dt;
+        if (this.lanternEventTimer <= 0) {
+          this.lanternEventTimer = 34.0;
+          this.lanternDimTimer = 5.5;
+          this.pushNarrative(
+            'ВЕЧНЫЕ ФОНАРИ · 1949',
+            'Фонари на улице замерцали — завеса сделки 1609 года истончается!',
+            '#ffd166',
+            4.5
+          );
+        }
+      }
+    }
   }
 
   updatePlayer(dt) {
@@ -1151,15 +1302,30 @@ class DeadlockGame {
   updateGuardian(dt) {
     const g = this.guardian;
     if (!g.alive) return;
-    g.ringAngle += dt * 1.4;
+    g.ringAngle += dt * (1.2 + g.phase * 0.55);
 
     // Shield drops ONLY when allied creeps push within 22m of the Guardian steps!
     const nearbyAllies = this.creeps.filter(c => c.team === 1 && c.hp > 0 && Math.hypot(c.x - g.x, c.z - g.z) < 22.5);
     const wasShielded = g.shielded;
     g.shielded = nearbyAllies.length === 0 && !g.forceUnshielded;
     if (wasShielded && !g.shielded) {
-      this.addFloatingText(g.x, g.y + 4.8, g.z - 2, 'ЩИТ СТРАЖА СНЯТ!', '#5ef298', 1.4);
+      this.addFloatingText(g.x, g.y + 4.8, g.z - 2, 'ПЕЧАТЬ СЧЁТЧИКА СНЯТА!', '#5ef298', 1.4);
       this.spawnBurstParticles(g.x, g.y + 3.0, g.z, [0.35, 0.92, 1.0], 28, 10.0, 0.28);
+      if (this.lore && g.phase === 1) {
+        this.pushNarrative('СЧЁТЧИК · ФАЗА I', this.lore.boss.phases[0].quote, '#ff9f4d', 4.8);
+      }
+    }
+
+    // Phase 2 & 3 electrical grid arcs around the arena
+    if (g.phase >= 2 && !g.shielded) {
+      g.auditTimer -= dt;
+      if (g.auditTimer <= 0) {
+        g.auditTimer = g.phase === 3 ? 1.55 : 2.8;
+        const ax = (Math.random() - 0.5) * 14;
+        const az = g.z - 5 - Math.random() * 14;
+        this.addJaggedLightning([g.x, g.y + 4.2, g.z - 0.6], [ax, 0.3, az], g.phase === 3 ? [1.0, 0.35, 0.22] : [1.0, 0.78, 0.28], 0.34);
+        this.spawnBurstParticles(ax, 0.4, az, [1.0, 0.62, 0.24], 10, 5.5, 0.18);
+      }
     }
 
     // Laser targeting: attacks nearest allied creep or exposed player within 25m
@@ -1169,7 +1335,8 @@ class DeadlockGame {
 
     if (distPlayer < 25.0 && this.hasLineOfSightToPlayer(g.x, g.z)) {
       g.laserTarget = { isPlayer: true, pos: [p.x, p.y + 1.25, p.z] };
-      const rawDmg = (g.shielded ? 155 : 95) * (1 - p.armor) * dt;
+      const phaseMult = 1 + (g.phase - 1) * 0.16;
+      const rawDmg = (g.shielded ? 155 : 95) * phaseMult * (1 - p.armor) * dt;
       p.hp = Math.max(85, p.hp - rawDmg);
     } else if (nearbyAllies.length > 0) {
       const targetCreep = nearbyAllies[0];
@@ -1294,10 +1461,21 @@ class DeadlockGame {
       r.addPointLight(o.x, o.y, o.z, 11.0, 1.0, 0.62, 0.18);
     }
     if (this.guardian.alive) {
-      r.addPointLight(this.guardian.x, this.guardian.y + 3.5, this.guardian.z - 1.5, 22.0, 1.0, 0.32, 0.22);
+      const bossCol = this.guardian.phase === 3 ? [1.0, 0.24, 0.16] : [1.0, 0.42, 0.22];
+      r.addPointLight(this.guardian.x, this.guardian.y + 3.5, this.guardian.z - 1.5, 24.0, bossCol[0], bossCol[1], bossCol[2]);
+    }
+    // Nearest 2 Eternal Streetlamps cast real warm amber pools onto the wet street
+    const lampDim = this.lanternDimTimer > 0 ? (0.35 + 0.35 * Math.abs(Math.sin(this.time * 18))) : 1.0;
+    const nearLamps = this.streetLamps
+      .slice()
+      .sort((a, b) => Math.hypot(a.x - this.player.x, a.z - this.player.z) - Math.hypot(b.x - this.player.x, b.z - this.player.z));
+    for (let i = 0; i < Math.min(2, nearLamps.length); i++) {
+      const sl = nearLamps[i];
+      r.addPointLight(sl.x * 0.92, 4.9, sl.z, 17.5, 1.0 * lampDim, 0.72 * lampDim, 0.34 * lampDim);
     }
 
     r.beginFrame(this.time);
+    r.drawSkyDome();
     this.renderWorld3D(r);
     this.renderHero3D(r, this.player.x, this.player.y, this.player.z, this.player.yaw, 1.0);
     for (const ai of this.afterimages) {
@@ -1313,11 +1491,21 @@ class DeadlockGame {
   }
 
   renderWorld3D(r) {
-    // Occult Moon & Distant NY Skyline Silhouette
-    r.drawTRS('sphere', [-28, 52, 145], 0, [15, 15, 15], [1.0, 0.86, 0.58], 4);
+    // Occult Moon + Soft Lunar Halo & Distant 1949 Art-Deco NY Skyline with Spires
+    r.drawTRS('sphere', [-28, 52, 145], 0, [15, 15, 15], [1.0, 0.88, 0.62], 4);
+    r.drawTRS('sphere', [-28, 52, 146], 0, [24, 24, 24], [1.0, 0.76, 0.44, 0.14], 4);
     for (let i = -4; i <= 4; i++) {
-      const h = 42 + Math.abs(i * 11) % 26;
-      r.drawTRS('box', [i * 16, h * 0.5, 132 + (i % 2) * 10], 0, [12, h, 12], [0.10, 0.09, 0.16], 0);
+      const h = 44 + Math.abs(i * 11) % 28;
+      const sx = i * 16;
+      const sz = 132 + (i % 2) * 10;
+      r.drawTRS('box', [sx, h * 0.5, sz], 0, [11.5, h, 11.5], [0.09, 0.085, 0.15], 0);
+      // Art-Deco stepped crown & spire on tall skyscrapers
+      if (i % 2 === 0) {
+        r.drawTRS('box', [sx, h + 3.5, sz], 0, [7.2, 7.0, 7.2], [0.11, 0.10, 0.17], 0);
+        r.drawTRS('cone', [sx, h + 13.5, sz], 0, [3.2, 13.5, 3.2], [0.16, 0.14, 0.20], 7);
+        const beacon = 0.55 + 0.45 * Math.sin(this.time * 2.8 + i);
+        r.drawTRS('sphere', [sx, h + 20.4, sz], 0, [1.1, 1.1, 1.1], [1.0 * beacon, 0.24 * beacon, 0.18 * beacon], 4);
+      }
     }
 
     // Cobblestone Avenue & Raised Sidewalks
@@ -1325,12 +1513,18 @@ class DeadlockGame {
     r.drawTRS('box', [-13.1, 0.15, 0], 0, [2.4, 0.35, 210], [0.22, 0.21, 0.25], 3);
     r.drawTRS('box', [13.1, 0.15, 0], 0, [2.4, 0.35, 210], [0.22, 0.21, 0.25], 3);
 
-    // Allied Sanctuary Platform (z = -84) & Enemy Guardian Steps (z = +80)
+    // Allied Sanctuary Platform (z = -82) & Enemy Meter Steps (z = +72..80)
     r.drawTRS('cylinder', [0, 0.18, -82], 0, [11, 0.36, 11], [0.18, 0.42, 0.40], 3);
     r.drawTRS('cylinder', [0, 0.25, -82], 0, [7.5, 0.4, 7.5], [0.25, 0.88, 0.78, 0.45], 4);
+    r.drawTRS('torus', [0, 0.45, -82], this.time * 0.4, [10.8, 1.6, 10.8], [0.85, 0.65, 0.25], 7);
 
     for (let step = 0; step < 4; step++) {
       r.drawTRS('box', [0, 0.25 + step * 0.42, 72 + step * 2.6], 0, [18 - step * 1.4, 0.45, 12], [0.28, 0.24, 0.26], 3);
+    }
+
+    // Contact Shadows under Stone Cover Pillars
+    for (const pil of this.pillars) {
+      r.drawShadow(pil.x, pil.z, pil.r * 1.65, 0.48);
     }
 
     if (this.lod) {
@@ -1375,9 +1569,33 @@ class DeadlockGame {
       }
     }
 
+    // Volumetric light cones under Eternal Streetlamps
+    const lampAlpha = this.lanternDimTimer > 0 ? 0.06 : 0.14;
+    for (const sl of this.streetLamps) {
+      if (Math.abs(sl.z - this.player.z) < 75) {
+        r.drawLightCone(sl.x, 2.55, sl.z, 2.75, 4.9, [1.0, 0.74, 0.34], lampAlpha);
+      }
+    }
+
+    // Floating paper receipts (квитанции) drifting in the noir wind
+    if (this.floatingReceipts) {
+      for (const rc of this.floatingReceipts) {
+        const rx = rc.x + Math.sin(this.time * rc.speed + rc.phase) * 1.4;
+        const ry = rc.y + Math.cos(this.time * rc.speed * 0.7 + rc.phase) * 0.65;
+        r.drawTRS(
+          'box',
+          [rx, ry, rc.z],
+          this.time * 1.1 + rc.phase,
+          [0.36, 0.02, 0.24],
+          [0.92, 0.86, 0.72, 0.72],
+          0,
+          Math.sin(this.time * 1.7 + rc.phase) * 0.45
+        );
+      }
+    }
+
     // THE GOLDEN SKY-ZIPLINE OVERHEAD RAIL (y = 8.65, z = -86 .. +66)
     r.drawBeam([0, 8.65, -86], [0, 8.65, 66], 0.18, [1.0, 0.78, 0.24], 4);
-    // Traveling golden energy pulses along the rail
     for (let i = 0; i < 5; i++) {
       const pz = -86 + ((this.time * 32 + i * 30.4) % 152);
       r.drawTRS('sphere', [0, 8.65, pz], 0, [0.46, 0.46, 1.4], [1.0, 0.94, 0.58], 4);
@@ -1386,46 +1604,58 @@ class DeadlockGame {
 
   renderHero3D(r, x, y, z, yaw, scale = 1.0) {
     const p = this.player;
+    const heroData = this.getHeroData();
+    const coatCol = heroData ? heroData.coatColor : [0.09, 0.10, 0.16];
+    const accCol = heroData ? heroData.accentColor : [0.95, 0.54, 0.16];
+    const isCobb = heroData && heroData.id === 'cobb_the_drowning';
+    const isMaestro = !heroData || heroData.id === 'maestro_noir';
+    const widthScale = isCobb ? 1.18 : 1.0;
+
     const isSlide = p.slideTimer > 0;
     const isZip = p.onZipline;
     const bob = (!isSlide && !isZip) ? Math.sin(this.time * 11) * 0.05 : 0;
     const baseY = y + (isSlide ? -0.52 : 0) + bob;
+
+    // Ground contact shadow
+    r.drawShadow(x, z, isZip ? 0.65 : 0.92 * widthScale, isZip ? 0.28 : 0.56);
 
     const rightX = -Math.cos(yaw), rightZ = Math.sin(yaw);
     const fwdX = Math.sin(yaw), fwdZ = Math.cos(yaw);
 
     // Boots / Legs
     const stride = (!isSlide && !isZip) ? Math.sin(this.time * 11) * 0.22 : 0;
-    r.drawTRS('box', [x - rightX * 0.19 + fwdX * stride, y + 0.42, z - rightZ * 0.19 + fwdZ * stride], yaw, [0.24, 0.84, 0.28], [0.11, 0.10, 0.13], 0);
-    r.drawTRS('box', [x + rightX * 0.19 - fwdX * stride, y + 0.42, z + rightZ * 0.19 - fwdZ * stride], yaw, [0.24, 0.84, 0.28], [0.11, 0.10, 0.13], 0);
+    r.drawTRS('box', [x - rightX * 0.19 + fwdX * stride, y + 0.42, z - rightZ * 0.19 + fwdZ * stride], yaw, [0.24 * widthScale, 0.84, 0.28], [0.11, 0.10, 0.13], 0);
+    r.drawTRS('box', [x + rightX * 0.19 - fwdX * stride, y + 0.42, z + rightZ * 0.19 - fwdZ * stride], yaw, [0.24 * widthScale, 0.84, 0.28], [0.11, 0.10, 0.13], 0);
 
-    // Flowing Dark Occult Trenchcoat (lower skirt + upper torso + brass belt)
+    // Flowing Dark Occult Trenchcoat / Surgical Coat / Tidal Sweater
     const coatFlare = isZip ? -0.22 : (isSlide ? 0.35 : 0.08);
-    r.drawTRS('box', [x - fwdX * 0.08, baseY + 0.82, z - fwdZ * 0.08], yaw, [0.76, 0.92, 0.52], [0.08, 0.09, 0.14], 0, coatFlare);
-    r.drawTRS('box', [x, baseY + 1.32, z], yaw, [0.72, 0.82, 0.44], [0.10, 0.11, 0.17], 0);
-    r.drawTRS('box', [x, baseY + 1.04, z], yaw, [0.75, 0.10, 0.47], [0.76, 0.52, 0.18], 0);
-    // Glowing Amber Occult Lapel / Scarf Accent
-    r.drawTRS('box', [x + fwdX * 0.19, baseY + 1.56, z + fwdZ * 0.19], yaw, [0.36, 0.20, 0.18], [0.95, 0.54, 0.16], 4);
+    r.drawTRS('box', [x - fwdX * 0.08, baseY + 0.82, z - fwdZ * 0.08], yaw, [0.76 * widthScale, 0.92, 0.52], coatCol, 0, coatFlare);
+    r.drawTRS('box', [x, baseY + 1.32, z], yaw, [0.72 * widthScale, 0.82, 0.44], [coatCol[0] * 1.15, coatCol[1] * 1.15, coatCol[2] * 1.15], 0);
+    // Polished Brass Belt / Chain
+    r.drawTRS('box', [x, baseY + 1.04, z], yaw, [0.75 * widthScale, 0.10, 0.47], isCobb ? [0.42, 0.36, 0.30] : [0.84, 0.62, 0.22], 7);
+    // Glowing Occult Lapel / Monogram Accent
+    r.drawTRS('box', [x + fwdX * 0.19, baseY + 1.56, z + fwdZ * 0.19], yaw, [0.36, 0.20, 0.18], accCol, 4);
 
     // Head + Classic 1940s Wide-Brimmed Fedora Hat
     r.drawTRS('sphere', [x, baseY + 1.86, z], yaw, [0.42, 0.46, 0.42], [0.24, 0.20, 0.22], 0);
-    // Fedora brim & crown + brass hatband
     r.drawTRS('cylinder', [x, baseY + 2.02, z], yaw, [0.88, 0.07, 0.88], [0.10, 0.09, 0.14], 0, -0.06);
     r.drawTRS('cylinder', [x, baseY + 2.15, z], yaw, [0.50, 0.26, 0.52], [0.13, 0.12, 0.18], 0, -0.06);
-    r.drawTRS('cylinder', [x, baseY + 2.06, z], yaw, [0.52, 0.06, 0.54], [0.88, 0.62, 0.22], 0, -0.06);
+    r.drawTRS('cylinder', [x, baseY + 2.06, z], yaw, [0.52, 0.06, 0.54], accCol, 7, -0.06);
 
-    // Left Arm (Reaches overhead to hook onto the Golden Sky-Zipline when riding!)
+    // Left Arm (Zipline Hook OR Maestro's Brass Trombone Arm)
     if (isZip) {
       const handTop = [0, 8.6, z];
       const shoulderL = [x - rightX * 0.40, baseY + 1.58, z - rightZ * 0.40];
       r.drawBeam(shoulderL, handTop, 0.15, [0.16, 0.14, 0.22], 0);
       r.drawTRS('cylinder', [0, 8.65, z], 0, [0.45, 0.55, 0.45], [1.0, 0.82, 0.28], 4, Math.PI * 0.5);
+    } else if (isMaestro) {
+      r.drawTRS('box', [x - rightX * 0.46, baseY + 1.25, z - rightZ * 0.46], yaw, [0.18, 0.68, 0.20], [0.84, 0.64, 0.22], 7, 0.25);
     } else {
-      r.drawTRS('box', [x - rightX * 0.44, baseY + 1.25, z - rightZ * 0.44], yaw, [0.18, 0.66, 0.20], [0.15, 0.13, 0.20], 0, 0.25);
+      r.drawTRS('box', [x - rightX * 0.46 * widthScale, baseY + 1.25, z - rightZ * 0.46 * widthScale], yaw, [0.18 * widthScale, 0.66, 0.20], coatCol, 0, 0.25);
     }
 
     // Right Arm + Flaming Mystic Revolver
-    const shoulderR = [x + rightX * 0.42, baseY + 1.50, z + rightZ * 0.42];
+    const shoulderR = [x + rightX * 0.42 * widthScale, baseY + 1.50, z + rightZ * 0.42 * widthScale];
     const muzzle = this.getMuzzlePos();
     const gunBack = [
       muzzle[0] - fwdX * (0.36 + p.recoil * 0.12),
@@ -1433,10 +1663,9 @@ class DeadlockGame {
       muzzle[2] - fwdZ * (0.36 + p.recoil * 0.12),
     ];
     r.drawBeam(shoulderR, gunBack, 0.16, [0.16, 0.14, 0.22], 0);
-    r.drawBeam(gunBack, muzzle, 0.13, [0.36, 0.34, 0.40], 0);
-    // Glowing mystic flame core around revolver barrel
+    r.drawBeam(gunBack, muzzle, 0.13, [0.76, 0.64, 0.38], 7);
     const flamePulse = 0.22 + Math.sin(this.time * 24) * 0.04 + p.recoil * 0.16;
-    r.drawTRS('sphere', muzzle, 0, [flamePulse, flamePulse, flamePulse], [1.0, 0.62, 0.18, 0.9], 4);
+    r.drawTRS('sphere', muzzle, 0, [flamePulse, flamePulse, flamePulse], [accCol[0], accCol[1], accCol[2], 0.9], 4);
   }
 
   renderCreeps3D(r) {
@@ -1447,11 +1676,11 @@ class DeadlockGame {
       const yaw = isAlly ? 0 : Math.PI;
       const step = Math.sin(c.animPhase) * 0.18;
 
+      r.drawShadow(c.x, c.z, 0.72, 0.46);
       r.drawTRS('box', [c.x - 0.16, c.y + 0.38, c.z + step], yaw, [0.20, 0.75, 0.22], [0.15, 0.15, 0.18], 0);
       r.drawTRS('box', [c.x + 0.16, c.y + 0.38, c.z - step], yaw, [0.20, 0.75, 0.22], [0.15, 0.15, 0.18], 0);
       r.drawTRS('box', [c.x, c.y + 1.08, c.z], yaw, [0.68, 0.82, 0.44], bodyCol, 0);
-      // Automaton Helmet + Glowing Visor Eye (like Deadlock candle/automaton troopers!)
-      r.drawTRS('cylinder', [c.x, c.y + 1.68, c.z], yaw, [0.44, 0.42, 0.44], [0.52, 0.42, 0.26], 0);
+      r.drawTRS('cylinder', [c.x, c.y + 1.68, c.z], yaw, [0.44, 0.42, 0.44], [0.72, 0.56, 0.28], 7);
       r.drawTRS('sphere', [c.x, c.y + 1.70, c.z + c.team * 0.18], 0, [0.26, 0.18, 0.22], visorCol, 4);
 
       if (c.burnTimer > 0) {
@@ -1465,23 +1694,56 @@ class DeadlockGame {
     const g = this.guardian;
     if (!g.alive) return;
 
-    // Pedestal & Armored Colossus Body
-    r.drawTRS('cylinder', [g.x, g.y + 0.9, g.z], 0, [3.2, 2.2, 3.2], [0.24, 0.21, 0.26], 3);
-    r.drawTRS('box', [g.x, g.y + 2.9, g.z], g.ringAngle * 0.25, [2.7, 3.4, 2.7], [0.34, 0.25, 0.20], 0);
-    // Rotating Brass Occult Halo Rings
-    r.drawTRS('box', [g.x, g.y + 3.4, g.z], g.ringAngle, [4.3, 0.28, 0.45], [0.85, 0.62, 0.24], 0);
-    r.drawTRS('box', [g.x, g.y + 3.4, g.z], g.ringAngle + Math.PI * 0.5, [4.3, 0.28, 0.45], [0.85, 0.62, 0.24], 0);
-    // Blazing Crimson Eye Core
-    const pulse = 1.35 + Math.sin(this.time * 8) * 0.12;
-    const eyePos = [g.x, g.y + 3.45, g.z - 1.15];
-    r.drawTRS('sphere', eyePos, 0, [pulse, pulse, pulse], [1.0, 0.34, 0.18], 4);
+    // Ground contact shadow
+    r.drawShadow(g.x, g.z, 3.8, 0.62);
+
+    // Pedestal & Mercury-Column Body ("Счётчик" from lore.json!)
+    r.drawTRS('cylinder', [g.x, g.y + 0.85, g.z], 0, [3.5, 2.0, 3.5], [0.22, 0.20, 0.26], 3);
+    const mercuryCol = g.phase === 3 ? [0.72, 0.28, 0.24] : [0.58, 0.62, 0.72];
+    r.drawTRS('cylinder', [g.x, g.y + 3.25, g.z], g.ringAngle * 0.2, [2.1, 4.4, 2.1], mercuryCol, 7);
+    // Art-Deco brass crown spire
+    r.drawTRS('cone', [g.x, g.y + 6.1, g.z], 0, [1.8, 1.7, 1.8], [0.88, 0.66, 0.26], 7);
+
+    // 4 Articulated Arms (Blood, Souls, Silence, Time)
+    for (let arm = 0; arm < 4; arm++) {
+      const side = arm < 2 ? -1 : 1;
+      const tier = arm % 2 === 0 ? 3.8 : 2.5;
+      const sway = Math.sin(this.time * 2.2 + arm * 1.5) * 0.25;
+      const shoulder = [g.x + side * 1.15, g.y + tier, g.z - 0.1];
+      const hand = [g.x + side * (2.65 + sway * 0.4), g.y + tier + 0.4 + sway, g.z - 1.35];
+      r.drawBeam(shoulder, hand, 0.26, [0.78, 0.58, 0.24], 7);
+      r.drawTRS('sphere', hand, 0, [0.46, 0.46, 0.46], g.phase === 3 ? [1.0, 0.35, 0.2] : [1.0, 0.78, 0.32], 4);
+    }
+
+    // Dual Intersecting Brass Occult Torus Halos
+    r.drawTRS('torus', [g.x, g.y + 3.6, g.z], g.ringAngle, [6.2, 1.5, 6.2], [0.92, 0.68, 0.26], 7, 0.35, 0.2);
+    r.drawTRS('torus', [g.x, g.y + 3.6, g.z], -g.ringAngle * 1.3, [5.0, 1.3, 5.0], [0.82, 0.58, 0.22], 7, -0.55, 0.3);
+
+    // Orbiting Glowing Paper Receipts (Квитанции)
+    for (let i = 0; i < 6; i++) {
+      const ang = g.ringAngle * 0.9 + (i / 6) * Math.PI * 2;
+      const rad = 3.2 + (g.phase - 1) * 0.35;
+      r.drawTRS(
+        'box',
+        [g.x + Math.cos(ang) * rad, g.y + 2.6 + Math.sin(this.time * 2.5 + i) * 0.6, g.z + Math.sin(ang) * rad],
+        -ang,
+        [0.52, 0.72, 0.04],
+        [1.0, 0.92, 0.72, 0.88],
+        4
+      );
+    }
+
+    // Blazing Crimson-Gold Audit Eye Core
+    const pulse = 1.35 + Math.sin(this.time * (6 + g.phase * 3)) * 0.16;
+    const eyePos = [g.x, g.y + 3.65, g.z - 1.15];
+    r.drawTRS('sphere', eyePos, 0, [pulse, pulse, pulse], g.phase === 3 ? [1.0, 0.22, 0.14] : [1.0, 0.42, 0.18], 4);
 
     // Impenetrable Tactical Shield Dome (when no allied creeps nearby!)
     if (g.shielded) {
-      r.drawTRS('sphere', [g.x, g.y + 2.8, g.z], this.time * 0.6, [8.6, 8.2, 8.6], [0.26, 0.85, 1.0, 0.26], 4);
+      r.drawTRS('sphere', [g.x, g.y + 3.0, g.z], this.time * 0.6, [8.8, 8.4, 8.8], [0.26, 0.85, 1.0, 0.24], 4);
     }
 
-    // Continuous Searing Laser Beam!
+    // Continuous Searing Audit Laser Beam!
     if (g.laserTarget) {
       r.drawBeam(eyePos, g.laserTarget.pos, 0.34, [1.0, 0.24, 0.14, 0.85], 4);
       r.drawBeam(eyePos, g.laserTarget.pos, 0.14, [1.0, 0.92, 0.55, 0.98], 4);
@@ -1657,104 +1919,223 @@ class DeadlockGame {
       }
     }
 
-    // 5. Top Match Header & Boss Guardian Bar
-    this.drawPanel(ctx, 960 - 210, 18, 420, 46, 'rgba(13, 15, 24, 0.90)', '#d9a84e');
-    ctx.font = '800 13px "Segoe UI", sans-serif';
+    // 5. Top Match Header (Art-Deco Factions & District) & Boss "Счётчик" Bar
+    const heroData = this.getHeroData();
+    const distData = this.getDistrictData();
+    this.drawPanel(ctx, 960 - 245, 16, 490, 48, 'rgba(11, 14, 22, 0.90)', '#d9a84e');
+    ctx.font = '800 12px "Georgia", serif';
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#4be8c8';
-    ctx.fillText('ИЗУМРУДНЫЙ ОРДЕН', 960 - 190, 46);
+    ctx.fillStyle = '#53e2c6';
+    ctx.fillText('БАРХАТНЫЙ ОРДЕН', 960 - 224, 45);
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#ff6648';
-    ctx.fillText('АЛЫЙ ПАТРОН', 960 + 190, 46);
+    ctx.fillStyle = '#ff6d4d';
+    ctx.fillText('СЛОМАННАЯ ПЕЧАТЬ', 960 + 224, 45);
     ctx.textAlign = 'center';
-    ctx.font = '900 22px "Segoe UI", sans-serif';
-    ctx.fillStyle = '#fff1d0';
+    ctx.font = '900 22px "Georgia", serif';
+    ctx.fillStyle = '#f5e4bc';
     const mm = String(Math.floor(this.matchTime / 60)).padStart(2, '0');
     const ss = String(Math.floor(this.matchTime % 60)).padStart(2, '0');
     ctx.fillText(`${mm}:${ss}`, 960, 48);
 
-    // Guardian Boss Bar
-    this.drawPanel(ctx, 960 - 250, 74, 500, 54, 'rgba(14, 14, 22, 0.88)', g.shielded ? '#5ce1ff' : '#ff6b4a');
-    ctx.font = '800 13px "Segoe UI", sans-serif';
+    // Boss "Счётчик" Bar with 3-Phase Indicator
+    const phaseRom = g.phase === 3 ? 'III' : (g.phase === 2 ? 'II' : 'I');
+    const phaseLabel = this.lore ? this.lore.boss.phases[g.phase - 1].name : `ФАЗА ${phaseRom}`;
+    this.drawPanel(ctx, 960 - 270, 72, 540, 56, 'rgba(12, 14, 22, 0.90)', g.shielded ? '#5ce1ff' : (g.phase === 3 ? '#ff4a38' : '#e8a84a'));
+    ctx.font = '800 13px "Georgia", serif';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f5e7cf';
-    ctx.fillText('СТРАЖ ВРАЖЕСКОЙ БАЗЫ (GUARDIAN)', 960 - 232, 95);
+    ctx.fillText(`СЧЁТЧИК · ${phaseLabel}`, 960 - 250, 94);
     ctx.textAlign = 'right';
     ctx.fillStyle = g.alive ? (g.shielded ? '#6be8ff' : '#ff9f4d') : '#67e894';
-    ctx.fillText(!g.alive ? 'УНИЧТОЖЕН' : (g.shielded ? '🛡 ЩИТ АКТИВЕН' : `${g.hp} / ${g.maxHp} HP`), 960 + 232, 95);
+    ctx.fillText(!g.alive ? 'БАЛАНС ОБНУЛЁН' : (g.shielded ? 'ПЕЧАТЬ АКТИВНА' : `${g.hp} / ${g.maxHp} HP`), 960 + 250, 94);
 
     ctx.fillStyle = 'rgba(255,255,255,0.10)';
-    ctx.fillRect(960 - 232, 104, 464, 13);
-    ctx.fillStyle = g.shielded ? '#45cbe8' : '#ff5938';
-    ctx.fillRect(960 - 232, 104, 464 * (g.hp / g.maxHp), 13);
+    ctx.fillRect(960 - 250, 104, 500, 13);
+    ctx.fillStyle = g.shielded ? '#45cbe8' : (g.phase === 3 ? '#ff4433' : '#e87838');
+    ctx.fillRect(960 - 250, 104, 500 * (g.hp / g.maxHp), 13);
+    // Phase 33% and 66% threshold notches
+    ctx.fillStyle = 'rgba(10, 12, 18, 0.85)';
+    ctx.fillRect(960 - 250 + 500 * 0.33, 104, 2, 13);
+    ctx.fillRect(960 - 250 + 500 * 0.66, 104, 2, 13);
 
-    // 6. Bottom-Left Player Souls, HP & Stamina Card
-    this.drawPanel(ctx, 34, 912, 370, 136, 'rgba(14, 16, 25, 0.92)', '#f5a642');
+    // Top-Left District & Hero Art-Deco Plate
+    if (distData && heroData && !this.directorActive) {
+      this.drawPanel(ctx, 34, 18, 320, 62, 'rgba(11, 14, 22, 0.86)', '#c9a054');
+      ctx.textAlign = 'left';
+      ctx.font = '700 11px "Georgia", serif';
+      ctx.fillStyle = '#c9a86a';
+      ctx.fillText(`РАЙОН · ${distData.name.toUpperCase()} (1949)`, 52, 40);
+      ctx.font = '900 16px "Georgia", serif';
+      ctx.fillStyle = '#f5e8cc';
+      ctx.fillText(`${heroData.name} — ${heroData.role}`, 52, 64);
+    }
+
+    // 6. Bottom-Left Player Souls, HP & Stamina Card (Art-Deco)
+    this.drawPanel(ctx, 34, 906, 384, 142, 'rgba(11, 14, 22, 0.92)', '#d9a84e');
     ctx.textAlign = 'left';
-    ctx.font = '900 30px "Segoe UI", sans-serif';
-    ctx.fillStyle = '#ffb84d';
-    ctx.fillText(`🔮 ${p.souls} ДУШ`, 54, 952);
+    ctx.font = '900 28px "Georgia", serif';
+    ctx.fillStyle = '#f2c15c';
+    ctx.fillText(`${p.souls} ДУШ`, 56, 948);
     ctx.textAlign = 'right';
-    ctx.font = '800 13px "Segoe UI", sans-serif';
-    ctx.fillStyle = '#ffe0a3';
-    ctx.fillText('[B] МАГАЗИН', 384, 948);
+    ctx.font = '700 12px "Georgia", serif';
+    ctx.fillStyle = '#7de6d4';
+    ctx.fillText('[B] ЛАВКА · [M] ЭФИР', 398, 944);
 
     ctx.textAlign = 'left';
-    ctx.font = '800 14px "Segoe UI", sans-serif';
-    ctx.fillStyle = '#8affc1';
-    ctx.fillText(`ЗДОРОВЬЕ: ${Math.round(p.hp)} / ${p.maxHp}`, 54, 980);
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.fillRect(54, 988, 330, 15);
-    ctx.fillStyle = '#32d989';
-    ctx.fillRect(54, 988, 330 * Math.max(0, p.hp / p.maxHp), 15);
+    ctx.font = '800 13px "Georgia", serif';
+    ctx.fillStyle = '#8ef2d2';
+    ctx.fillText(`ЖИВУЧЕСТЬ: ${Math.round(p.hp)} / ${p.maxHp}`, 56, 978);
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    ctx.fillRect(56, 988, 340, 15);
+    ctx.fillStyle = '#34c9a8';
+    ctx.fillRect(56, 988, 340 * Math.max(0, p.hp / p.maxHp), 15);
 
-    // Stamina bars
-    const pipW = (330 - (p.maxStamina - 1) * 8) / p.maxStamina;
+    const pipW = (340 - (p.maxStamina - 1) * 8) / p.maxStamina;
     for (let i = 0; i < p.maxStamina; i++) {
       const fill = Math.max(0, Math.min(1, p.stamina - i));
       ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.fillRect(54 + i * (pipW + 8), 1016, pipW, 9);
-      ctx.fillStyle = '#ffd166';
-      ctx.fillRect(54 + i * (pipW + 8), 1016, pipW * fill, 9);
+      ctx.fillRect(56 + i * (pipW + 8), 1016, pipW, 9);
+      ctx.fillStyle = '#e8b95b';
+      ctx.fillRect(56 + i * (pipW + 8), 1016, pipW * fill, 9);
     }
 
-    // 7. Bottom-Right Abilities (Q, E, R) & Revolver Ammo
+    // 7. Bottom-Right Hero Abilities (Q, E, R) & Revolver Ammo (Art-Deco Vector Icons)
+    const abQ = heroData ? heroData.abilities.Q : { name: 'ПИРО-ЗАЛП', color: '#ff7e38' };
+    const abE = heroData ? heroData.abilities.E : { name: 'ЦЕПЬ МОЛНИЙ', color: '#a86bff' };
+    const abR = heroData ? heroData.abilities.R : { name: 'ШТОРМ', color: '#ffd166' };
     const cards = [
-      { key: 'Q', title: 'ПИРО-ЗАЛП', cd: p.qCd, col: '#ff7e38', icon: '🔥' },
-      { key: 'E', title: 'ЦЕПЬ МОЛНИЙ', cd: p.eCd, col: '#a86bff', icon: '⚡' },
-      { key: 'R', title: 'ШТОРМ (УЛЬТА)', cd: p.rCd, col: '#ffd166', icon: '🌩' },
+      { key: 'Q', title: abQ.name, cd: p.qCd, col: abQ.color, shape: 'diamond' },
+      { key: 'E', title: abE.name, cd: p.eCd, col: abE.color, shape: 'bolt' },
+      { key: 'R', title: abR.name, cd: p.rCd, col: abR.color, shape: 'halo' },
     ];
     cards.forEach((ab, idx) => {
-      const cx0 = 1390 + idx * 116;
-      const cy0 = 936;
-      this.drawPanel(ctx, cx0, cy0, 104, 112, 'rgba(18, 16, 30, 0.93)', ab.col);
+      const cx0 = 1354 + idx * 126;
+      const cy0 = 930;
+      this.drawPanel(ctx, cx0, cy0, 114, 118, 'rgba(13, 15, 24, 0.93)', ab.col);
       ctx.textAlign = 'center';
-      ctx.font = '900 13px "Segoe UI", sans-serif';
-      ctx.fillStyle = '#fff0cf';
-      ctx.fillText(`[${ab.key}]`, cx0 + 52, cy0 + 22);
-      ctx.font = '28px "Segoe UI", sans-serif';
-      ctx.fillText(ab.icon, cx0 + 52, cy0 + 62);
-      ctx.font = '800 11px "Segoe UI", sans-serif';
-      ctx.fillStyle = '#dcd2c0';
-      ctx.fillText(ab.title, cx0 + 52, cy0 + 96);
+      ctx.font = '800 12px "Georgia", serif';
+      ctx.fillStyle = '#f2e0b8';
+      ctx.fillText(`[${ab.key}]`, cx0 + 57, cy0 + 22);
+
+      // Crisp Art-Deco geometric vector glyph
+      ctx.save();
+      ctx.translate(cx0 + 57, cy0 + 56);
+      ctx.strokeStyle = ab.col;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      if (ab.shape === 'diamond') {
+        ctx.moveTo(0, -16); ctx.lineTo(14, 0); ctx.lineTo(0, 16); ctx.lineTo(-14, 0); ctx.closePath();
+      } else if (ab.shape === 'bolt') {
+        ctx.moveTo(4, -16); ctx.lineTo(-9, 2); ctx.lineTo(1, 2); ctx.lineTo(-5, 16); ctx.lineTo(10, -2); ctx.lineTo(0, -2); ctx.closePath();
+      } else {
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.moveTo(-18, 0); ctx.lineTo(18, 0);
+        ctx.moveTo(0, -18); ctx.lineTo(0, 18);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.font = '700 10px "Georgia", serif';
+      ctx.fillStyle = '#dfd2b8';
+      const shortTitle = ab.title.length > 15 ? ab.title.slice(0, 14) + '…' : ab.title;
+      ctx.fillText(shortTitle, cx0 + 57, cy0 + 102);
 
       if (ab.cd > 0.05) {
         ctx.fillStyle = 'rgba(7, 8, 14, 0.82)';
-        ctx.fillRect(cx0 + 2, cy0 + 2, 100, 108);
-        ctx.font = '900 26px "Segoe UI", sans-serif';
-        ctx.fillStyle = '#ffcc66';
-        ctx.fillText(ab.cd.toFixed(1), cx0 + 52, cy0 + 64);
+        ctx.fillRect(cx0 + 2, cy0 + 2, 110, 114);
+        ctx.font = '900 26px "Georgia", serif';
+        ctx.fillStyle = '#f5c462';
+        ctx.fillText(ab.cd.toFixed(1), cx0 + 57, cy0 + 66);
       }
     });
 
-    this.drawPanel(ctx, 1748, 948, 138, 100, 'rgba(18, 17, 26, 0.93)', '#ff9e4a');
+    this.drawPanel(ctx, 1742, 944, 144, 104, 'rgba(13, 15, 24, 0.93)', '#d9a84e');
     ctx.textAlign = 'center';
-    ctx.font = '900 32px "Segoe UI", sans-serif';
-    ctx.fillStyle = p.reloadTimer > 0 ? '#73e6ff' : '#ffc270';
-    ctx.fillText(p.reloadTimer > 0 ? '↻' : `${p.ammo}/${p.maxAmmo}`, 1817, 998);
-    ctx.font = '800 11px "Segoe UI", sans-serif';
+    ctx.font = '900 32px "Georgia", serif';
+    ctx.fillStyle = p.reloadTimer > 0 ? '#73e6ff' : '#f2c15c';
+    ctx.fillText(p.reloadTimer > 0 ? '···' : `${p.ammo}/${p.maxAmmo}`, 1814, 996);
+    ctx.font = '700 11px "Georgia", serif';
     ctx.fillStyle = '#cbbba2';
-    ctx.fillText(p.reloadTimer > 0 ? 'ПЕРЕЗАРЯДКА' : 'РЕВОЛЬВЕР', 1817, 1028);
+    ctx.fillText(p.reloadTimer > 0 ? 'ПЕРЕЗАРЯДКА' : 'РЕВОЛЬВЕР', 1814, 1026);
+
+    // 7b. Live Noir Narrative Subtitle Box
+    if (this.activeNarrative && !this.shopOpen && !this.victory) {
+      const n = this.activeNarrative;
+      const fadeIn = Math.min(1, n.age / 0.35);
+      const fadeOut = Math.min(1, (n.maxAge - n.age) / 0.5);
+      const alpha = Math.max(0, Math.min(fadeIn, fadeOut));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const nw = 760, nh = 74;
+      const nx = 960 - nw * 0.5, ny = 142;
+      this.drawPanel(ctx, nx, ny, nw, nh, 'rgba(10, 12, 20, 0.90)', n.color);
+      ctx.textAlign = 'center';
+      ctx.font = '800 12px "Georgia", serif';
+      ctx.fillStyle = n.color;
+      ctx.fillText(n.speaker.toUpperCase(), 960, ny + 25);
+      ctx.font = 'italic 17px "Georgia", serif';
+      ctx.fillStyle = '#f5ecd8';
+      ctx.fillText(n.text, 960, ny + 54);
+      ctx.restore();
+    }
+
+    // 7c. Playable Victory Faction Ending Card (when not in Director mode)
+    if (this.victory && !this.directorActive) {
+      const fac = heroData && this.lore ? this.lore.factions[heroData.faction] : null;
+      ctx.fillStyle = 'rgba(6, 7, 13, 0.72)';
+      ctx.fillRect(0, 0, 1920, 1080);
+      const cx = 460, cy = 220, cw = 1000, ch = 580;
+      this.drawPanel(ctx, cx, cy, cw, ch, 'rgba(13, 15, 24, 0.96)', fac ? fac.accent : '#e8b95b');
+
+      ctx.textAlign = 'center';
+      ctx.font = '700 15px "Georgia", serif';
+      ctx.fillStyle = '#7ce6d2';
+      ctx.fillText(`${distData ? distData.name.toUpperCase() : 'МАНХЭТ'} · 1949`, 960, cy + 56);
+
+      ctx.font = '900 40px "Georgia", serif';
+      ctx.fillStyle = fac ? fac.accent : '#ffe29e';
+      ctx.fillText(fac ? fac.endingTitle : 'СЧЁТЧИК ПОВЕРЖЕН', 960, cy + 110);
+
+      // Wrap ending story text nicely
+      ctx.font = 'italic 20px "Georgia", serif';
+      ctx.fillStyle = '#efe5cf';
+      const story = fac ? fac.endingText : 'Сделка 1609 года завершена.';
+      const words = story.split(' ');
+      let line = '', ly = cy + 168;
+      for (const w of words) {
+        const test = line ? `${line} ${w}` : w;
+        if (ctx.measureText(test).width > 820) {
+          ctx.fillText(line, 960, ly);
+          line = w;
+          ly += 32;
+        } else {
+          line = test;
+        }
+      }
+      if (line) ctx.fillText(line, 960, ly);
+
+      const mStr = `${String(Math.floor(this.victoryTime / 60)).padStart(2, '0')}:${String(Math.floor(this.victoryTime % 60)).padStart(2, '0')}`;
+      const rows = [
+        ['Время сноса Счётчика', mStr],
+        ['Подтверждено Душ в воздухе', `${p.orbsSecured} сфер · ${p.totalSoulsEarned} душ`],
+        ['Герой и фракция', heroData && fac ? `${heroData.name} (${fac.name})` : 'Маэстро Нуар'],
+      ];
+      rows.forEach(([k, v], i) => {
+        const ry = cy + 310 + i * 54;
+        ctx.fillStyle = 'rgba(255,255,255,0.04)';
+        ctx.fillRect(cx + 90, ry - 30, cw - 180, 42);
+        ctx.textAlign = 'left';
+        ctx.font = '700 18px "Georgia", serif';
+        ctx.fillStyle = '#d8ccb4';
+        ctx.fillText(k, cx + 114, ry - 2);
+        ctx.textAlign = 'right';
+        ctx.font = '900 19px "Georgia", serif';
+        ctx.fillStyle = '#f2c15c';
+        ctx.fillText(v, cx + cw - 114, ry - 2);
+      });
+
+      this.drawPill(ctx, 960, cy + 515, '[ENTER] НОВЫЙ КОНТРАКТ', '#e8b95b');
+    }
 
     // 8. Curiosity Shop Modal (3 Color Branches!)
     if (this.shopOpen) {
@@ -1958,10 +2339,19 @@ class DeadlockGame {
   drawPanel(ctx, x, y, w, h, bg, borderCol) {
     ctx.fillStyle = bg;
     ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 10);
+    ctx.roundRect(x, y, w, h, 4);
     ctx.fill();
     ctx.strokeStyle = borderCol;
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Art-Deco inner corner bevels (matching sprint-1/src/hud.js aesthetic)
+    const c = Math.min(11, w * 0.14, h * 0.28);
+    ctx.strokeStyle = 'rgba(232, 196, 120, 0.65)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x + 5, y + 5 + c); ctx.lineTo(x + 5, y + 5); ctx.lineTo(x + 5 + c, y + 5);
+    ctx.moveTo(x + w - 5 - c, y + h - 5); ctx.lineTo(x + w - 5, y + h - 5); ctx.lineTo(x + w - 5, y + h - 5 - c);
     ctx.stroke();
   }
 

@@ -566,6 +566,121 @@ html, body {
   filter: brightness(1.1);
 }
 
+/* Art-Deco 1949 Noir Start Screen Extensions */
+.noirYearTag {
+  font-family: "Georgia", serif;
+  font-size: 13px;
+  letter-spacing: 5px;
+  color: #53e2c6;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.loreSelectWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 960px;
+  width: 92vw;
+  margin-bottom: 18px;
+}
+
+.heroCards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.heroCard {
+  background: linear-gradient(180deg, rgba(16, 19, 30, 0.88), rgba(9, 11, 18, 0.94));
+  border: 1px solid rgba(217, 168, 78, 0.32);
+  border-radius: 6px;
+  padding: 12px 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+
+.heroCard:hover {
+  border-color: rgba(245, 196, 98, 0.8);
+  transform: translateY(-2px);
+}
+
+.heroCard.selected {
+  border-color: #f5c462;
+  box-shadow: 0 0 20px rgba(245, 166, 66, 0.35), inset 0 0 0 1px rgba(245, 196, 98, 0.45);
+}
+
+.heroCardName {
+  font-family: "Georgia", serif;
+  font-size: 16px;
+  font-weight: 800;
+  color: #f9e4b7;
+}
+
+.heroCardMeta {
+  font-size: 11px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: #63e6cf;
+  margin: 3px 0 6px;
+}
+
+.heroCardBio {
+  font-size: 12px;
+  color: #bfb5a0;
+  line-height: 1.4;
+}
+
+.districtBar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.districtBtn {
+  background: rgba(14, 17, 26, 0.86);
+  color: #d7ccb6;
+  border: 1px solid rgba(217, 168, 78, 0.32);
+  border-radius: 4px;
+  padding: 7px 14px;
+  font-family: "Georgia", serif;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.districtBtn.selected {
+  background: rgba(217, 168, 78, 0.22);
+  border-color: #f5c462;
+  color: #fff2d2;
+}
+
+.districtDesc {
+  font-family: "Georgia", serif;
+  font-style: italic;
+  font-size: 13px;
+  color: #d5c7aa;
+  min-height: 18px;
+}
+
+.startActions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.protoLink {
+  color: #7ee8d6;
+  font-size: 13px;
+  text-decoration: none;
+  border-bottom: 1px dashed rgba(126, 232, 214, 0.5);
+  padding-bottom: 2px;
+}
+.protoLink:hover {
+  color: #fff2d2;
+}
+
 .statsCard {
   background: rgba(18, 19, 30, 0.92);
   border: 1.5px solid #f5b642;

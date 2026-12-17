@@ -235,6 +235,69 @@ class DeadlockAudio {
     setTimeout(() => this.playSoulSecure(), 180);
     setTimeout(() => this.playSoulSecure(), 360);
   }
+
+  // Procedural 1949 Noir Manhattan Ambient: soft rain bed + dark minor jazz drone
+  startAmbient() {
+    if (!this.ctx || this.ambientStarted) return;
+    this.ambientStarted = true;
+    this.ambientEnabled = true;
+
+    const ctx = this.ctx;
+    this.ambientGain = ctx.createGain();
+    this.ambientGain.gain.value = 0.22;
+    this.ambientGain.connect(this.master);
+
+    // 1. Looping filtered rain noise
+    const sr = ctx.sampleRate;
+    const rainLen = sr * 3;
+    const rainBuf = ctx.createBuffer(1, rainLen, sr);
+    const data = rainBuf.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < rainLen; i++) {
+      const white = Math.random() * 2 - 1;
+      lastOut = (lastOut + 0.04 * white) / 1.04;
+      data[i] = lastOut * 2.2;
+    }
+    const rainSrc = ctx.createBufferSource();
+    rainSrc.buffer = rainBuf;
+    rainSrc.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 950;
+    bp.Q.value = 0.7;
+    const rg = ctx.createGain();
+    rg.gain.value = 0.35;
+    rainSrc.connect(bp).connect(rg).connect(this.ambientGain);
+    rainSrc.start();
+
+    // 2. Subtle nocturnal minor-9th noir pad (D2, A2, F3)
+    const freqs = [73.42, 110.0, 174.61];
+    freqs.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      osc.frequency.value = f;
+      lp.type = 'lowpass';
+      lp.frequency.value = 340;
+      g.gain.value = idx === 0 ? 0.14 : 0.06;
+      osc.connect(lp).connect(g).connect(this.ambientGain);
+      osc.start();
+    });
+  }
+
+  toggleAmbient() {
+    if (!this.ctx) this.init();
+    if (!this.ambientStarted) {
+      this.startAmbient();
+      return true;
+    }
+    this.ambientEnabled = !this.ambientEnabled;
+    if (this.ambientGain) {
+      this.ambientGain.gain.setTargetAtTime(this.ambientEnabled ? 0.22 : 0.0, this.ctx.currentTime, 0.15);
+    }
+    return this.ambientEnabled;
+  }
 }
 
 window.DeadlockAudio = DeadlockAudio;
