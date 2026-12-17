@@ -44,16 +44,26 @@
       b.box(0, 0.095, 0.11 * (o.dep || 1), 0.065, 0.05, 0.02, o.buckle || GOLD, { m: MAT.brass });
     };
     P.torso = b => {
-      b.tube([0, 0.06, 0], [0, 0.38, 0], 0.125 * wm, 0.15 * wm, o.vest, { sides: 10, su: 1.1 * cw, sv: 0.75, m: MAT.cloth });
-      b.tube([0, 0.36, 0], [0, 0.6, 0], 0.15 * wm, 0.168 * wm, o.coat, { sides: 10, su: 1.18 * cw, sv: 0.74, m: MAT.cloth });
-      for (const s of [-1, 1]) b.ball(s * 0.215 * wm * cw, 0.58, 0, 0.088 * wm, 0.078 * wm, 0.088 * wm, o.coat, { seg: 6, m: MAT.cloth });
-      b.tube([0, 0.58, 0], [0, 0.65, 0], 0.085 * wm, 0.07 * wm, o.collar || o.coat, { sides: 8 });
-      b.box(0, 0.35, -0.1 * (o.dep || 1), 0.3 * cw, 0.4, 0.04, V.mul(o.coat, 0.85), { m: MAT.cloth });
+      // Tailored V-tapered coat torso (cinched waist -> broad tailored chest/shoulders)
+      b.tube([0, 0.04, 0], [0, 0.34, 0], 0.132 * wm, 0.158 * wm, o.vest, { sides: 12, su: 1.12 * cw, sv: 0.78, m: MAT.cloth });
+      b.tube([0, 0.32, 0], [0, 0.61, 0], 0.158 * wm, 0.195 * wm, o.coat, { sides: 12, su: 1.24 * cw, sv: 0.76, m: MAT.cloth });
+      // Smooth sculpted shoulder yoke & draped upper-back capelet (replaces blocky box + protruding balls)
+      b.tube([0, 0.56, -0.01], [0, 0.635, -0.01], 0.205 * wm, 0.145 * wm, V.mul(o.coat, 0.92), { sides: 12, su: 1.28 * cw, sv: 0.72, m: MAT.cloth });
+      for (const s of [-1, 1]) {
+        b.ball(s * 0.195 * wm * cw, 0.575, 0, 0.082 * wm, 0.068 * wm, 0.088 * wm, o.coat, { seg: 8, m: MAT.cloth });
+      }
+      // High upturned 1949 noir coat collar wrapping around the nape
+      b.tube([0, 0.59, -0.01], [0, 0.71, -0.025], 0.105 * wm, 0.122 * wm, V.mul(o.coat, 0.78), { sides: 10, su: 1.08, sv: 0.92, m: MAT.cloth });
+      b.tube([0, 0.58, 0.01], [0, 0.65, 0.01], 0.082 * wm, 0.068 * wm, o.collar || o.coat, { sides: 8, m: MAT.cloth });
+      // Tailored waist cinch strap across the back
+      b.tube([0, 0.11, 0], [0, 0.16, 0], 0.142 * wm, 0.144 * wm, o.belt || [0.05, 0.04, 0.04], { sides: 12, su: 1.14 * cw, sv: 0.80, m: MAT.leather });
       if (o.torsoDeco) o.torsoDeco(b);
     };
     P.head = b => {
-      b.tube([0, -0.09, 0], [0, 0.05, 0], 0.052 * wm, 0.047 * wm, o.skin, { sides: 8, m: MAT.skin });
-      b.ball(0, 0.15, 0, 0.105 * hs, 0.125 * hs, 0.112 * hs, o.skin, { seg: 10, m: MAT.skin });
+      b.tube([0, -0.08, 0], [0, 0.06, 0], 0.054 * wm, 0.048 * wm, o.skin, { sides: 8, m: MAT.skin });
+      b.ball(0, 0.145, 0, 0.105 * hs, 0.122 * hs, 0.112 * hs, o.skin, { seg: 10, m: MAT.skin });
+      // Sculpted dark hair / shadow cap covering the back of the head so it never reads as a bare sphere from behind
+      b.ball(0, 0.16, -0.028 * hs, 0.106 * hs, 0.118 * hs, 0.104 * hs, o.hair || [0.05, 0.045, 0.055], { seg: 10, m: MAT.cloth });
       b.box(0, 0.14, 0.108 * hs, 0.025, 0.045, 0.03, o.skin, { m: MAT.skin });
       for (const s of [-1, 1]) b.ball(s * 0.1 * hs, 0.15, 0, 0.02, 0.035, 0.02, o.skin, { seg: 4, m: MAT.skin });
       if (o.headDeco) o.headDeco(b);
@@ -131,7 +141,15 @@
           b.box(-0.02, 0.4, 0.118, 0.05, 0.05, 0.016, [0.4, 1.5, 1.3], { g: 0.95, rot: [0, 0, 0.7] });
           b.tube([-0.17, 0.56, 0.09], [0.14, 0.14, 0.1], 0.02, 0.02, [0.2, 0.1, 0.07], { sides: 5, m: MAT.leather });     // bandolier
           for (let k = 0; k < 5; k++) { const t = 0.15 + k * 0.17; b.tube([-0.17 + 0.31 * t, 0.56 - 0.42 * t, 0.1], [-0.17 + 0.31 * t, 0.5 - 0.42 * t, 0.1], 0.022, 0.022, [0.2, 1.5, 0.9], { sides: 5, g: 0.95 }); }
-          b.box(0, 0.62, 0.0, 0.34, 0.03, 0.2, [0.85, 0.83, 0.78], { m: MAT.cloth });
+          // Back-view signature: brass alchemical harness + 3 glowing emerald serum vials on her back!
+          b.box(0, 0.42, -0.145, 0.24, 0.04, 0.045, [0.16, 0.12, 0.1], { m: MAT.leather });
+          b.box(0, 0.24, -0.14, 0.22, 0.04, 0.045, [0.16, 0.12, 0.1], { m: MAT.leather });
+          for (const vx of [-0.075, 0, 0.075]) {
+            b.tube([vx, 0.22, -0.165], [vx, 0.45, -0.165], 0.028, 0.028, [0.25, 1.55, 1.15], { sides: 8, g: 0.95 });
+            b.tube([vx, 0.45, -0.165], [vx, 0.485, -0.165], 0.032, 0.026, GOLD, { sides: 8, m: MAT.brass });
+            b.tube([vx, 0.20, -0.165], [vx, 0.23, -0.165], 0.032, 0.032, GOLD, { sides: 8, m: MAT.brass });
+          }
+          b.tube([0, 0.60, -0.02], [0, 0.64, -0.02], 0.18, 0.14, [0.85, 0.83, 0.78], { sides: 10, su: 1.25, sv: 0.85, m: MAT.cloth });
         },
         headDeco(b) {
           b.ball(0.042, 0.16, 0.02, 0.066, 0.118, 0.1, [0.9, 0.88, 0.82], { seg: 8, m: MAT.stone });          // porcelain half-mask
@@ -139,9 +157,11 @@
           for (let k = 0; k < 4; k++) b.box(-0.045, 0.1 + k * 0.025, 0.105, 0.05, 0.012, 0.01, [0.9, 0.86, 0.78]);
           b.box(0.045, 0.17, 0.108, 0.03, 0.02, 0.012, [0.5, 1.7, 1.5], { g: 0.95 });
           b.box(-0.04, 0.17, 0.108, 0.03, 0.02, 0.012, [0.5, 1.7, 1.5], { g: 0.95 });
-          b.ball(0, 0.2, -0.11, 0.075, 0.07, 0.07, [0.07, 0.05, 0.06], { seg: 6, m: MAT.cloth });             // hair bun
-          b.box(0, 0.285, -0.02, 0.2, 0.06, 0.17, [0.86, 0.84, 0.78], { rot: [-0.15, 0, 0.08], m: MAT.cloth });  // torn nurse cap
-          b.box(0.005, 0.31, 0.065, 0.04, 0.04, 0.012, [1.4, 0.2, 0.18], { g: 0.5 });
+          b.ball(0, 0.18, -0.105, 0.072, 0.068, 0.068, [0.07, 0.05, 0.06], { seg: 6, m: MAT.cloth });          // hair bun
+          b.box(0, 0.265, -0.02, 0.21, 0.065, 0.18, [0.86, 0.84, 0.78], { rot: [-0.15, 0, 0.06], m: MAT.cloth });  // torn nurse cap
+          // Flowing white-ash nurse veil draped cleanly down the back of her head
+          panel(b, 0, 0.19, 0.28, 0.34, [0.76, 0.75, 0.72], -0.14, [0.3, 1.15, 0.95]);
+          b.box(0.005, 0.295, 0.065, 0.04, 0.04, 0.012, [1.4, 0.2, 0.18], { g: 0.5 });
         },
         bootFn(b) {
           b.box(0, -0.52, 0.06, 0.08, 0.07, 0.22, [0.05, 0.04, 0.06], { m: MAT.leather });
@@ -176,6 +196,15 @@
             b.ball(s * 0.3, 0.78, 0.06, 0.03, 0.03, 0.03, [0.88, 0.86, 0.78], { seg: 4 });
           }
           for (const dz of [0.19, -0.19]) { for (let k = 0; k < 9; k++) { const t = k / 8; b.box(-0.22 + 0.44 * t, 0.58 - 0.45 * t * (dz > 0 ? 1 : 1), dz, 0.05, 0.05, 0.03, [0.36, 0.28, 0.22], { rot: [0, 0, k % 2 ? 0.6 : -0.6], m: MAT.rust }); } }
+          // Back-view signature: deep-sea brass diving cylinder + glowing cyan pressure gauge + copper hoses!
+          b.tube([0, 0.18, -0.23], [0, 0.56, -0.23], 0.095, 0.095, [0.52, 0.36, 0.18], { sides: 10, m: MAT.brass });
+          b.ball(0, 0.56, -0.23, 0.095, 0.07, 0.095, [0.58, 0.40, 0.20], { seg: 8, m: MAT.brass });
+          b.ball(0, 0.18, -0.23, 0.095, 0.06, 0.095, [0.42, 0.28, 0.14], { seg: 8, m: MAT.brass });
+          b.ball(0, 0.40, -0.32, 0.055, 0.055, 0.022, [0.25, 1.55, 1.75], { seg: 8, g: 0.95 }); // glowing abyssal gauge
+          b.ring(0, 0.40, -0.325, 0.06, 0.012, [0.68, 0.5, 0.24], 'z', { segs: 10, sides: 4, m: MAT.brass });
+          for (const s of [-1, 1]) {
+            b.tube([s * 0.06, 0.58, -0.22], [s * 0.14, 0.65, -0.05], 0.022, 0.022, [0.22, 0.24, 0.22], { sides: 6, m: MAT.metal });
+          }
         },
         headDeco(b) {
           b.ball(0, 0.15, 0.03, 0.098, 0.112, 0.09, [0.84, 0.78, 0.66], { seg: 8, m: MAT.stone });           // shell mask
@@ -217,15 +246,24 @@
         b.box(0, 0.57, 0.125, 0.025, 0.03, 0.02, [1.4, 0.8, 0.2], { g: 0.8 });
         b.box(0.1, 0.46, 0.118, 0.04, 0.04, 0.014, [0.4, 1.5, 1.35], { g: 0.7 });                      // teal pocket square
         for (let k = 0; k < 3; k++) b.ball(0, 0.25 + k * 0.08, 0.13, 0.014, 0.014, 0.01, GOLD, { seg: 4, m: MAT.brass });   // buttons
+        // Back-view signature: brass-trimmed rain shoulder mantle, waist clasp & glowing golden tuning-fork emblem!
+        b.box(0, 0.135, -0.14, 0.11, 0.055, 0.025, GOLD, { m: MAT.brass });
+        b.tube([0, 0.26, -0.145], [0, 0.38, -0.145], 0.012, 0.012, [1.45, 1.05, 0.35], { sides: 6, g: 0.8 });
+        for (const s of [-1, 1]) {
+          b.tube([s * 0.045, 0.38, -0.145], [s * 0.045, 0.50, -0.145], 0.011, 0.011, [1.45, 1.05, 0.35], { sides: 6, g: 0.8 });
+          b.box(s * 0.21, 0.625, 0, 0.09, 0.022, 0.07, GOLD, { rot: [0, 0, -s * 0.18], m: MAT.brass }); // brass epaulettes
+        }
+        b.tube([-0.045, 0.38, -0.145], [0.045, 0.38, -0.145], 0.012, 0.012, [1.45, 1.05, 0.35], { sides: 6, g: 0.8 });
       },
       headDeco(b) {
         b.box(0, 0.075, 0.106, 0.075, 0.014, 0.01, [0.92, 0.9, 0.84]);                                // the grin that hurts
         b.box(-0.04, 0.17, 0.1, 0.03, 0.016, 0.012, [1.7, 1.5, 1.2], { g: 0.9 });
         b.box(0.04, 0.17, 0.1, 0.03, 0.016, 0.012, [1.7, 1.5, 1.2], { g: 0.9 });
-        b.tube([0, 0.255, 0], [0, 0.27, 0], 0.29, 0.29, [0.09, 0.09, 0.11], { sides: 16, su: 1, sv: 1.06, m: MAT.cloth });   // fedora brim
-        b.tube([0, 0.26, 0], [0, 0.43, 0], 0.135, 0.115, [0.1, 0.1, 0.12], { sides: 12, m: MAT.cloth });
-        b.box(0, 0.425, 0.0, 0.22, 0.03, 0.045, [0.07, 0.07, 0.09], { m: MAT.cloth });                // pinch
-        b.tube([0, 0.275, 0], [0, 0.315, 0], 0.139, 0.138, GOLD, { sides: 12, m: MAT.brass });          // hatband
+        // Pulled-low dramatic 1949 noir fedora (sits snugly over brow & back of head)
+        b.tube([0, 0.205, 0.005], [0, 0.222, 0.005], 0.31, 0.30, [0.08, 0.085, 0.10], { sides: 18, su: 1.0, sv: 1.1, m: MAT.cloth });
+        b.tube([0, 0.215, 0], [0, 0.375, -0.005], 0.138, 0.112, [0.09, 0.095, 0.115], { sides: 14, m: MAT.cloth });
+        b.box(0, 0.37, -0.005, 0.21, 0.028, 0.045, [0.06, 0.065, 0.08], { m: MAT.cloth });            // fedora crown pinch
+        b.tube([0, 0.228, 0], [0, 0.268, 0], 0.143, 0.141, [1.25, 0.88, 0.32], { sides: 14, g: 0.45, m: MAT.brass }); // glowing gold band
       },
       leftFore(b) {                                                                                       // trombone arm grafted into the sleeve
         b.tube([0, 0, 0], [0, -0.12, 0], 0.05 * 0.95, 0.046, sage, { sides: 8, m: MAT.cloth });
@@ -245,11 +283,14 @@
         b.box(0, -0.565, -0.03, 0.085, 0.04, 0.09, [0.03, 0.03, 0.04]);
       },
       coat_panels: [
-        { hinge: [0, 0.06, -0.1], wx: 1.0, wz: 0, build: b => panel(b, 0, 0.34, 0.5, 0.78, sage, -0.07, [0.8, 0.58, 0.2]) },
-        { hinge: [0.155, 0.06, 0.02], wx: 0.75, wz: 1, rz0: 0.06, build: b => panel(b, PI / 2, 0.26, 0.36, 0.7, V.mul(sage, 1.08), 0.06, [0.8, 0.58, 0.2]) },
-        { hinge: [-0.155, 0.06, 0.02], wx: 0.75, wz: -1, rz0: -0.06, build: b => panel(b, -PI / 2, 0.26, 0.36, 0.7, V.mul(sage, 1.08), 0.06, [0.8, 0.58, 0.2]) },
+        { hinge: [0, 0.08, -0.11], wx: 1.0, wz: 0, build: b => panel(b, 0, 0.42, 0.64, 0.84, sage, -0.08, [0.95, 0.68, 0.24]) },
+        { hinge: [0.165, 0.08, 0.01], wx: 0.75, wz: 1, rz0: 0.06, build: b => panel(b, PI / 2, 0.30, 0.44, 0.78, V.mul(sage, 1.06), 0.06, [0.95, 0.68, 0.24]) },
+        { hinge: [-0.165, 0.08, 0.01], wx: 0.75, wz: -1, rz0: -0.06, build: b => panel(b, -PI / 2, 0.30, 0.44, 0.78, V.mul(sage, 1.06), 0.06, [0.95, 0.68, 0.24]) },
       ],
-      extras: [{ parent: 'head', off: [0.1, 0.38, -0.05], kind: 'feather', build: b => { b.tube([0, 0, 0], [0.04, 0.2, -0.05], 0.014, 0.004, [0.8, 1.4, 1.3], { sides: 4, g: 0.35 }); b.ball(0.03, 0.12, -0.03, 0.022, 0.1, 0.012, [0.85, 1.3, 1.25], { seg: 5, g: 0.4, rot: [0.3, 0, 0.2] }); } }],
+      extras: [
+        { parent: 'head', off: [0.1, 0.33, -0.05], kind: 'feather', build: b => { b.tube([0, 0, 0], [0.04, 0.2, -0.05], 0.014, 0.004, [0.8, 1.4, 1.3], { sides: 4, g: 0.35 }); b.ball(0.03, 0.12, -0.03, 0.022, 0.1, 0.012, [0.85, 1.3, 1.25], { seg: 5, g: 0.4, rot: [0.3, 0, 0.2] }); } },
+        { parent: 'torso', off: [0, 0.61, -0.13], kind: 'cape', build: b => panel(b, 0, 0.38, 0.56, 0.34, V.mul(sage, 0.85), -0.05, [0.95, 0.68, 0.24]) },
+      ],
     };
   }
 
