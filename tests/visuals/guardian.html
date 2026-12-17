@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Guardian visual comparison</title>
+<style>
+  body { margin: 1rem; background: #18171d; color: #eee; font: 14px system-ui; }
+  main { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; max-width: 1400px; }
+  figure { margin: 0; } canvas { width: 100%; } figcaption { margin-bottom: .25rem; }
+  #gray:checked ~ main canvas { filter: grayscale(1); }
+</style>
+<h1>Guardian visual comparison</h1>
+<input id="gray" type="checkbox"><label for="gray">Grayscale</label>
+<input id="laser" type="checkbox"><label for="laser">Laser active</label>
+<p id="status" role="status">Preparing WebGL comparison…</p>
+<main></main>
+<script src="../../engine3d.js"></script>
+<script src="../../game.js"></script>
+<script src="../../visuals/guardian.js"></script>
+<script src="guardian-scene.js"></script>
+</html>

@@ -25,6 +25,8 @@ build_bundles:
     - test -f sprint-1/index.html
     - test -f index.html
     - mkdir -p public/sprint-1
+    - mkdir -p public/visuals
+    - cp visuals/guardian.js public/visuals/
     - cp index.html styles.css lore_data.js engine3d.js postprocess.js lod.js audio.js combat_feel.js game.js director.js public/
     - cp sprint-1/index.html public/sprint-1/index.html
   artifacts:

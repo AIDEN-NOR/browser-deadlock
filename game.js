@@ -1540,7 +1540,7 @@ class DeadlockGame {
       r.drawTRS('box', [ai.x, ai.y + 1.1, ai.z], ai.yaw, [0.75, 1.8, 0.55], [1.0, 0.52, 0.16, alpha], 4);
     }
     this.renderCreeps3D(r);
-    this.renderGuardian3D(r);
+    if (!window.CityArt?.guardian?.(r, this)) this.renderGuardian3D(r);
     this.renderEffects3D(r);
     if (this.combatFeel) this.combatFeel.render3D(r);
     if (this.postProcess) this.postProcess.render(this.time);
