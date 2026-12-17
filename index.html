@@ -21,6 +21,7 @@
       <div class="controlsGrid">
         <div><b>WASD</b> — Движение</div>
         <div><b>ЛКМ / V</b> — Выстрел / Перезарядка</div>
+        <div><b>ПКМ / X</b> — Ближний бой (добивание душ)</div>
         <div><b>SPACE / F</b> — Небесный Зиплайн</div>
         <div><b>SHIFT</b> — Огненный рывок</div>
         <div><b>CTRL / C</b> — Подкат</div>
@@ -37,6 +38,7 @@
   <script src="engine3d.js"></script>
   <script src="lod.js"></script>
   <script src="postprocess.js"></script>
+  <script src="combat_feel.js"></script>
   <script src="game.js"></script>
   <script src="director.js"></script>
   <script>
@@ -173,7 +175,7 @@
       playBtn.addEventListener('click', () => {
         audio.init();
         startOverlay.style.display = 'none';
-        glCanvas.requestPointerLock?.();
+        Promise.resolve(glCanvas.requestPointerLock?.()).catch(() => {});
         if (!running) {
           running = true;
           last = performance.now();

@@ -42,6 +42,9 @@ class DeadlockGame {
 
     this.buildWorldGeometry();
     this.resetMatch();
+    this.combatFeel = typeof CursedAppleCombatFeel === 'function'
+      ? new CursedAppleCombatFeel(this)
+      : null;
     this.bindInputs();
   }
 
@@ -312,6 +315,7 @@ class DeadlockGame {
     // Spawn initial mid-lane clash immediately so the lane feels alive from frame 1
     this.spawnCreepWave(-34, 1);
     this.spawnCreepWave(28, -1);
+    if (this.combatFeel) this.combatFeel.reset();
   }
 
   bindInputs() {
@@ -335,6 +339,7 @@ class DeadlockGame {
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.triggerDash();
       if (e.code === 'ControlLeft' || e.code === 'KeyC') this.triggerSlide();
       if (e.code === 'KeyF' || e.code === 'Space') this.handleJumpOrZipline();
+      if (e.code === 'KeyX' && this.combatFeel) this.combatFeel.triggerMelee();
     });
 
     window.addEventListener('keyup', e => {
@@ -357,10 +362,13 @@ class DeadlockGame {
         return;
       }
       if (document.pointerLockElement !== this.glCanvas) {
-        this.glCanvas.requestPointerLock?.();
+        Promise.resolve(this.glCanvas.requestPointerLock?.()).catch(() => {});
       }
       if (e.button === 0) this.mouseDown = true;
+      if (e.button === 2 && this.combatFeel) this.combatFeel.triggerMelee();
     });
+
+    this.glCanvas.addEventListener('contextmenu', e => e.preventDefault());
 
     window.addEventListener('mouseup', e => {
       if (e.button === 0) this.mouseDown = false;
@@ -586,17 +594,24 @@ class DeadlockGame {
       this.hitmarkerTimer = 0.18;
       this.hitmarkerCrit = true;
     } else if (hitKind === 'creep') {
-      this.damageCreep(hitObj, p.bulletDmg, true);
-      this.spawnBurstParticles(hitPoint[0], hitPoint[1], hitPoint[2], [1.0, 0.55, 0.2], 8, 5.0, 0.15);
-      this.hitmarkerTimer = 0.14;
-      this.hitmarkerCrit = false;
+      const isHeadshot = this.combatFeel ? this.combatFeel.checkHeadshot(ray, 'creep', hitObj) : false;
+      const dmg = isHeadshot ? Math.round(p.bulletDmg * 1.75) : p.bulletDmg;
+      this.damageCreep(hitObj, dmg, true, isHeadshot ? '🎯' : '');
+      this.spawnBurstParticles(hitPoint[0], hitPoint[1], hitPoint[2], isHeadshot ? [1.0, 0.85, 0.28] : [1.0, 0.55, 0.2], isHeadshot ? 14 : 8, 5.5, 0.15);
+      this.hitmarkerTimer = isHeadshot ? 0.2 : 0.14;
+      this.hitmarkerCrit = isHeadshot;
+      if (isHeadshot && this.combatFeel) this.combatFeel.onCritHit(hitPoint[0], hitPoint[1], hitPoint[2]);
     } else if (hitKind === 'guardian') {
-      this.damageGuardian(p.bulletDmg);
+      const isHeadshot = this.combatFeel ? this.combatFeel.checkHeadshot(ray, 'guardian', hitObj) : false;
+      const dmg = isHeadshot ? Math.round(p.bulletDmg * 1.75) : p.bulletDmg;
+      this.damageGuardian(dmg);
       this.spawnBurstParticles(hitPoint[0], hitPoint[1], hitPoint[2],
-        this.guardian.shielded ? [0.35, 0.9, 1.0] : [1.0, 0.68, 0.22], 10, 6.0, 0.18);
-      this.hitmarkerTimer = 0.14;
+        this.guardian.shielded ? [0.35, 0.9, 1.0] : (isHeadshot ? [1.0, 0.88, 0.3] : [1.0, 0.68, 0.22]), isHeadshot ? 16 : 10, 6.0, 0.18);
+      this.hitmarkerTimer = isHeadshot ? 0.2 : 0.14;
       this.hitmarkerCrit = !this.guardian.shielded;
+      if (isHeadshot && this.combatFeel) this.combatFeel.onCritHit(hitPoint[0], hitPoint[1], hitPoint[2]);
     }
+    if (this.combatFeel) this.combatFeel.addShake(0.055);
 
     if (p.ammo === 0) this.startReload();
     return true;
@@ -910,6 +925,7 @@ class DeadlockGame {
     this.updateGuardian(dt);
     this.updateSoulOrbs(dt);
     this.updateStormsAndEffects(dt);
+    if (this.combatFeel) this.combatFeel.update(dt);
   }
 
   updatePlayer(dt) {
@@ -1256,7 +1272,8 @@ class DeadlockGame {
 
   render() {
     const r = this.renderer;
-    const cam = this.getCameraPose();
+    const rawCam = this.getCameraPose();
+    const cam = this.combatFeel ? this.combatFeel.applyCameraShake(rawCam) : rawCam;
     r.camPos = cam.eye;
     r.camTarget = cam.target;
 
@@ -1290,6 +1307,7 @@ class DeadlockGame {
     this.renderCreeps3D(r);
     this.renderGuardian3D(r);
     this.renderEffects3D(r);
+    if (this.combatFeel) this.combatFeel.render3D(r);
     if (this.postProcess) this.postProcess.render(this.time);
     this.renderHud2D();
   }
@@ -1745,6 +1763,7 @@ class DeadlockGame {
 
     // 9. Director Chapter Lower-Third / Code Inspector / WebAudio Scope / Outro Card
     this.renderDirectorOverlays2D(ctx);
+    if (this.combatFeel) this.combatFeel.renderHudOverlay(ctx);
 
     ctx.restore();
   }
