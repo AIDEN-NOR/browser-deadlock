@@ -276,6 +276,16 @@
         uniform float uFogDensity;
         uniform bool uLinearScene;
         uniform bool uAdditive;
+        uniform bool uUseSoftDepth;
+        uniform sampler2D uSceneDepth;
+        uniform vec2 uInvScreen;
+        uniform float uNear;
+        uniform float uFar;
+        uniform float uSoftRange;
+        uniform vec4 uLightPos[8];
+        uniform vec3 uLightCol[8];
+
+        ${window.AtmosphereSoftParticles ? window.AtmosphereSoftParticles.GLSL_SOFT_PARTICLES : ''}
 
         void main() {
           vec2 p = vUv * 2.0 - 1.0;
@@ -309,7 +319,21 @@
           float alpha = vCol.a * mask;
           if (alpha < 0.004) discard;
 
+          // Soft Particles: smooth intersection fade & occlusion against WEBGL_depth_texture
+          if (uUseSoftDepth) {
+            vec2 screenUv = gl_FragCoord.xy * uInvScreen;
+            float softRange = vShape < 0.5 ? uSoftRange : (uSoftRange * 0.28);
+            float depthFade = computeSoftParticleFade(uSceneDepth, screenUv, gl_FragCoord.z, uNear, uFar, softRange);
+            if (depthFade <= 0.002) discard;
+            alpha *= depthFade;
+          }
+
           vec3 col = vCol.rgb;
+          // Illuminate smoke / steam / fog particles by nearby dynamic point lights
+          if (!uAdditive && vShape < 0.5) {
+            col += col * computeSmokePointLighting(vWorldPos, uLightPos, uLightCol);
+          }
+
           float dist = length(uCamPos - vWorldPos);
           float fogFactor = clamp(exp(-dist * uFogDensity), 0.0, 1.0);
           if (uAdditive) {
@@ -354,6 +378,14 @@
         uFogDensity: gl.getUniformLocation(prog, 'uFogDensity'),
         uLinearScene: gl.getUniformLocation(prog, 'uLinearScene'),
         uAdditive: gl.getUniformLocation(prog, 'uAdditive'),
+        uUseSoftDepth: gl.getUniformLocation(prog, 'uUseSoftDepth'),
+        uSceneDepth: gl.getUniformLocation(prog, 'uSceneDepth'),
+        uInvScreen: gl.getUniformLocation(prog, 'uInvScreen'),
+        uNear: gl.getUniformLocation(prog, 'uNear'),
+        uFar: gl.getUniformLocation(prog, 'uFar'),
+        uSoftRange: gl.getUniformLocation(prog, 'uSoftRange'),
+        uLightPos: gl.getUniformLocation(prog, 'uLightPos[0]'),
+        uLightCol: gl.getUniformLocation(prog, 'uLightCol[0]'),
       };
 
       this.vbo = gl.createBuffer();
@@ -396,7 +428,7 @@
       buf[o++] = cr; buf[o++] = cg; buf[o++] = cb; buf[o++] = ca; buf[o++] = shape;
     }
 
-    render(renderer, linearScene, fogDensity = 0.008) {
+    render(renderer, linearScene, fogDensity = 0.008, depthTex = null, softParticles = false) {
       this.lastDrawCalls = 0;
       this.lastRenderedAlpha = 0;
       this.lastRenderedAdd = 0;
@@ -495,6 +527,7 @@
       const prevProg = gl.getParameter(gl.CURRENT_PROGRAM);
       const prevCull = gl.isEnabled(gl.CULL_FACE);
 
+      const useSoft = Boolean(softParticles && depthTex && window.AtmosphereSoftParticles);
       gl.useProgram(this.prog);
       gl.uniformMatrix4fv(this.locs.uVP, false, renderer.vpMat);
       gl.uniform3fv(this.locs.uCamPos, cam);
@@ -502,6 +535,19 @@
       gl.uniform3fv(this.locs.uFogFar, renderer.fogFarCol);
       gl.uniform1f(this.locs.uFogDensity, fogDensity);
       gl.uniform1i(this.locs.uLinearScene, linearScene ? 1 : 0);
+      gl.uniform1i(this.locs.uUseSoftDepth, useSoft ? 1 : 0);
+      gl.uniform2f(this.locs.uInvScreen, 1.0 / Math.max(1, renderer.width), 1.0 / Math.max(1, renderer.height));
+      gl.uniform1f(this.locs.uNear, 0.25);
+      gl.uniform1f(this.locs.uFar, 360.0);
+      gl.uniform1f(this.locs.uSoftRange, 1.45);
+      if (this.locs.uLightPos) gl.uniform4fv(this.locs.uLightPos, renderer.pointLightsPos);
+      if (this.locs.uLightCol) gl.uniform3fv(this.locs.uLightCol, renderer.pointLightsCol);
+      if (useSoft) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, depthTex);
+        gl.uniform1i(this.locs.uSceneDepth, 0);
+        gl.disable(gl.DEPTH_TEST); // Software depth-test & soft-fade against uSceneDepth (colorOnlyFbo)
+      }
 
       gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
@@ -541,6 +587,7 @@
       // Restore GL state cleanly for engine3d.js
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(true);
+      if (useSoft) gl.enable(gl.DEPTH_TEST);
       if (prevCull) gl.enable(gl.CULL_FACE);
       gl.disableVertexAttribArray(L.aPos);
       gl.disableVertexAttribArray(L.aUv);
