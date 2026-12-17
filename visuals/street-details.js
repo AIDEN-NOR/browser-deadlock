@@ -145,20 +145,23 @@
     }
 
     // ---------------------------------------------------------------- road surface detail
+    // Keep baked surface markings separate so a blast can remove floating patches.
+    const marks = SL.map(() => []);
+    const record = (kind,...args) => marks[bi(args[2])].push({kind,args});
     for (let k = 0; k < 70; k++) {                           // cracks
       let x = (rnd() - 0.5) * 21, z = (rnd() - 0.5) * 205, a = rnd() * PI * 2;
-      const n = 3 + Math.floor(rnd() * 4), b = B[bi(z)];
+      const n = 3 + Math.floor(rnd() * 4);
       for (let s = 0; s < n; s++) {
         const len = 0.5 + rnd() * 0.9; a += (rnd() - 0.5) * 1.1;
-        b.box(x + Math.cos(a) * len * 0.5, 0.022, z + Math.sin(a) * len * 0.5, len, 0.008, 0.05 + rnd() * 0.03, [0.008, 0.008, 0.014], { rot: [0, -a, 0] });
-        if (rnd() < 0.2) b.box(x + Math.cos(a + 1.2) * 0.3, 0.022, z + Math.sin(a + 1.2) * 0.3, 0.6, 0.008, 0.04, [0.008, 0.008, 0.014], { rot: [0, -(a + 1.2), 0] });
+        record('box', x + Math.cos(a) * len * 0.5, 0.022, z + Math.sin(a) * len * 0.5, len, 0.008, 0.05 + rnd() * 0.03, [0.008, 0.008, 0.014], { rot: [0, -a, 0] });
+        if (rnd() < 0.2) record('box', x + Math.cos(a + 1.2) * 0.3, 0.022, z + Math.sin(a + 1.2) * 0.3, 0.6, 0.008, 0.04, [0.008, 0.008, 0.014], { rot: [0, -(a + 1.2), 0] });
         x += Math.cos(a) * len; z += Math.sin(a) * len;
       }
     }
     for (let k = 0; k < 20; k++) {                           // asphalt patches + oil stains
-      const x = (rnd() - 0.5) * 20, z = (rnd() - 0.5) * 200, b = B[bi(z)];
-      b.box(x, 0.014, z, 1.6 + rnd() * 2.2, 0.006, 1.2 + rnd() * 1.6, [0.05 + rnd() * 0.03, 0.05 + rnd() * 0.03, 0.065], { rot: [0, rnd() * PI, 0], m: MAT.dull });
-      b.ball((rnd() - 0.5) * 20, 0.02, z + (rnd() - 0.5) * 8, 0.5 + rnd() * 0.8, 0.004, 0.4 + rnd() * 0.6, [0.012, 0.012, 0.02], { seg: 8, m: MAT.glass });
+      const x = (rnd() - 0.5) * 20, z = (rnd() - 0.5) * 200;
+      record('box', x, 0.014, z, 1.6 + rnd() * 2.2, 0.006, 1.2 + rnd() * 1.6, [0.05 + rnd() * 0.03, 0.05 + rnd() * 0.03, 0.065], { rot: [0, rnd() * PI, 0], m: MAT.dull });
+      record('ball', (rnd() - 0.5) * 20, 0.02, z + (rnd() - 0.5) * 8, 0.5 + rnd() * 0.8, 0.004, 0.4 + rnd() * 0.6, [0.012, 0.012, 0.02], { seg: 8, m: MAT.glass });
     }
     for (const [x, z] of [[-5.5, -75], [4.2, -48], [-2.4, -18], [6.4, 8], [-6.2, 26], [2.6, 44], [-4.0, 62]]) {   // manholes with steam
       const b = B[bi(z)];
@@ -185,6 +188,24 @@
 
     // ---------------------------------------------------------------- finish static chunks
     const chunks = SL.map((s, i) => ({ meshes: B[i].finish(r), pos: [0, 5, (s[0] + s[1]) / 2], radius: (s[1] - s[0]) / 2 + 22 }));
+
+    const markings = chunks.map(c => ({pos:c.pos, radius:c.radius, meshes:[]}));
+    chunks.push(...markings);
+    mgr.refreshMarkings = road => {
+      markings.forEach((chunk,i) => {
+        const batch = new V.MeshBatch();
+        for (const {kind,args} of marks[i]) {
+          const [x,,z,w,,depth] = args;
+          const radius = Math.max(w,depth)*.5;
+          if (road && [[0,0],[radius,0],[-radius,0],[0,radius],[0,-radius]]
+              .some(([dx,dz])=>Math.abs(road.height(x+dx,z+dz))>.001)) continue;
+          batch[kind](...args);
+        }
+        chunk.meshes.forEach(m=>r.deleteBatchMesh(m));
+        chunk.meshes=batch.finish(r);
+      });
+    };
+    mgr.refreshMarkings(game.road);
 
     // ---------------------------------------------------------------- animated street parts
     function dynamic(r, t, cam) {

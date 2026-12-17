@@ -325,6 +325,9 @@ class DeadlockGame {
     this.victoryTime = 0;
     this.paused = false;
     this.shopOpen = false;
+    if (this.road?.pos) this.visuals?.refreshMarkings?.(null);
+    this.road?.dispose(this.renderer);
+    this.road = new RoadDamage();
     this.progress = new Progression(this);
     this.highlightedShopId = null;
 
@@ -1376,9 +1379,19 @@ class DeadlockGame {
       maxAge = 5.5 + bonusDur;
     }
 
+    const centerX = Math.max(-10, Math.min(10, cx));
+    const fractured = p.level >= 5 && this.road.impact(centerX,cz,radius*.38,this.time,this.getHeroData().accentColor);
+    if (fractured) {
+      this.visuals?.refreshMarkings?.(this.road);
+      this.spawnBurstParticles(centerX,.25,cz,[.24,.22,.21],36,7,.28);
+      this.combatFeel?.addShake(.19);
+      this.aftermath?.disturbArea(centerX,cz,radius*.5,5);
+      this.audio.playThunder?.([centerX,.3,cz],.65);
+    }
     this.storms.push({
       kind,
-      x: Math.max(-10, Math.min(10, cx)),
+      fractured,
+      x: centerX,
       z: cz,
       radius,
       age: 0,
@@ -1416,6 +1429,7 @@ class DeadlockGame {
     this.updatePlayer(dt);
     this.updateOutposts(dt);
     this.updateWavesAndCreeps(dt);
+    if (this.road.pos) for (const c of this.creeps) c.y = this.road.height(c.x,c.z);
     this.updateGuardian(dt);
     this.updateSoulOrbs(dt);
     this.updateStormsAndEffects(dt);
@@ -2031,7 +2045,7 @@ class DeadlockGame {
           this.addJaggedLightning([sx, 12.5, sz], [sx, 0.2, sz], [0.95, 0.68, 1.0], 0.24);
           this.spawnBurstParticles(sx, 0.3, sz, [1.0, 0.78, 0.34], 8, 6.0, 0.2);
           if (this.aftermath) {
-            this.aftermath.addLightningChar(sx, sz, 1.55);
+            if (!st.fractured) this.aftermath.addLightningChar(sx, sz, 1.55);
             this.aftermath.triggerBlast(sx, sz, 3.4, 34);
           }
           const tickDmg = 34 * p.spiritMult;
@@ -2148,7 +2162,7 @@ class DeadlockGame {
     r.drawSkyDome();
     this.renderWorld3D(r);
     if (!this.directorActive) this.renderOutposts(r);
-    this.renderHero3D(r, this.player.x, this.player.y, this.player.z, this.player.yaw, 1.0);
+    this.renderHero3D(r, this.player.x, this.player.y + this.road.height(this.player.x,this.player.z)*Math.max(0,1-this.player.y), this.player.z, this.player.yaw, 1.0);
     if (this.afterimages.length > 0) {
       const gl = r.gl;
       const hd = this.getHeroData();
@@ -2232,7 +2246,7 @@ class DeadlockGame {
     }
 
     // Cobblestone Avenue & Raised Sidewalks
-    r.drawTRS('box', [0, -0.25, 0], 0, [24.0, 0.5, 210], [0.16, 0.16, 0.20], 2);
+    if (!this.road.draw(r,this.time)) r.drawTRS('box', [0, -0.25, 0], 0, [24.0, 0.5, 210], [0.16, 0.16, 0.20], 2);
     r.drawTRS('box', [-13.1, 0.15, 0], 0, [2.4, 0.35, 210], [0.22, 0.21, 0.25], 3);
     r.drawTRS('box', [13.1, 0.15, 0], 0, [2.4, 0.35, 210], [0.22, 0.21, 0.25], 3);
 

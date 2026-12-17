@@ -7,7 +7,7 @@ function match(hero) {
   const events = {};
   const window = {addEventListener(key, fn) { events[key] = fn; }};
   const scope = vm.createContext({window, document:window, CursedApple3D: class {}});
-  for (const file of ['lore_data.js','progression.js','game.js']) vm.runInContext(fs.readFileSync(file,'utf8'), scope);
+  for (const file of ['lore_data.js','progression.js','visuals/road-damage.js','game.js']) vm.runInContext(fs.readFileSync(file,'utf8'), scope);
   const audio = new Proxy({}, {get: () => () => {}});
   const g = new window.DeadlockGame(window, {getContext() {}}, audio);
   g.host = window;
@@ -323,4 +323,50 @@ test('T pauses match, click maps through letterbox, B switches back to shop',()=
   assert.ok(g.shopOpen && !g.progress.open);
   g.press('Escape');
   assert.equal(g.shopOpen,false);
+});
+
+test('Level five storms break the road once per cast for all three heroes',()=>{
+  for (const id of ['maestro_noir','cobb_the_drowning','sister_sulfur']) {
+    const g=match(id);
+    g.progress.gain(175);
+    assert.equal(g.castOccultStorm([0,0]),false);
+    assert.equal(g.road.height(0,0),0);
+    g.progress.gain(1);
+    assert.ok(g.castOccultStorm([0,0]));
+    assert.ok(g.road.height(0,0)<-.23);
+    assert.equal(g.road.height(8,0),0);
+    assert.equal(g.castOccultStorm([8,0]),false);
+    assert.equal(g.road.height(8,0),0);
+    assert.equal(g.road.debris.length,32);
+    g.resetMatch();
+    assert.equal(g.road.height(0,0),0);
+  }
+});
+
+test('Road geometry is bounded, reused and disposed, platforms stay intact',()=>{
+  const g=match(), road=g.road;
+  const hit=(x,z)=>road.impact(x,z,5.7,1,[1,.5,.1]);
+  assert.equal(hit(0,-82),false);
+  assert.equal(hit(0,72),false);
+  let allocations=0, deletes=0;
+  Object.assign(g.renderer,{
+    createBatchMesh(pos,norm,col,mat,indices){
+      assert.ok(pos.every(Number.isFinite));
+      assert.ok(indices.every(i=>i<65536 && i<pos.length/3));
+      return ++allocations;
+    },
+    deleteBatchMesh(){ deletes++; },
+    drawBatchMesh(){}
+  });
+  hit(-10,-88);
+  road.draw(g.renderer,4);
+  road.draw(g.renderer,5);
+  assert.equal(allocations,1);
+  for(let i=0;i<8;i++) hit(10,65);
+  assert.ok(road.height(10,65)>=-.331);
+  assert.equal(road.height(10,67),0);
+  road.draw(g.renderer,6);
+  assert.equal(deletes,1);
+  g.resetMatch();
+  assert.equal(deletes,2);
 });

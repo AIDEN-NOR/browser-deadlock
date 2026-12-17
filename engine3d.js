@@ -322,6 +322,26 @@ class CursedApple3D {
           float lampWave = exp(-pow(abs(abs(vWorldPos.x) - 10.6), 1.4) * 0.45) * (0.12 + 0.32 * puddleMask);
           windowGlow += vec3(0.95, 0.70, 0.25) * (zipRefl + lampWave * 0.85);
           windowGlow += vec3(0.25, 0.85, 0.78) * ripRing * puddleMask * 0.12;
+          // Damaged pavement carries hero colour, fracture weight and impact time.
+          if (vCol.a > 0.001) {
+            vec2 q = vWorldPos.xz * 1.55;
+            q += 0.42 * vec2(valueNoise(q*1.8), valueNoise(q*2.1+4.0));
+            vec2 cell = floor(q);
+            float first = 8.0, second = 8.0;
+            for (int j=-1;j<=1;j++) for (int i=-1;i<=1;i++) {
+              vec2 id = cell+vec2(float(i),float(j));
+              vec2 delta = id+0.15+0.7*vec2(hash21(id),hash21(id+17.0))-q;
+              float d = dot(delta,delta);
+              second = min(second,max(first,d));
+              first = min(first,d);
+            }
+            float crack = 1.0-smoothstep(0.012,0.083,second-first);
+            float heat = exp(-max(0.0,uTime-vMat.x)*0.58);
+            float shade = 0.13+0.08*hash21(cell)+0.23*vWorldPos.y;
+            base = mix(base,vec3(shade)*(1.0-crack*0.98),vCol.a);
+            windowGlow = mix(windowGlow, vCol.rgb*crack*heat*1.85,vCol.a);
+            rough = mix(rough,0.95,vCol.a);
+          }
         }
         // Material 3: Carved Occult Art-Deco Stone Arches & Pillars
         else if (uMatType == 3) {

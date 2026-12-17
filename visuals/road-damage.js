@@ -1,0 +1,121 @@
+// Fixed 1/3 m height field. Even a fully destroyed avenue fits 16-bit indices.
+class RoadDamage {
+  static width = 73;
+  static rows = 631;
+
+  constructor() {
+    this.debris = [];
+    this.mesh = null;
+  }
+
+  dispose(r) {
+    if (this.mesh) r.deleteBatchMesh(this.mesh);
+    this.mesh = null;
+  }
+
+  init() {
+    const w = RoadDamage.width, n = w * RoadDamage.rows;
+    this.pos = new Float32Array(n*3);
+    this.norm = new Float32Array(n*3);
+    this.color = new Float32Array(n*4);
+    this.mat = new Float32Array(n*2);
+    for (let i=0; i<n; i++) {
+      this.pos[3*i] = i%w/3-12;
+      this.pos[3*i+2] = Math.floor(i/w)/3-105;
+      this.norm[3*i+1] = 1;
+    }
+  }
+
+  // Barycentric interpolation along the same diagonal used for the triangles.
+  height(x,z) {
+    if (!this.pos || Math.abs(x)>=12 || Math.abs(z)>=105) return 0;
+    const w=RoadDamage.width, u=(x+12)*3, v=(z+105)*3;
+    const i=Math.floor(v)*w+Math.floor(u), a=u%1, b=v%1;
+    const h=k=>this.pos[3*k+1];
+    return a+b<=1 ? h(i)*(1-a-b)+h(i+1)*a+h(i+w)*b :
+      h(i+w+1)*(a+b-1)+h(i+1)*(1-b)+h(i+w)*(1-a);
+  }
+
+  impact(x,z,radius,time,tint) {
+    if (z>66 || z< -88 || Math.hypot(x,z+82)<5.5) return false;
+    if (!this.pos) this.init();
+    const w=RoadDamage.width;
+    const cx=(x+12)*3, cz=(z+105)*3, reach=Math.ceil(radius*3.6)+2;
+    const left=Math.max(1,Math.floor(cx)-reach), right=Math.min(w-2,Math.ceil(cx)+reach);
+    const top=Math.max(1,Math.floor(cz)-reach);
+    const bottom=Math.min(RoadDamage.rows-2,Math.ceil(cz)+reach);
+    for (let j=top;j<=bottom;j++) for (let k=left;k<=right;k++) {
+      const i=j*w+k, dx=k-cx, dz=j-cz, angle=Math.atan2(dz,dx);
+      const d=Math.hypot(dx,dz)/(3*radius)*(1+.09*Math.sin(7*angle)+.06*Math.cos(11*angle));
+      const wz=j/3-105;
+      if (d>=1 || wz>=66 || Math.hypot(k/3-12,wz+82)<5.5) continue;
+      const weight=Math.min(1,(1-d)*5);
+      const rim=Math.max(0,1-Math.abs(d-.77)*6);
+      const y=-.29*Math.max(0,1-d*d*1.9)+rim*(.06+Math.random()*.17);
+      const old=this.pos[i*3+1];
+      this.pos[i*3+1]=Math.max(-.33,Math.min(0,old)+y+weight*(Math.random()-.5)*.084);
+      this.color.set(tint,i*4);
+      this.color[i*4+3]=Math.max(this.color[i*4+3],weight);
+      this.mat[i*2]=time;
+    }
+    for (let j=top;j<=bottom;j++) for (let k=left;k<=right;k++) {
+      const i=j*w+k;
+      const nx=(this.pos[3*(i-1)+1]-this.pos[3*(i+1)+1])*1.5;
+      const nz=(this.pos[3*(i-w)+1]-this.pos[3*(i+w)+1])*1.5;
+      const len=Math.hypot(nx,1,nz);
+      this.norm.set([nx/len,1/len,nz/len],3*i);
+    }
+    this.dirty=true;
+    this.debris=[];
+    for (let i=0;i<32;i++) {
+      const a=i*2.4, speed=1.6+Math.random()*3;
+      this.debris.push({x,z,time,dx:Math.sin(a)*speed,dz:Math.cos(a)*speed,
+        vy:3+Math.random()*6, size:.12+Math.random()*.38,a});
+    }
+    return true;
+  }
+
+  draw(r,time) {
+    if (!this.pos) return false;
+    if (this.dirty) {
+      // Collapse intact strips into long quads. Rebuild only on successful casts.
+      const indices=[], w=RoadDamage.width;
+      for (let j=0;j<RoadDamage.rows-1;j++) {
+        let start=0;
+        for (let k=1;k<w;k++) {
+          const i=j*w+k;
+          if (k<w-1 && !this.color[4*i+3] && !this.color[4*(i+w)+3] &&
+              !this.color[4*(i-1)+3] && !this.color[4*(i+w-1)+3]) continue;
+          const a=j*w+start;
+          indices.push(a,a+w,i,i,a+w,i+w);
+          start=k;
+        }
+      }
+      this.dispose(r);
+      // Upload only vertices referenced by the damaged strips.
+      const remap=new Map(), pos=[], norm=[], color=[], mat=[];
+      for (let k=0;k<indices.length;k++) {
+        const i=indices[k];
+        if (!remap.has(i)) {
+          remap.set(i,remap.size);
+          pos.push(this.pos[3*i],this.pos[3*i+1],this.pos[3*i+2]);
+          norm.push(this.norm[3*i],this.norm[3*i+1],this.norm[3*i+2]);
+          color.push(this.color[4*i],this.color[4*i+1],this.color[4*i+2],this.color[4*i+3]);
+          mat.push(this.mat[2*i],0);
+        }
+        indices[k]=remap.get(i);
+      }
+      this.mesh=r.createBatchMesh(pos,norm,color,mat,indices);
+      this.dirty=false;
+    }
+    r.drawBatchMesh(this.mesh,null,[.16,.16,.20,1],2);
+    for (const b of this.debris) {
+      const t=time-b.time, y=.12+t*(b.vy-8*t);
+      const x=b.x+b.dx*t,z=b.z+b.dz*t;
+      if (y<this.height(x,z) || Math.abs(x)>11.9) continue;
+      r.drawTRS('box',[x,y,z],b.a+t*5,[b.size,b.size*.42,b.size*.74],[.16,.14,.15],0,t*8,b.a);
+    }
+    if (this.debris.length && time-this.debris[0].time>1.3) this.debris=[];
+    return true;
+  }
+}
