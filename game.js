@@ -64,6 +64,9 @@ class DeadlockGame {
     this.interiors = typeof InteriorsSystem === 'function'
       ? new InteriorsSystem(this)
       : null;
+    this.cover = typeof CoverSystem === 'function'
+      ? new CoverSystem(this)
+      : null;
     this.abilityVfx = typeof AbilityVFX === 'function'
       ? new AbilityVFX(this)
       : null;
@@ -456,6 +459,7 @@ class DeadlockGame {
     if (this.combatFeel) this.combatFeel.reset();
     if (this.aftermath) this.aftermath.reset();
     if (this.interiors) this.interiors.reset();
+    if (this.cover) this.cover.reset();
     if (this.abilityVfx) this.abilityVfx.reset();
   }
 
@@ -516,12 +520,20 @@ class DeadlockGame {
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.triggerDash();
       if (e.code === 'ControlLeft' || e.code === 'KeyC') this.triggerSlide();
       if (e.code === 'KeyF') this.handleJumpOrZipline();
+      if (e.code === 'KeyG' && this.cover) {
+        this.cover.toggleCover();
+      }
       if (e.code === 'Space') {
         const p = this.player;
         if (p.onZipline) this.detachZipline(true);
-        else if (p.y === 0 && !p.vy) {
-          p.slideTimer = 0;
-          p.vy = 7.5;
+        else if (this.cover && this.cover.tryVault()) {
+          // Vaulted over low cover!
+        } else {
+          const gY = this.interiors ? this.interiors.getGroundHeight(p.x, p.z, p.y) : 0;
+          if (p.y <= gY + 0.05 && !p.vy) {
+            p.slideTimer = 0;
+            p.vy = 7.5;
+          }
         }
       }
       if (e.code === 'KeyX' && this.combatFeel) this.combatFeel.triggerMelee();
@@ -1472,6 +1484,7 @@ class DeadlockGame {
     if (this.combatFeel) this.combatFeel.update(dt);
     if (this.aftermath) this.aftermath.update(dt);
     if (this.interiors) this.interiors.update(dt);
+    if (this.cover) this.cover.update(dt);
     if (this.abilityVfx) this.abilityVfx.update(dt);
 
     // Narrative subtitle timer
@@ -1933,6 +1946,7 @@ class DeadlockGame {
   }
 
   hasLineOfSightToPlayer(gx, gz) {
+    if (this.cover && this.cover.isBlockedFrom(gx, gz)) return false;
     const px = this.player.x, pz = this.player.z;
     for (const pil of this.pillars) {
       // Check segment distance to stone pillar
@@ -2191,7 +2205,8 @@ class DeadlockGame {
   render() {
     const r = this.renderer;
     const rawCam = this.getCameraPose();
-    const cam = this.combatFeel ? this.combatFeel.applyCameraShake(rawCam) : rawCam;
+    const clampedCam = this.cover ? this.cover.clampCamera(rawCam) : rawCam;
+    const cam = this.combatFeel ? this.combatFeel.applyCameraShake(clampedCam) : clampedCam;
     r.camPos = cam.eye;
     r.camTarget = cam.target;
 
@@ -2237,7 +2252,8 @@ class DeadlockGame {
     this.renderWorld3D(r);
     if (this.interiors) this.interiors.render(r);
     if (!this.directorActive) this.renderOutposts(r);
-    this.renderHero3D(r, this.player.x, this.player.y + this.road.height(this.player.x,this.player.z)*Math.max(0,1-this.player.y), this.player.z, this.player.yaw, 1.0);
+    const coverCrouch = (this.player.coverBlend || 0) * (1 - (this.player.peekBlend || 0)) * 0.34;
+    this.renderHero3D(r, this.player.x, this.player.y + this.road.height(this.player.x,this.player.z)*Math.max(0,1-this.player.y) - coverCrouch, this.player.z, this.player.yaw, 1.0);
     if (this.afterimages.length > 0) {
       const gl = r.gl;
       const hd = this.getHeroData();
@@ -3075,6 +3091,7 @@ class DeadlockGame {
     // 9. Director Chapter Lower-Third / Code Inspector / WebAudio Scope / Outro Card
     this.renderDirectorOverlays2D(ctx);
     if (this.combatFeel && !this.shopOpen) this.combatFeel.renderHudOverlay(ctx);
+    if (this.cover) this.cover.renderHudPrompt(ctx);
 
     ctx.restore();
   }
