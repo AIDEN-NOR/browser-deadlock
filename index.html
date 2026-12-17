@@ -142,7 +142,7 @@
       if (isDirectorDemo) {
         let last = performance.now();
         const loop = (now) => {
-          const dt = Math.min(0.05, (now - last) / 1000);
+          const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
           last = now;
           director.step(dt);
           if (game.time < director.totalDuration) requestAnimationFrame(loop);
@@ -358,7 +358,7 @@
           running = true;
           last = performance.now();
           const loop = (now) => {
-            const dt = Math.min(0.05, (now - last) / 1000);
+            const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
             last = now;
             if (!game.paused) game.update(dt);
             game.render();

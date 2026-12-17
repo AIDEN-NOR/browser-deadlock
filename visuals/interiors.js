@@ -341,7 +341,15 @@
           if (dist < 1.35 && p.y >= ld.yMin - 0.1 && p.y <= ld.yMax + 0.3) {
             const climbing = g.keys['KeyW'] || g.keys['Space'];
             const descending = g.keys['KeyS'];
-            if (climbing && p.y < ld.yMax - 0.1) {
+            // Walking input also drives climbing. Keep horizontal motion on the
+            // ladder until we reach the balcony or step off at street level.
+            const ascending = climbing && p.y < ld.yMax - 0.1;
+            if (ascending || (descending && p.y > 0.15)) {
+              p.vx = p.vz = 0;
+              p.z = ld.z;
+              p.x = ld.x;
+            }
+            if (ascending) {
               p.onLadder = true;
               p.vy = 6.8;
               p.y = Math.min(ld.yMax, p.y + 6.8 * dt);

@@ -6,8 +6,8 @@ const vm = require('node:vm');
 function match(hero) {
   const events = {};
   const window = {addEventListener(key, fn) { events[key] = fn; }};
-  const scope = vm.createContext({window, document:window, CursedApple3D: class {}});
-  for (const file of ['lore_data.js','progression.js','visuals/road-damage.js','game.js']) vm.runInContext(fs.readFileSync(file,'utf8'), scope);
+  const scope = vm.createContext(Object.assign(window, {window, document:window, CursedApple3D: class {}}));
+  for (const file of ['lore_data.js','progression.js','visuals/road-damage.js','visuals/destructible-glass.js','visuals/interiors.js','visuals/cover-system.js','game.js']) vm.runInContext(fs.readFileSync(file,'utf8'), scope);
   const audio = new Proxy({}, {get: () => () => {}});
   const g = new window.DeadlockGame(window, {getContext() {}}, audio);
   g.host = window;
@@ -417,5 +417,39 @@ test('A later wave trips forward once crossing a crater and resumes marching',()
     }
     assert.equal(falls,1);
     assert.ok(c.z < -6 && !c.trip);
+  }
+});
+
+test('All fire escapes reach a stable balcony with W and Space',()=>{
+  for (const fps of [30,60,144]) for (const code of ['KeyW','Space']) {
+    const g=match();
+    assert.equal(g.interiors.ladders.length,4);
+    for(const l of g.interiors.ladders) {
+      g.resetMatch();
+      Object.assign(g.player,{x:l.x,z:l.z,yaw:0});
+      g.press(code);
+      for(let i=0;i<fps;i++) g.updatePlayer(1/fps);
+      g.keys={};
+      for(let i=0;i<fps/2;i++) g.updatePlayer(1/fps);
+      assert.equal(g.player.y,4.55);
+      assert.equal(g.player.vy,0);
+    }
+  }
+});
+
+test('Dash opens each storefront to navigation, reset restores glass',()=>{
+  const g=match();
+  for(const room of g.interiors.rooms){
+    g.resetMatch();
+    const v=g.interiors.glass.panes.find(p=>p.roomId===room.id);
+    const open=()=>g.getNavigationObstacles().portals.find(pt=>pt.paneId===v.id).passable;
+    assert.equal(open(),false);
+    Object.assign(g.player,{x:room.side*10,z:v.z,yaw:room.side*Math.PI/2});
+    g.press('ShiftLeft');
+    for(let i=0;i<15;i++)g.updatePlayer(1/60);
+    assert.ok(open());
+    assert.ok(Math.abs(g.player.x)>12.2);
+    g.resetMatch();
+    assert.equal(open(),false);
   }
 });
