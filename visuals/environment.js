@@ -25,13 +25,13 @@
     for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
     return h;
   };
-  // Material presets: [specular strength, shininess / 100]
+  // Vertex material channels: metallic fraction, perceptual roughness.
   V.MAT = {
-    cloth: [0.06, 0.16], leather: [0.32, 0.30], metal: [1.0, 0.70], brass: [1.15, 0.78],
-    stone: [0.16, 0.28], skin: [0.14, 0.24], glass: [1.2, 0.90], dull: [0.02, 0.10], wood: [0.10, 0.20],
-    rust: [0.25, 0.22], wax: [0.35, 0.40],
+    cloth: [0, 0.88], leather: [0, 0.53], metal: [0.93, 0.38], brass: [0.96, 0.29],
+    stone: [0, 0.81], skin: [0, 0.61], glass: [0, 0.23], dull: [0, 0.95], wood: [0, 0.73],
+    rust: [0.18, 0.84], wax: [0, 0.45],
   };
-  const DEF_M = [0.2, 0.24];
+  const DEF_M = [0, 0.75];
 
   // ---------------------------------------------------------------- MeshBatch
   // Merges boxes / tubes / ellipsoids / quads into vertex-coloured meshes (<= 60k verts each).

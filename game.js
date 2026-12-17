@@ -203,6 +203,7 @@ class DeadlockGame {
   }
 
   registerWorldLOD() {
+    this.coverCasters = [];
     if (!this.lod) return;
     this.lod.clear();
     this.visuals?.registerLOD(this.lod);
@@ -245,7 +246,7 @@ class DeadlockGame {
 
     // Stone Cover Pillars (high/mid: column + cap, low: column only)
     for (const pil of this.pillars) {
-      this.lod.register({
+      this.coverCasters.push({
         position: [pil.x, pil.h * 0.5, pil.z],
         radius: Math.hypot(pil.r * 1.2, pil.h * 0.5) + 0.6,
         levels: dummyLevels,
@@ -261,7 +262,7 @@ class DeadlockGame {
 
     // Overhead Transit Gantries & Mid-Lane Stone Arch Bridge
     for (const ar of this.arches) {
-      this.lod.register({
+      this.coverCasters.push({
         position: [0, 5.4, ar.z],
         radius: 14.5,
         levels: dummyLevels,
@@ -277,6 +278,7 @@ class DeadlockGame {
       });
     }
 
+    for (const obj of this.coverCasters) this.lod.register(obj);
     // Vintage Streetlamps (high/mid: pole + bulb, low: glowing bulb only)
     for (const sl of (this.visuals?.ready ? [] : this.streetLamps)) {
       this.lod.register({
@@ -1554,7 +1556,7 @@ class DeadlockGame {
       r.addPointLight(sl.x * 0.92, 4.9, sl.z, 17.5, 1.0 * lampDim, 0.72 * lampDim, 0.34 * lampDim);
     }
 
-    r.beginFrame(this.time);
+    r.beginFrame(this.time, this);
     r.drawSkyDome();
     this.renderWorld3D(r);
     this.renderHero3D(r, this.player.x, this.player.y, this.player.z, this.player.yaw, 1.0);

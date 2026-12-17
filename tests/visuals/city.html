@@ -29,6 +29,22 @@ try {
     game.keys.KeyW = true;
     game.update(0.033);
     game.render();
+    if (i === 0 && game.renderer.shadows.available) {
+      const readFrame = () => {
+        const pixels = new Uint8Array(640 * 360 * 4);
+        gl.readPixels(0,0,640,360,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        return pixels;
+      };
+      const shaded = readFrame();
+      game.renderer.shadows.enabled = false;
+      game.render();
+      const clear = readFrame();
+      let darker = 0;
+      for (let k=0; k<clear.length; k+=4) if (clear[k] > shaded[k]+5) darker++;
+      if (darker < 200) throw Error('Shadow pass had no visible effect');
+      result.textContent += ' shadow pixels=' + darker;
+      game.renderer.shadows.enabled = true;
+    }
     const chars = game.visuals.chars;
     if (!chars.heroState || !chars.creepMap.size || !game.visuals.recs.length || !game.visuals.chunks.length) throw Error('Missing visuals');
     const error = gl.getError();

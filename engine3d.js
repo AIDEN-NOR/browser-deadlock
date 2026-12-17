@@ -34,6 +34,7 @@ class CursedApple3D {
 
     this.initShaders();
     this.initMeshes();
+    this.shadows = new MoonShadows(this);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
@@ -73,7 +74,9 @@ class CursedApple3D {
         vCol = aCol;
         vMat = aMat;
         vLocalNorm = aNorm;
-        vNorm = normalize(mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz) * aNorm);
+        mat3 basis = mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz);
+        vec3 scales = vec3(dot(basis[0],basis[0]), dot(basis[1],basis[1]), dot(basis[2],basis[2]));
+        vNorm = normalize(basis * (aNorm / max(scales, vec3(0.000001))));
         gl_Position = uVP * wp;
       }
     `;
@@ -87,6 +90,9 @@ class CursedApple3D {
       varying vec2 vMat;
       varying vec3 vLocalNorm;
 
+      uniform sampler2D uMoonDepth;
+      uniform mat4 uLightVP;
+      uniform float uTexel;
       uniform sampler2D uAtlas;
       uniform vec4 uAtlasRect;
       uniform vec4 uColor;
@@ -117,6 +123,35 @@ class CursedApple3D {
         float c = hash21(i + vec2(0.0, 1.0));
         float d = hash21(i + vec2(1.0, 1.0));
         return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+
+      float visibility(vec3 n) {
+        if (uTexel == 0.0) return 1.0;
+        vec3 q = (uLightVP * vec4(vWorldPos + n * 0.045, 1.0)).xyz * 0.5 + 0.5;
+        float edge = max(abs(q.x-0.5), abs(q.y-0.5));
+        if (edge >= 0.5 || q.z <= 0.0 || q.z >= 1.0) return 1.0;
+        float lit = 0.0;
+        for (int x=-1; x<=1; x++) for (int y=-1; y<=1; y++) {
+          float depth = texture2D(uMoonDepth, q.xy + vec2(float(x),float(y))*uTexel).r;
+          lit += step(q.z-0.00025,depth);
+        }
+        return mix(lit/9.0,1.0,smoothstep(0.41,0.5,edge));
+      }
+
+      // Cook-Torrance with GGX, Schlick Fresnel and Smith masking.
+      vec3 brdf(vec3 n, vec3 v, vec3 l, vec3 albedo, float metal, float rough) {
+        float nl = max(dot(n,l),0.0), nv = max(dot(n,v),0.001);
+        vec3 h = normalize(v+l);
+        float nh = max(dot(n,h),0.0);
+        float a = rough*rough;
+        float d = nh*nh*(a*a-1.0)+1.0;
+        float D = a*a/(3.141593*d*d);
+        float k = (rough+1.0)*(rough+1.0)*0.125;
+        float G = (nl/mix(nl,1.0,k))*(nv/mix(nv,1.0,k));
+        vec3 F0 = mix(vec3(0.04),albedo,metal);
+        vec3 F = F0+(1.0-F0)*pow(clamp(1.0-dot(v,h),0.0,1.0),5.0);
+        vec3 diffuse = (1.0-F)*(1.0-metal)*albedo/3.141593;
+        return nl*(diffuse + F*D*G/max(4.0*nl*nv,0.0001));
       }
 
       void main() {
@@ -194,8 +229,8 @@ class CursedApple3D {
           return;
         }
 
-        float specPower = 24.0;
-        float specStrength = 0.22;
+        float rough = 0.75;
+        float metal = 0.0;
         vec3 windowGlow = vec3(0.0);
         float emissive = 0.0;
         float flickerOn = 0.0;
@@ -214,7 +249,7 @@ class CursedApple3D {
           // Ground-level ambient occlusion gradient
           float groundAO = smoothstep(0.0, 3.2, vWorldPos.y);
           base *= mix(0.58, 1.0, groundAO);
-          specStrength = 0.14;
+          rough = 0.85;
 
           if (uMatType == 1 && abs(N.y) < 0.3 && vWorldPos.y > 2.6) {
             vec2 cell = vec2(uv.x * 0.36, (vWorldPos.y - 2.2) * 0.31);
@@ -232,11 +267,10 @@ class CursedApple3D {
                 // Subtle Venetian blind stripes inside lit windows
                 float blind = 0.82 + 0.18 * sin(cf.y * 42.0);
                 windowGlow = warmWin * flicker * blind * (0.65 + 0.45 * fract(rnd * 13.7));
-                specStrength = 0.65;
+                rough = 0.31;
               } else {
                 base = vec3(0.05, 0.06, 0.11);
-                specStrength = 0.72;
-                specPower = 48.0;
+                rough = 0.27;
               }
             }
           }
@@ -259,8 +293,7 @@ class CursedApple3D {
 
           // Darken wet stone and boost puddle specular
           base = mix(base, base * 0.62, puddleMask * 0.75);
-          specPower = mix(28.0, 96.0, puddleMask);
-          specStrength = mix(0.32, 1.05, puddleMask);
+          rough = mix(0.78, 0.24, puddleMask);
 
           // Curb AO darkening
           float curbAO = smoothstep(12.2, 9.8, abs(vWorldPos.x));
@@ -282,13 +315,12 @@ class CursedApple3D {
           float band = step(0.88, fract(vWorldPos.y * 0.55)) * 0.14;
           float groundAO = smoothstep(0.0, 1.8, vWorldPos.y);
           base = (base * (0.93 + flute) + vec3(0.22, 0.17, 0.09) * band) * mix(0.68, 1.0, groundAO);
-          specPower = 32.0;
-          specStrength = 0.28;
+          rough = 0.74;
         }
         // Material 7: Polished Art-Deco Brass / Mercury Metal
         else if (uMatType == 7) {
-          specPower = 72.0;
-          specStrength = 1.15;
+          rough = 0.32;
+          metal = 0.92;
           float envBand = 0.5 + 0.5 * sin(N.y * 5.0 + vWorldPos.z * 0.15);
           base *= (0.88 + 0.24 * envBand);
         }
@@ -297,25 +329,27 @@ class CursedApple3D {
           base = vCol.rgb * uColor.rgb;
           flickerOn = step(1.0, vCol.a);
           emissive = clamp(vCol.a - flickerOn, 0.0, 1.0);
-          specStrength = vMat.x;
-          specPower = max(vMat.y * 100.0, 2.0);
+          metal = clamp(vMat.x,0.0,1.0);
+          rough = clamp(vMat.y,0.22,1.0);
           rimBoost = 1.7;
           float gao = smoothstep(0.0, 1.6, vWorldPos.y);
           base *= mix(0.80, 1.0, gao);
         }
 
-        // Directional Moonlight + Warm Bounce + Blinn-Phong Specular
-        vec3 Ldir = normalize(vec3(-0.42, 0.82, -0.38));
-        float ndl = max(dot(N, Ldir), 0.0);
-        vec3 Hdir = normalize(Ldir + V);
-        float moonSpec = pow(max(dot(N, Hdir), 0.0), specPower) * specStrength;
-
-        vec3 ambient = vec3(0.16, 0.15, 0.24) + vec3(0.09, 0.06, 0.03) * max(0.0, -N.y);
-        vec3 lit = base * (ambient + vec3(0.66, 0.66, 0.84) * ndl) + vec3(0.75, 0.82, 1.0) * moonSpec * 0.55;
+        // Bridge authored display colours to linear lighting. Glass remains dielectric.
+        vec3 albedo = pow(clamp(base,0.0,1.0),vec3(2.2));
+        vec3 Ldir = normalize(vec3(-0.31,0.87,-0.39));
+        float sun = visibility(N);
+        vec3 indirect = mix(vec3(0.14,0.12,0.17),vec3(0.25,0.27,0.38),N.y*0.5+0.5);
+        vec3 lit = albedo * indirect;
+        vec3 reflected = reflect(-V,N);
+        vec3 sky = mix(vec3(0.15,0.09,0.05),vec3(0.42,0.52,0.75),smoothstep(-0.2,0.4,reflected.y));
+        lit += metal*albedo*sky*(1.0-rough);
+        lit += brdf(N,V,Ldir,albedo,metal,rough)*vec3(2.0,2.1,2.8)*sun;
 
         // Subtle Rim Light for Silhouette Clarity
         float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-        lit += vec3(0.24, 0.30, 0.48) * rim * 0.55 * rimBoost;
+        lit += vec3(0.24, 0.30, 0.48) * rim * 0.085 * rimBoost;
 
         // Dynamic Point Lights (Diffuse + Specular)
         for (int i = 0; i < 8; i++) {
@@ -326,14 +360,13 @@ class CursedApple3D {
             if (d < rad) {
               vec3 L = toL / max(d, 0.001);
               float att = pow(1.0 - d / rad, 2.0);
-              float pNdl = max(dot(N, L), 0.12);
-              vec3 pH = normalize(L + V);
-              float pSpec = pow(max(dot(N, pH), 0.0), specPower) * specStrength;
-              lit += base * uLightCol[i] * att * pNdl * 2.15 + uLightCol[i] * att * (0.18 + pSpec * 1.15);
+              lit += brdf(N,V,L,albedo,metal,rough)*uLightCol[i]*att*4.5;
             }
           }
         }
 
+        // Existing LDR compositor consumes display-space colour.
+        lit = pow(max(lit,vec3(0.0)),vec3(1.0/2.2));
         lit += windowGlow;
         if (emissive > 0.001) {
           float fl = 1.0;
@@ -387,6 +420,9 @@ class CursedApple3D {
       aNorm: gl.getAttribLocation(prog, 'aNorm'),
       aCol: gl.getAttribLocation(prog, 'aCol'),
       aMat: gl.getAttribLocation(prog, 'aMat'),
+      uMoonDepth: gl.getUniformLocation(prog, 'uMoonDepth'),
+      uLightVP: gl.getUniformLocation(prog, 'uLightVP'),
+      uTexel: gl.getUniformLocation(prog, 'uTexel'),
       uAtlas: gl.getUniformLocation(prog, 'uAtlas'),
       uAtlasRect: gl.getUniformLocation(prog, 'uAtlasRect'),
       uVP: gl.getUniformLocation(prog, 'uVP'),
@@ -435,7 +471,7 @@ class CursedApple3D {
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  // Batched vertex-coloured mesh: positions, normals, rgba (a = emissive), material (spec, power/100)
+  // Batched vertex-coloured mesh: positions, normals, rgba (a = emissive), material (metallic, roughness)
   createBatchMesh(pos, nor, col, mat, idx) {
     const gl = this.gl;
     const mk = (data, target) => {
@@ -641,8 +677,11 @@ class CursedApple3D {
     this.pointLightsCol[i * 3 + 2] = b;
   }
 
-  beginFrame(timeSec) {
+  beginFrame(timeSec, game) {
     const gl = this.gl;
+    const shadows = this.shadows;
+    const active = shadows.available && shadows.enabled && game?.visuals?.ready;
+    if (active) shadows.render(game);
     gl.clearColor(this.fogNearCol[0], this.fogNearCol[1], this.fogNearCol[2], 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
@@ -652,6 +691,12 @@ class CursedApple3D {
     CursedApple3D.mat4Mul(this.vpMat, this.projMat, this.viewMat);
 
     gl.useProgram(this.prog);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, active ? shadows.depth : this.atlasTex);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(this.locs.uMoonDepth, 3);
+    gl.uniform1f(this.locs.uTexel, active ? 1/shadows.size : 0);
+    gl.uniformMatrix4fv(this.locs.uLightVP, false, shadows.matrix);
     gl.uniformMatrix4fv(this.locs.uVP, false, this.vpMat);
     gl.uniform3fv(this.locs.uCamPos, this.camPos);
     gl.uniform1f(this.locs.uTime, timeSec);
@@ -859,3 +904,115 @@ CursedApple3D.mat4TRS = function(out, pos, rx, ry, rz, scale) {
 };
 
 window.CursedApple3D = CursedApple3D;
+
+// Orthographic moon depth pass. Units 0/1 belong to postprocessing, 2 to the sign atlas.
+class MoonShadows {
+  constructor(renderer) {
+    this.gl = renderer.gl;
+    this.meshes = renderer.meshes;
+    this.camPos = renderer.camPos;
+    this.size = 1024;
+    this.matrix = new Float32Array(16);
+    this.model = new Float32Array(16);
+    this.enabled = true;
+    const gl = this.gl;
+    this.available = false;
+    if (!gl.getExtension('WEBGL_depth_texture')) return;
+    this.program = gl.createProgram();
+    const attach = (type, src) => {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, src);
+      gl.compileShader(shader);
+      gl.attachShader(this.program, shader);
+      gl.deleteShader(shader);
+    };
+    attach(gl.VERTEX_SHADER, 'attribute vec3 p; uniform mat4 vp, model; void main(){gl_Position=vp*model*vec4(p,1.0);}');
+    attach(gl.FRAGMENT_SHADER, 'precision mediump float; void main(){gl_FragColor=vec4(1.0);}');
+    gl.linkProgram(this.program);
+    if (!gl.getProgramParameter(this.program, gl.LINK_STATUS)) {
+      gl.deleteProgram(this.program);
+      return;
+    }
+    this.pos = gl.getAttribLocation(this.program, 'p');
+    this.vp = gl.getUniformLocation(this.program, 'vp');
+    this.transform = gl.getUniformLocation(this.program, 'model');
+    this.depth = gl.createTexture();
+    this.fb = gl.createFramebuffer();
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this.depth);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT, this.size, this.size, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_SHORT, null);
+    for (const key of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D,key,gl.NEAREST);
+    for (const key of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.depth, 0);
+    this.available = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0);
+    if (!this.available) {
+      gl.deleteTexture(this.depth);
+      gl.deleteFramebuffer(this.fb);
+      gl.deleteProgram(this.program);
+    }
+  }
+
+  drawBatchMesh(mesh, model) {
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vboPos);
+    gl.vertexAttribPointer(this.pos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibo);
+    gl.uniformMatrix4fv(this.transform, false, model || CursedApple3D.identity);
+    gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+  }
+
+  drawTRS(name, pos, yaw, scale, color, type, pitch=0, roll=0) {
+    if (type === 4 || color[3] < 1) return;
+    CursedApple3D.mat4TRS(this.model, pos, pitch, yaw, roll, scale);
+    this.drawBatchMesh(this.meshes[name], this.model);
+  }
+
+  // No projected contact discs or luminous beams in a depth map.
+  drawShadow() {}
+  drawBeam() {}
+
+  render(game) {
+    const gl = this.gl, r = game.renderer, p = game.player;
+    this.camPos = r.camPos;
+    const z = p.z + Math.cos(p.yaw) * 9;
+    const m = this.matrix;
+    CursedApple3D.mat4LookAt(m, [-31,87,z-39], [0,0,z], [0,1,0]);
+    // 60 m across. Snap light-space translation to texels to avoid crawling edges.
+    for (let i=0; i<16; i+=4) {
+      m[i] /= 30;
+      m[i+1] /= 30;
+      m[i+2] /= -80;
+    }
+    m[14] -= Math.hypot(31,87,39)/80;
+    for (const k of [12,13]) m[k] = Math.round(m[k]*this.size/2)*2/this.size;
+    const previous = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb);
+    gl.viewport(0,0,this.size,this.size);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(this.program);
+    gl.uniformMatrix4fv(this.vp,false,m);
+    gl.enableVertexAttribArray(this.pos);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1.1, 2);
+    try {
+      const art = game.visuals;
+      for (const rec of art.recs) {
+        if (Math.abs(rec.pos[2]-z)<65) for (const mesh of rec.mid) this.drawBatchMesh(mesh);
+      }
+      for (const chunk of art.chunks) {
+        if (Math.abs(chunk.pos[2]-z)<68) for (const mesh of chunk.meshes) this.drawBatchMesh(mesh);
+      }
+      for (const obj of game.coverCasters) obj.onDraw(this, obj, 'high');
+      art.drawHero(this,p.x,p.y,p.z,p.yaw);
+      art.drawCreeps(this,game.creeps);
+      if (Math.abs(game.guardian.z-z)<48) window.CityArt?.guardian?.(this,game);
+    } finally {
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, previous);
+      gl.viewport(0,0,r.width,r.height);
+    }
+  }
+}
