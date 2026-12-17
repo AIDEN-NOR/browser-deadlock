@@ -7,7 +7,7 @@ function match(hero) {
   const events = {};
   const window = {addEventListener(key, fn) { events[key] = fn; }};
   const scope = vm.createContext({window, document:window, CursedApple3D: class {}});
-  for (const file of ['lore_data.js','game.js']) vm.runInContext(fs.readFileSync(file,'utf8'), scope);
+  for (const file of ['lore_data.js','progression.js','game.js']) vm.runInContext(fs.readFileSync(file,'utf8'), scope);
   const audio = new Proxy({}, {get: () => () => {}});
   const g = new window.DeadlockGame(window, {getContext() {}}, audio);
   g.host = window;
@@ -53,6 +53,7 @@ test('Chain gives ammunition or a temporary ward', () => {
   for (const id of ['maestro_noir','cobb_the_drowning']) {
     const g = match(id);
     const p = g.player;
+    g.progress.gain(35);
     p.ammo = 2;
     g.creeps = [{x:0,z:p.z+5,hp:500,team:-1}];
     g.damageCreep = () => {};
@@ -68,6 +69,7 @@ test('Chain gives ammunition or a temporary ward', () => {
 
 test('Storm heals its caster inside the radius', () => {
   const g = match('sister_sulfur');
+  g.progress.gain(176);
   g.player.hp = 100;
   g.castOccultStorm();
   g.updateStormsAndEffects(.06);
@@ -241,4 +243,84 @@ test('Hero turns smoothly, steps sideways and recovers after stopping', () => {
   assert.ok(stepSize>.3 && rig.motion.turn.x<-.2);
   for (let i=0; i<90; i++) rig.update(1/60,{hero:true});
   assert.ok(Math.abs(rig.j.hipYaw)<.001 && Math.abs(rig.j.shift)<.001);
+});
+
+test('Creep and sphere pay once, thresholds gate casts even with shop purchases', () => {
+  const g=match(),p=g.player;
+  g.buyItem('s3',true);
+  assert.equal(g.castChainLightning(),false);
+  assert.equal(g.castOccultStorm(),false);
+  const c=g.creeps.find(c=>c.team===-1 && !c.sharpshooter);
+  g.damageCreep(c,999,true);
+  g.damageCreep(c,999,true);
+  assert.equal(p.xp,20);
+  assert.equal(g.soulOrbs.length,1);
+  const o=g.soulOrbs[0];
+  g.secureSoulOrb(o);
+  g.secureSoulOrb(o);
+  assert.equal(p.level,2);
+  assert.equal(p.points,1);
+  assert.equal(p.xp,0);
+  assert.ok(g.isAbilityUnlocked('E'));
+  g.progress.gain(140);
+  assert.equal(g.isAbilityUnlocked('R'),false);
+  g.progress.gain(1);
+  assert.ok(g.isAbilityUnlocked('R'));
+});
+
+test('Contested spheres, automatic settlement and army growth', () => {
+  const g=match(),p=g.player;
+  const drop=team=>{
+    g.damageCreep({team,x:p.x,y:0,z:p.z,hp:1},2,false);
+    return g.soulOrbs.at(-1);
+  };
+  const lost=drop(-1);
+  g.denySoulOrb(lost);
+  g.secureSoulOrb(lost);
+  assert.equal(p.xp,10);
+  g.secureSoulOrb(drop(1));
+  assert.equal(p.xp,30);
+  drop(-1);
+  g.updateSoulOrbs(2.51);
+  assert.equal(p.xp,10);
+  assert.equal(g.soulOrbs.length,0);
+  g.spawnCreepWave(15,-1);
+  assert.equal(g.creeps.at(-1).level,2);
+  assert.equal(g.creeps.at(-1).maxHp,215);
+});
+
+test('Hero paths enforce dependencies, one mastery, cap and reset', () => {
+  for (const id of ['maestro_noir','sister_sulfur','cobb_the_drowning']) {
+    const g=match(id), t=g.progress;
+    assert.equal(t.learn(0),false);
+    t.gain(10000);
+    assert.equal(g.player.level,25);
+    assert.equal(g.player.points,24);
+    assert.equal(t.learn(3),false);
+    for(const i of [0,0,3,3,6,1,1,4,4]) assert.ok(t.learn(i));
+    assert.equal(t.learn(7),false);
+    assert.equal(g.player.points,15);
+    g.resetMatch();
+    assert.equal(g.player.level,1);
+    assert.equal(g.player.points,0);
+    assert.equal(g.progress.ranks[6],0);
+  }
+});
+
+test('T pauses match, click maps through letterbox, B switches back to shop',()=>{
+  const g=match();
+  g.width=2560;g.height=1080;
+  g.glCanvas.getBoundingClientRect=()=>({left:0,top:0,width:1280,height:540});
+  g.progress.gain(35);
+  g.press('KeyT');
+  g.update(.04);
+  assert.equal(g.matchTime,0);
+  g.progress.draw(new Proxy({},{get:()=>()=>{}}));
+  g.handleShopClick(380,165);
+  assert.equal(g.progress.ranks[0],1);
+  assert.equal(g.player.points,0);
+  g.press('KeyB');
+  assert.ok(g.shopOpen && !g.progress.open);
+  g.press('Escape');
+  assert.equal(g.shopOpen,false);
 });

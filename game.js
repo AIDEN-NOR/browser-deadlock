@@ -325,6 +325,7 @@ class DeadlockGame {
     this.victoryTime = 0;
     this.paused = false;
     this.shopOpen = false;
+    this.progress = new Progression(this);
     this.highlightedShopId = null;
 
     const heroData = this.getHeroData();
@@ -364,6 +365,7 @@ class DeadlockGame {
       qCd: 0,
       eCd: 0,
       rCd: 0,
+      level: 1, xp: 0, points: 0,
       unlockedAbilities: { Q: true, E: false, R: false },
 
       // Stats modified by Hero & Curiosity Shop
@@ -460,14 +462,20 @@ class DeadlockGame {
       if (this.paused || e.repeat) return;
       this.keys[e.code] = true;
       if (this.directorActive) return;
-      if (e.code === 'KeyB' || (e.code === 'Escape' && this.shopOpen)) {
-        this.shopOpen = !this.shopOpen;
+      if (e.code === 'KeyB' || e.code === 'KeyT' || (e.code === 'Escape' && this.shopOpen)) {
+        const tree = e.code === 'KeyT';
+        this.shopOpen = e.code !== 'Escape' && (!this.shopOpen || tree !== this.progress.open);
+        this.progress.open = this.shopOpen && tree;
         this.mouseDown = false;
         this.keys = {};
         if (this.shopOpen && document.pointerLockElement) document.exitPointerLock();
         return;
       }
-      if (this.shopOpen) return;
+      if (this.shopOpen) { this.keys = {}; return; }
+      if (e.altKey && ['KeyQ','KeyE','KeyR'].includes(e.code)) {
+        this.progress.learn('QER'.indexOf(e.code.slice(-1)));
+        return;
+      }
       if (e.code === 'KeyM' && this.audio && typeof this.audio.toggleAmbient === 'function') {
         const on = this.audio.toggleAmbient();
         this.pushNarrative('РАДИО МАНХЭТА', on ? 'Ночной эфир и шум дождя включены.' : 'Эфир приглушён.', '#d9b872', 2.4);
@@ -482,11 +490,11 @@ class DeadlockGame {
       if (e.code === 'Digit1' || e.code === 'KeyQ') this.castPyromancy();
       if (e.code === 'Digit2' || e.code === 'KeyE') {
         if (this.isAbilityUnlocked('E')) this.castChainLightning();
-        else this.addFloatingText(this.player.x, this.player.y + 2.5, this.player.z, '🔒 [E]: 550 ДУШ ИЛИ 1 ТАЛАНТ [B]', '#ffd166', 1.15);
+        else this.addFloatingText(this.player.x, this.player.y + 2.5, this.player.z, '🔒 [E]: НУЖЕН 2 УРОВЕНЬ', '#ffd166', 1.15);
       }
       if (e.code === 'Digit3' || e.code === 'KeyR') {
         if (this.isAbilityUnlocked('R')) this.castOccultStorm();
-        else this.addFloatingText(this.player.x, this.player.y + 2.5, this.player.z, '🔒 [R]: 1100 ДУШ ИЛИ 2 ТАЛАНТА [B]', '#ffd166', 1.15);
+        else this.addFloatingText(this.player.x, this.player.y + 2.5, this.player.z, '🔒 [R]: НУЖЕН 5 УРОВЕНЬ', '#ffd166', 1.15);
       }
       if (e.code === 'KeyV') this.startReload();
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.triggerDash();
@@ -541,10 +549,11 @@ class DeadlockGame {
   }
 
   handleShopClick(mx, my) {
-    if (!this.shopHitboxes) return;
+    if (!this.shopHitboxes && !this.progress.open) return;
     const rect = this.glCanvas.getBoundingClientRect();
     const sx = ((mx - rect.left) / rect.width) * this.width;
     const sy = ((my - rect.top) / rect.height) * this.height;
+    if (this.progress.open) return this.progress.click(sx,sy);
     for (const hb of this.shopHitboxes) {
       if (sx >= hb.x && sx <= hb.x + hb.w && sy >= hb.y && sy <= hb.y + hb.h) {
         this.buyItem(hb.id);
@@ -558,37 +567,18 @@ class DeadlockGame {
     const p = this.player;
     if (!p) return false;
     if (p.unlockedAbilities && p.unlockedAbilities[key]) return true;
-    const talents = p.ownedItems ? p.ownedItems.size : 0;
-    const hasKey = p.ownedItems && p.ownedItems.has('s3');
-    if (key === 'E') return hasKey || talents >= 1 || p.totalSoulsEarned >= 550;
-    if (key === 'R') return hasKey || talents >= 2 || p.totalSoulsEarned >= 1100;
-    return true;
+    return p.level >= (key === 'E' ? 2 : 5);
   }
 
   checkAbilityUnlocks() {
     const p = this.player;
-    if (!p || !p.unlockedAbilities) return;
-    const hd = this.getHeroData();
-    for (const key of ['E', 'R']) {
-      if (!p.unlockedAbilities[key] && this.isAbilityUnlocked(key)) {
-        p.unlockedAbilities[key] = true;
-        const ab = hd && hd.abilities && hd.abilities[key];
-        const title = ab ? ab.name : key;
-        this.addFloatingText(p.x, p.y + 2.9, p.z, `✦ ОТКРЫТО [${key}]: ${title}!`, '#ffe07a', 1.45);
-        this.spawnBurstParticles(p.x, p.y + 1.3, p.z, [1.0, 0.84, 0.34], 24, 8.5, 0.28);
-        if (this.audio && typeof this.audio.playSoulSecure === 'function') {
-          this.audio.playSoulSecure([p.x, p.y + 1.5, p.z]);
-        }
-        if (!this.directorActive) {
-          this.pushNarrative(
-            `НОВОЕ УМЕНИЕ · [${key}]`,
-            `Открыта способность «${title}»${ab && ab.desc ? ` — ${ab.desc}` : ''}!`,
-            ab ? ab.color : '#ffd166',
-            4.2
-          );
-        }
-      }
-    }
+    if (this.directorActive || !p || !p.unlockedAbilities) return;
+    const keys = ['E','R'].filter(k => !p.unlockedAbilities[k] && this.isAbilityUnlocked(k));
+    if (!keys.length) return;
+    const hero = this.getHeroData();
+    for (const k of keys) p.unlockedAbilities[k] = true;
+    const names = keys.map(k => '['+k+'] '+hero.abilities[k].name).join('   ·   ');
+    this.pushNarrative('НОВЫЕ УМЕНИЯ', names, '#ffd166', 4.2);
   }
 
   locked(item) {
@@ -641,6 +631,7 @@ class DeadlockGame {
         animPhase: Math.random() * Math.PI * 2,
         sharpshooter: team === -1 && i === 0,
       });
+      this.progress.scale(this.creeps[this.creeps.length-1]);
     }
   }
 
@@ -859,12 +850,19 @@ class DeadlockGame {
     return true;
   }
 
-  secureSoulOrb(orb) {
+  secureSoulOrb(orb, automatic = false) {
     if (!orb.alive) return;
     orb.alive = false;
+    if (orb.side) this.progress.gain(automatic ? 5 : orb.side === -1 ? 20 : 15);
+    if (!automatic && orb.gift === 'heal') {
+      this.player.hp = Math.min(this.player.maxHp,this.player.hp + 80);
+    }
+    if (!automatic && orb.gift === 'haste') {
+      for (const k of ['qCd','eCd','rCd']) this.player[k] = Math.max(0,this.player[k]-2);
+    }
     this.player.souls += orb.value;
     this.player.totalSoulsEarned += orb.value;
-    this.player.orbsSecured++;
+    if (!automatic) this.player.orbsSecured++;
     this.audio.playSoulSecure([orb.x, orb.y, orb.z]);
     this.spawnBurstParticles(orb.x, orb.y, orb.z, [1.0, 0.82, 0.26], 20, 8.0, 0.24);
     if (this.aftermath) this.aftermath.addBloodGoldSplash(orb.x, orb.z, true, 1.15);
@@ -874,6 +872,7 @@ class DeadlockGame {
   denySoulOrb(orb, shooterPos = null) {
     if (!orb.alive) return;
     orb.alive = false;
+    this.progress.train(-1,20);
     this.player.orbsDenied++;
     this.audio.playSoulDeny([orb.x, orb.y, orb.z]);
     if (shooterPos) {
@@ -907,11 +906,21 @@ class DeadlockGame {
       this.spawnBurstParticles(creep.x, creep.y + 1.1, creep.z,
         creep.team === -1 ? [1.0, 0.42, 0.22] : [0.28, 0.92, 0.82], 16, 7.0, 0.22);
       if (this.aftermath) this.aftermath.addBloodGoldSplash(creep.x, creep.z, creep.team === -1, 1.1);
+      const near = Math.hypot(creep.x-this.player.x,creep.z-this.player.z) <= 26;
+      this.progress.train(-creep.team,20);
+      if (creep.team === -1 && !fromPlayer && near) this.progress.gain(10);
+      if ((near || fromPlayer) && !this.directorActive) {
+        const orb = this.spawnSoulOrb(creep.x,creep.y+.6,creep.z,creep.team===1 ? 40 : 75,creep.team===-1);
+        orb.side = -creep.team;
+        if (fromPlayer) orb.gift = ['','', 'heal', '', 'haste'][this.player.creepsKilled % 5];
+        orb.maxAge = 2.5;
+      }
       if (creep.team === -1 && fromPlayer) {
+        this.progress.gain(creep.sharpshooter ? 25 : 20);
         this.player.creepsKilled++;
         this.player.souls += 35;
         this.player.totalSoulsEarned += 35;
-        this.spawnSoulOrb(creep.x, creep.y + 0.6, creep.z, 75, true);
+        if (this.directorActive) this.spawnSoulOrb(creep.x, creep.y + 0.6, creep.z, 75, true);
         if (this.player.creepsKilled % 4 === 1) this.speakHeroQuote(0.7);
       }
     }
@@ -969,6 +978,7 @@ class DeadlockGame {
     if (!g.alive) return;
     g.alive = false;
     g.hp = 0;
+    this.progress.gain(600);
     this.victory = true;
     this.victoryTime = this.matchTime;
     this.audio.playGuardianExplosion([g.x, g.y + 3.2, g.z]);
@@ -1073,7 +1083,7 @@ class DeadlockGame {
     const muzzle = this.getMuzzlePos();
     const baseYaw = p.yaw;
     const fx = Math.sin(baseYaw), fz = Math.cos(baseYaw);
-    const qCdMult = p.cdMult * (p.ownedItems.has('w1') ? 0.80 : 1.0);
+    const qCdMult = p.cdMult * (1 - .06*this.progress.ranks[0]) * (p.ownedItems.has('w1') ? 0.80 : 1.0);
     const durMult = p.ownedItems.has('s1') ? 2.0 : 1.0;
     const dmg = 58 * p.spiritMult * (p.ownedItems.has('w4') ? 1.35 : 1.0);
     const qRange = p.ownedItems.has('w4') ? 29 : 25;
@@ -1213,13 +1223,13 @@ class DeadlockGame {
 
   castChainLightning() {
     const p = this.player;
-    if (p.eCd > 0) return false;
+    if (!this.isAbilityUnlocked('E') || p.eCd > 0) return false;
     const eDmgMult = p.ownedItems.has('w2') ? 1.30 : 1.0;
     const eRangeMult = p.ownedItems.has('s2') ? 1.40 : 1.0;
 
     if (this.selectedHeroId === 'cobb_the_drowning') {
       // COBB E — "СОЛЯНАЯ БРОНЯ": Instant 240 HP salt-crystal shield (+90 with v1!) + rusted-chain pull & shockwave!
-      p.eCd = 7.5 * p.cdMult;
+      p.eCd = 7.5 * p.cdMult * (1 - .06*this.progress.ranks[1]);
       const v1Shield = p.ownedItems.has('v1') ? 90 : 0;
       p.ward = Math.round(240 * p.spiritMult) + v1Shield;
       p.wardTime = 5.0;
@@ -1266,7 +1276,7 @@ class DeadlockGame {
 
     if (this.selectedHeroId === 'sister_sulfur') {
       // SISTER SULFUR E — "РЕВИЗИЯ": Siphons HP from all enemies near target (55% heal) & applies Debt Mark (+30% dmg)
-      p.eCd = 6.8 * p.cdMult;
+      p.eCd = 6.8 * p.cdMult * (1 - .06*this.progress.ranks[1]);
       const anchor = enemies[0];
       const muzzle = this.getMuzzlePos();
       this.audio.playAbility('E', [anchor.x, (anchor.y || 0) + 1.3, anchor.z]);
@@ -1296,7 +1306,7 @@ class DeadlockGame {
     }
 
     // MAESTRO NOIR E — "ТЕНЬ ЗАПОНКИ": Bouncing violet echo lightning, refills +1 ammo per target & grants Tempo buff
-    p.eCd = 7.0 * p.cdMult;
+    p.eCd = 7.0 * p.cdMult * (1 - .06*this.progress.ranks[1]);
     this.audio.playAbility('E', [enemies[0].x, (enemies[0].y || 0) + 1.3, enemies[0].z]);
 
     let prevPos = this.getMuzzlePos();
@@ -1336,8 +1346,8 @@ class DeadlockGame {
 
   castOccultStorm(centerOverride = null) {
     const p = this.player;
-    if (p.rCd > 0) return false;
-    p.rCd = 16.0 * p.cdMult;
+    if (!this.isAbilityUnlocked('R') || p.rCd > 0) return false;
+    p.rCd = 16.0 * p.cdMult * (1 - .06*this.progress.ranks[2]);
     const cx = centerOverride ? centerOverride[0] : p.x + Math.sin(p.yaw) * 8.5;
     const cz = centerOverride ? centerOverride[1] : p.z + Math.cos(p.yaw) * 8.5;
     this.audio.playAbility('R', [cx, 1.5, cz]);
@@ -1395,6 +1405,7 @@ class DeadlockGame {
   }
 
   update(dt) {
+    if (this.progress.open) return;
     dt = Math.min(dt, 0.05);
     this.time += dt;
     if (!this.victory) this.matchTime += dt;
@@ -1699,6 +1710,7 @@ class DeadlockGame {
     if (site.held < site.duration) return;
     this.front++;
     this.frontSpawn = site.z - 3;
+    this.progress.gain(120);
     this.player.souls += site.reward;
     this.player.totalSoulsEarned += site.reward;
     this.spawnCreepWave(this.frontSpawn, 1, 4);
@@ -1759,7 +1771,7 @@ class DeadlockGame {
 
       // Enemy sharpshooter tries to DENY floating Soul Orbs after orb.denyDelay!
       let deniedOrb = false;
-      if (c.team === -1) {
+      if (c.team === -1 && (c.sharpshooter || this.directorActive)) {
         for (const orb of this.soulOrbs) {
           if (orb.alive && orb.allowEnemyDeny && orb.age >= orb.denyDelay) {
             if (Math.hypot(orb.x - c.x, orb.z - c.z) < 26) {
@@ -1814,7 +1826,7 @@ class DeadlockGame {
           if (bestTarget === this.guardian) {
             this.damageGuardian(12);
           } else {
-            this.damageCreep(bestTarget, 18, false);
+            this.damageCreep(bestTarget, 18 + .5*((c.level || 1)-1), false);
             if (bestTarget.hp <= 0 && targetIndex < count) targets?.write(targetIndex, bestTarget);
           }
         }
@@ -1904,7 +1916,13 @@ class DeadlockGame {
       orb.y += orb.vy * dt;
       orb.z += orb.vz * dt;
       orb.vy = Math.max(0.45, orb.vy - 0.25 * dt);
-      if (orb.age >= orb.maxAge) orb.alive = false;
+      if (orb.age >= orb.maxAge) {
+        if (orb.side === 1) this.secureSoulOrb(orb,true);
+        else {
+          if (orb.side === -1) this.progress.train(-1,15);
+          orb.alive=false;
+        }
+      }
     }
     this.soulOrbs = this.soulOrbs.filter(o => o.alive);
   }
@@ -2466,7 +2484,8 @@ class DeadlockGame {
     // Rising Orange Soul Orbs!
     for (const orb of this.soulOrbs) {
       const s = 0.82 + Math.sin(this.time * 12 + orb.id) * 0.09;
-      r.drawTRS('sphere', [orb.x, orb.y, orb.z], 0, [s, s, s], [1.0, 0.58, 0.14, 0.95], 4);
+      r.drawTRS('sphere', [orb.x, orb.y, orb.z], 0, [s, s, s], orb.side===-1 ? [1,.08,.2,.96] :
+        orb.gift==='heal' ? [.1,1,.4,.96] : orb.gift==='haste' ? [.7,.15,1,.96] : [1,.58,.14,.95], 4);
       r.drawTRS('sphere', [orb.x, orb.y, orb.z], 0, [s * 0.55, s * 0.55, s * 0.55], [1.0, 0.95, 0.65, 1.0], 4);
     }
 
@@ -2602,8 +2621,12 @@ class DeadlockGame {
       ctx.arc(px, py, rad, 0, Math.PI * 2);
       ctx.stroke();
       ctx.font = '900 13px "Segoe UI", sans-serif';
-      ctx.fillStyle = '#ffe28a';
-      ctx.fillText(`+${orb.value}`, px, py - rad - 6);
+      if (orb.gift) {
+        ctx.fillStyle = orb.gift==='heal' ? '#78ffb5' : '#e5afff';
+        ctx.fillText(orb.gift==='heal' ? '+80 ЗДОРОВЬЯ' : '−2 С ПЕРЕЗАРЯДКИ',px,py+rad+17);
+      }
+      ctx.fillStyle = orb.side===-1 ? '#ff8b89' : '#ffe28a';
+      ctx.fillText(orb.side ? (orb.side===-1 ? 'ПЕРЕХВАТ +20' : '+15')+' ОП. · '+orb.value+' ДУШ' : '+'+orb.value,px,py-rad-6);
     }
 
     // 3. Floating Combat & Soul Texts
@@ -2827,9 +2850,8 @@ class DeadlockGame {
         ctx.fill();
         ctx.restore();
 
-        const reqSouls = ab.key === 'E' ? 550 : 1100;
-        const reqTal = ab.key === 'E' ? '1 ТАЛ.' : '2 ТАЛ.';
-        const prog = Math.min(1, p.totalSoulsEarned / reqSouls);
+        const reqLevel = ab.key === 'E' ? 2 : 5;
+        const prog = (p.level-1 + p.xp/Progression.cost(p.level))/(reqLevel-1);
         ctx.fillStyle = 'rgba(255,255,255,0.12)';
         ctx.fillRect(cx0 + 14, cy0 + 76, 86, 5);
         ctx.fillStyle = '#e8b95b';
@@ -2837,7 +2859,7 @@ class DeadlockGame {
 
         ctx.font = '800 9px "Segoe UI", sans-serif';
         ctx.fillStyle = '#d9b872';
-        ctx.fillText(`${reqSouls} ДУШ / ${reqTal}`, cx0 + 57, cy0 + 91);
+        ctx.fillText(`УРОВЕНЬ ${reqLevel}`, cx0 + 57, cy0 + 91);
       }
 
       ctx.font = '700 10px "Georgia", serif';
@@ -2921,7 +2943,7 @@ class DeadlockGame {
 
       const mStr = `${String(Math.floor(this.victoryTime / 60)).padStart(2, '0')}:${String(Math.floor(this.victoryTime % 60)).padStart(2, '0')}`;
       const rows = [
-        ['Время сноса Счётчика', mStr],
+        ['Уровень '+p.level+'   ·   Крипов '+p.creepsKilled+'   ·   Время', mStr],
         ['Подтверждено Душ в воздухе', `${p.orbsSecured} сфер · ${p.totalSoulsEarned} душ`],
         ['Герой и фракция', heroData && fac ? `${heroData.name} (${fac.name})` : 'Маэстро Нуар'],
       ];
@@ -2944,16 +2966,18 @@ class DeadlockGame {
 
     if (!this.directorActive && !this.shopOpen && !this.victory) {
       if (this.showMap) this.drawLaneMap(ctx);
+      this.progress.draw(ctx);
       if (p.ward > 0) this.drawPill(ctx, 960, 820, `ЩИТ ${Math.ceil(p.ward)} · ${p.wardTime.toFixed(1)} с`, '#63ffe1');
     }
     // 8. Curiosity Shop Modal (3 Color Branches!)
     if (this.shopOpen) {
-      this.renderShop2D(ctx);
+      if (this.progress.open) this.progress.draw(ctx);
+      else this.renderShop2D(ctx);
     }
 
     // 9. Director Chapter Lower-Third / Code Inspector / WebAudio Scope / Outro Card
     this.renderDirectorOverlays2D(ctx);
-    if (this.combatFeel) this.combatFeel.renderHudOverlay(ctx);
+    if (this.combatFeel && !this.shopOpen) this.combatFeel.renderHudOverlay(ctx);
 
     ctx.restore();
   }

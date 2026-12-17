@@ -176,6 +176,8 @@ class CursedAppleCombatFeel {
         if (willKill) {
           // Deadlock signature: Melee kill instantly secures full soul value (no enemy deny!)
           c.hp = 0;
+          g.progress.train(1,20);
+          g.progress.gain(c.sharpshooter ? 40 : 35);
           p.creepsKilled++;
           p.orbsSecured++;
           const bonusSouls = 110;
