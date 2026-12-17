@@ -61,6 +61,9 @@ class DeadlockGame {
     this.aftermath = typeof CombatAftermath === 'function'
       ? new CombatAftermath(this)
       : null;
+    this.interiors = typeof InteriorsSystem === 'function'
+      ? new InteriorsSystem(this)
+      : null;
     this.abilityVfx = typeof AbilityVFX === 'function'
       ? new AbilityVFX(this)
       : null;
@@ -106,12 +109,14 @@ class DeadlockGame {
       [0.31, 0.18, 0.16],
     ];
 
+    const recessedSlots = typeof InteriorsSystem === 'function' ? InteriorsSystem.getRecessedSlots() : [];
     for (let z = -96; z <= 96; z += 14) {
       for (const side of [-1, 1]) {
         const w = 10 + rand() * 3;
         const d = 12.8 + rand() * 1.2;
         const h = 18 + Math.floor(rand() * 5) * 4.2;
-        const x = side * (13.8 + w * 0.5);
+        const isRecessed = recessedSlots.some(s => s.side === side && s.z === z);
+        const x = side * ((isRecessed ? 19.6 : 13.8) + w * 0.5);
         const col = brickColors[Math.floor(rand() * brickColors.length)];
         this.buildings.push({ x, y: h * 0.5, z, w, h, d, col, side, roofTower: rand() > 0.55 });
       }
@@ -450,7 +455,15 @@ class DeadlockGame {
     this.spawnCreepWave(28, -1);
     if (this.combatFeel) this.combatFeel.reset();
     if (this.aftermath) this.aftermath.reset();
+    if (this.interiors) this.interiors.reset();
     if (this.abilityVfx) this.abilityVfx.reset();
+  }
+
+  // Standardized obstacle geometry interface for future AI/WASM bot navigation
+  getNavigationObstacles() {
+    const base = this.interiors ? this.interiors.getNavigationObstacles() : { walls: [], furniture: [], portals: [], platforms: [], ladders: [], coverObjects: [] };
+    base.pillars = this.pillars ? this.pillars.map(pil => ({ ...pil })) : [];
+    return base;
   }
 
   bindInputs() {
@@ -782,7 +795,16 @@ class DeadlockGame {
       }
     }
 
-    // 4. Check Destructible Props (Crates, Streetlamps) & World Surfaces (Pillars, Walls, Asphalt)
+    // 4. Check Destructible Storefront Glass, Crates, Streetlamps & World Surfaces
+    let glassHit = null;
+    if (this.interiors) {
+      glassHit = this.interiors.raycastBullet(ray, bestT);
+      if (glassHit) {
+        bestT = glassHit.t;
+        hitKind = 'glass';
+        hitObj = glassHit;
+      }
+    }
     let envHit = null;
     if (this.aftermath) {
       envHit = this.aftermath.raycastEnvironment(ray, bestT);
@@ -832,6 +854,10 @@ class DeadlockGame {
       this.hitmarkerTimer = isHeadshot ? 0.2 : 0.14;
       this.hitmarkerCrit = !this.guardian.shielded;
       if (isHeadshot && this.combatFeel) this.combatFeel.onCritHit(hitPoint[0], hitPoint[1], hitPoint[2]);
+    } else if (hitKind === 'glass' && glassHit && this.interiors && this.interiors.glass) {
+      const shattered = this.interiors.glass.hitByBullet(glassHit.pane, glassHit.point, [ray.dx, ray.dy, ray.dz]);
+      this.hitmarkerTimer = shattered ? 0.16 : 0.11;
+      this.hitmarkerCrit = shattered;
     } else if (hitKind === 'env' && envHit && this.aftermath) {
       if (envHit.kind === 'crate') {
         this.aftermath.damageCrate(envHit.obj, p.bulletDmg);
@@ -1199,6 +1225,9 @@ class DeadlockGame {
       this.aftermath.addPyroScorch(p.x + fx * 13.5, p.z + fz * 13.5, 3.0);
       this.aftermath.triggerBlast(p.x + fx * 9.0, p.z + fz * 9.0, 9.5, dmg);
     }
+    if (this.interiors && this.interiors.glass) {
+      this.interiors.glass.blastRadius(p.x + fx * 9.0, p.z + fz * 9.0, 9.5);
+    }
     let mHits = 0;
     for (const c of this.creeps) {
       if (c.team !== -1 || c.hp <= 0) continue;
@@ -1442,6 +1471,7 @@ class DeadlockGame {
     this.checkAbilityUnlocks();
     if (this.combatFeel) this.combatFeel.update(dt);
     if (this.aftermath) this.aftermath.update(dt);
+    if (this.interiors) this.interiors.update(dt);
     if (this.abilityVfx) this.abilityVfx.update(dt);
 
     // Narrative subtitle timer
@@ -1636,33 +1666,35 @@ class DeadlockGame {
       if (this.mouseDown) this.fireRevolver();
     }
 
-    // Gravity & Aerial Drop-Slam Shockwave
-    if (p.y > 0 || p.vy !== 0) {
-      p.vy -= 24.0 * dt;
-      p.y += p.vy * dt;
-      if (p.y <= 0) {
-        p.y = 0;
-        p.vy = 0;
-        if (p.pendingSlam) {
-          p.pendingSlam = false;
-          this.audio.playAbility('Q', [p.x, 0.3, p.z]);
-          this.spawnBurstParticles(p.x, 0.3, p.z, [1.0, 0.72, 0.22], 26, 9.5, 0.26);
-          if (this.aftermath) {
-            this.aftermath.addPyroScorch(p.x, p.z, 3.2);
-            this.aftermath.triggerBlast(p.x, p.z, 7.5, 55);
-          }
-          for (const c of this.creeps) {
-            if (c.team === -1 && c.hp > 0 && Math.hypot(c.x - p.x, c.z - p.z) < 7.5) {
-              this.damageCreep(c, 68 * p.spiritMult, true, '💥 ');
+    // Gravity, Verticality (Ladders/Balconies) & Interior/Street Boundaries
+    if (this.interiors) {
+      this.interiors.updatePlayerPhysics(p, dt);
+    } else {
+      if (p.y > 0 || p.vy !== 0) {
+        p.vy -= 24.0 * dt;
+        p.y += p.vy * dt;
+        if (p.y <= 0) {
+          p.y = 0;
+          p.vy = 0;
+          if (p.pendingSlam) {
+            p.pendingSlam = false;
+            this.audio.playAbility('Q', [p.x, 0.3, p.z]);
+            this.spawnBurstParticles(p.x, 0.3, p.z, [1.0, 0.72, 0.22], 26, 9.5, 0.26);
+            if (this.aftermath) {
+              this.aftermath.addPyroScorch(p.x, p.z, 3.2);
+              this.aftermath.triggerBlast(p.x, p.z, 7.5, 55);
+            }
+            for (const c of this.creeps) {
+              if (c.team === -1 && c.hp > 0 && Math.hypot(c.x - p.x, c.z - p.z) < 7.5) {
+                this.damageCreep(c, 68 * p.spiritMult, true, '💥 ');
+              }
             }
           }
         }
       }
+      p.x = Math.max(-11.2, Math.min(11.2, p.x));
+      p.z = Math.max(-88, Math.min(76, p.z));
     }
-
-    // Street boundaries & pillar collisions
-    p.x = Math.max(-11.2, Math.min(11.2, p.x));
-    p.z = Math.max(-88, Math.min(76, p.z));
     for (const pil of this.pillars) {
       const dx = p.x - pil.x, dz = p.z - pil.z;
       const d = Math.hypot(dx, dz);
@@ -2196,12 +2228,14 @@ class DeadlockGame {
     }
 
     if (this.aftermath) this.aftermath.injectLights(r);
+    if (this.interiors) this.interiors.injectLights(r);
     if (this.atmosphere) this.atmosphere.injectLights(r);
 
     this.postProcess?.beginScene(); // The shadow pass restores this framebuffer.
     r.beginFrame(this.time, this);
     r.drawSkyDome();
     this.renderWorld3D(r);
+    if (this.interiors) this.interiors.render(r);
     if (!this.directorActive) this.renderOutposts(r);
     this.renderHero3D(r, this.player.x, this.player.y + this.road.height(this.player.x,this.player.z)*Math.max(0,1-this.player.y), this.player.z, this.player.yaw, 1.0);
     if (this.afterimages.length > 0) {
