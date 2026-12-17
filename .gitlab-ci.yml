@@ -34,6 +34,7 @@ build_bundles:
     - cp -R ai/navigation public/ai/
     - cp visuals/*.js public/visuals/
     - cp -R visuals/atmosphere public/visuals/
+    - if [ -d assets ]; then cp -R assets public/; fi
     - cp index.html styles.css lore_data.js engine3d.js postprocess.js lod.js audio.js combat_feel.js game.js director.js public/
     - cp sprint-1/index.html public/sprint-1/index.html
   artifacts:

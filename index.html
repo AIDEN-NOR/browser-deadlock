@@ -73,6 +73,7 @@
       </label>
       <label><input id="moonShadows" type="checkbox" checked> Динамические тени</label>
       <label><input id="radar" type="checkbox" checked> Мини-карта</label>
+      <label>3D-модель героя (.glb) <input id="heroGlbFile" type="file" accept=".glb"></label>
       <button class="playBtn">Вернуться</button>
     </form>
   </dialog>
@@ -85,6 +86,8 @@
   <script src="visuals/environment.js"></script>
   <script src="visuals/animations.js"></script>
   <script src="visuals/weapons.js"></script>
+  <script src="visuals/gltf-loader.js"></script>
+  <script src="visuals/skinned-hero.js"></script>
   <script src="visuals/characters.js"></script>
   <script src="visuals/buildings.js"></script>
   <script src="visuals/street-details.js"></script>
@@ -312,6 +315,20 @@
         options.showModal();
       }
       document.querySelector('#optionsBtn').onclick = toggleOptions;
+      const heroGlbInput = document.querySelector('#heroGlbFile');
+      if (heroGlbInput) {
+        heroGlbInput.onchange = async () => {
+          const file = heroGlbInput.files && heroGlbInput.files[0];
+          const sk = game.visuals && game.visuals.chars && game.visuals.chars.skinned;
+          if (!file || !sk) return;
+          try {
+            await sk.loadFromFile(game.selectedHeroId, file);
+            game.render();
+          } catch (err) {
+            console.error('GLB load failed:', err);
+          }
+        };
+      }
       window.addEventListener('keydown', e => {
         if (e.code === 'KeyP' && !e.repeat) toggleOptions();
       });

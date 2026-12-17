@@ -1,0 +1,527 @@
+// visuals/skinned-hero.js — WebGL 1 GPU-Skinned PBR Hero Renderer for Cursed Apple
+// Features:
+// - Up to 64 bone matrices (packed as 192 vec4 rows) -> supports full Mixamo / Blender rigs
+// - Cook-Torrance GGX PBR + Moon Shadow Map + 8 dynamic point lights + Linear HDR (uLinearScene)
+// - Embedded BaseColor textures (NPOT-safe CLAMP_TO_EDGE + POT mipmaps)
+// - Auto-loads assets/heroes/{maestro,sulfur,cobb}.glb with silent fallback to procedural heroes
+// - Supports live File/ArrayBuffer upload from Settings [P] to preview any .glb immediately!
+(function () {
+  'use strict';
+
+  const HERO_GLB_PATHS = {
+    maestro_noir: { path: 'assets/heroes/maestro.glb', height: 1.94 },
+    sister_sulfur: { path: 'assets/heroes/sulfur.glb', height: 1.88 },
+    cobb_the_drowning: { path: 'assets/heroes/cobb.glb', height: 2.12 },
+  };
+
+  function isPOT(v) {
+    return v > 0 && (v & (v - 1)) === 0;
+  }
+
+  class CursedAppleSkinnedRenderer {
+    constructor(renderer) {
+      this.renderer = renderer;
+      this.gl = renderer && renderer.gl;
+      this.heroes = {};     // heroId -> { status: 'loading'|'ready'|'missing', asset, animator, gpuPrims, ... }
+      this._modelMat = new Float32Array(16);
+      this.available = false;
+
+      if (!this.gl) return;
+      this.uintExt = this.gl.getExtension('OES_element_index_uint');
+      this._initGL();
+      this._prefetchAll();
+    }
+
+    _initGL() {
+      const gl = this.gl;
+
+      // 1x1 white fallback texture for untextured materials
+      this.whiteTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.whiteTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+      const vs = `
+        attribute vec3 aPos;
+        attribute vec3 aNorm;
+        attribute vec2 aUv;
+        attribute vec4 aJoints;
+        attribute vec4 aWeights;
+
+        uniform mat4 uVP;
+        uniform mat4 uModel;
+        uniform bool uSkinned;
+        uniform vec4 uJointRows[192]; // 64 bones * 3 affine rows
+
+        varying vec3 vWorldPos;
+        varying vec3 vNorm;
+        varying vec2 vUv;
+
+        void accumulateBone(float idx, float w, inout vec4 r0, inout vec4 r1, inout vec4 r2) {
+          int b = int(idx) * 3;
+          r0 += uJointRows[b]     * w;
+          r1 += uJointRows[b + 1] * w;
+          r2 += uJointRows[b + 2] * w;
+        }
+
+        void main() {
+          vec4 localPos = vec4(aPos, 1.0);
+          vec3 localNorm = aNorm;
+
+          if (uSkinned) {
+            vec4 r0 = vec4(0.0);
+            vec4 r1 = vec4(0.0);
+            vec4 r2 = vec4(0.0);
+            accumulateBone(aJoints.x, aWeights.x, r0, r1, r2);
+            accumulateBone(aJoints.y, aWeights.y, r0, r1, r2);
+            accumulateBone(aJoints.z, aWeights.z, r0, r1, r2);
+            accumulateBone(aJoints.w, aWeights.w, r0, r1, r2);
+
+            localPos = vec4(dot(r0, localPos), dot(r1, localPos), dot(r2, localPos), 1.0);
+            localNorm = normalize(vec3(dot(r0.xyz, aNorm), dot(r1.xyz, aNorm), dot(r2.xyz, aNorm)));
+          }
+
+          vec4 wp = uModel * localPos;
+          vWorldPos = wp.xyz;
+          mat3 basis = mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz);
+          vec3 sc = vec3(dot(basis[0], basis[0]), dot(basis[1], basis[1]), dot(basis[2], basis[2]));
+          vNorm = normalize(basis * (localNorm / max(sc, vec3(0.000001))));
+          vUv = aUv;
+          gl_Position = uVP * wp;
+        }
+      `;
+
+      const fs = `
+        #ifdef GL_FRAGMENT_PRECISION_HIGH
+        precision highp float;
+        #else
+        precision mediump float;
+        #endif
+
+        varying vec3 vWorldPos;
+        varying vec3 vNorm;
+        varying vec2 vUv;
+
+        uniform sampler2D uBaseTex;
+        uniform sampler2D uMoonDepth;
+        uniform mat4 uLightVP;
+        uniform float uTexel;
+
+        uniform vec4 uBaseColor;
+        uniform vec3 uEmissive;
+        uniform float uMetallic;
+        uniform float uRoughness;
+        uniform vec3 uHurtTint;
+
+        uniform vec3 uCamPos;
+        uniform vec3 uFogNear;
+        uniform vec3 uFogFar;
+        uniform vec4 uLightPos[8];
+        uniform vec3 uLightCol[8];
+        uniform bool uLinearScene;
+
+        vec3 linearRGB(vec3 c) {
+          c = max(c, vec3(0.0));
+          return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+        }
+
+        float moonVis(vec3 n) {
+          if (uTexel == 0.0) return 1.0;
+          vec3 q = (uLightVP * vec4(vWorldPos + n * 0.04, 1.0)).xyz * 0.5 + 0.5;
+          float edge = max(abs(q.x - 0.5), abs(q.y - 0.5));
+          if (edge >= 0.5 || q.z <= 0.0 || q.z >= 1.0) return 1.0;
+          float d = texture2D(uMoonDepth, q.xy).r;
+          return mix(step(q.z - 0.0004, d), 1.0, smoothstep(0.41, 0.5, edge));
+        }
+
+        vec3 ggxBrdf(vec3 n, vec3 v, vec3 l, vec3 albedo, float metal, float rough) {
+          float nl = max(dot(n, l), 0.0);
+          float nv = max(dot(n, v), 0.001);
+          vec3 h = normalize(v + l);
+          float nh = max(dot(n, h), 0.0);
+          float a = rough * rough;
+          float d = nh * nh * (a * a - 1.0) + 1.0;
+          float D = (a * a) / (3.141593 * d * d);
+          float k = (rough + 1.0) * (rough + 1.0) * 0.125;
+          float G = (nl / (nl * (1.0 - k) + k)) * (nv / (nv * (1.0 - k) + k));
+          vec3 f0 = mix(vec3(0.04), albedo, metal);
+          vec3 F = f0 + (1.0 - f0) * pow(1.0 - max(dot(v, h), 0.0), 5.0);
+          vec3 kd = (1.0 - F) * (1.0 - metal);
+          return (kd * albedo / 3.141593 + D * G * F / (4.0 * nl * nv + 0.001)) * nl;
+        }
+
+        void main() {
+          vec4 texCol = texture2D(uBaseTex, vUv);
+          vec3 albedo = linearRGB(texCol.rgb * uBaseColor.rgb) * uHurtTint;
+          float alpha = texCol.a * uBaseColor.a;
+          if (alpha < 0.1) discard;
+
+          vec3 N = normalize(vNorm);
+          vec3 V = normalize(uCamPos - vWorldPos);
+          float rough = clamp(uRoughness, 0.08, 0.96);
+          float metal = clamp(uMetallic, 0.0, 1.0);
+
+          // Moonlight + hemisphere ambient + noir rim light
+          vec3 Ldir = normalize(vec3(-0.42, 0.82, -0.38));
+          vec3 hemi = mix(vec3(0.04, 0.032, 0.03), vec3(0.07, 0.08, 0.13), N.y * 0.5 + 0.5);
+          vec3 lit = albedo * hemi * (1.0 - metal * 0.65);
+          lit += ggxBrdf(N, V, Ldir, albedo, metal, rough) * vec3(0.55, 0.62, 0.82) * moonVis(N);
+
+          float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+          lit += vec3(0.12, 0.16, 0.28) * rim;
+
+          // 8 Dynamic Point Lights
+          for (int i = 0; i < 8; i++) {
+            float rad = uLightPos[i].w;
+            if (rad > 0.1) {
+              vec3 toL = uLightPos[i].xyz - vWorldPos;
+              float dist = length(toL);
+              if (dist < rad) {
+                float att = pow(1.0 - dist / rad, 2.0);
+                lit += ggxBrdf(N, V, toL / max(dist, 0.001), albedo, metal, rough) * uLightCol[i] * att * 2.8;
+              }
+            }
+          }
+
+          lit += linearRGB(uEmissive) * 1.4;
+
+          float dist = length(uCamPos - vWorldPos);
+          float fog = clamp(exp(-dist * 0.0072), 0.0, 1.0);
+          vec3 fogCol = linearRGB(mix(uFogNear, uFogFar, clamp((vWorldPos.z + 90.0) / 200.0, 0.0, 1.0)));
+          vec3 finalCol = mix(fogCol, lit, fog);
+          if (!uLinearScene) finalCol = pow(max(finalCol, vec3(0.0)), vec3(1.0 / 2.2));
+          gl_FragColor = vec4(finalCol, alpha);
+        }
+      `;
+
+      const comp = (type, src) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          console.error('SkinnedHero shader error:', gl.getShaderInfoLog(s));
+          gl.deleteShader(s);
+          return null;
+        }
+        return s;
+      };
+
+      const vsh = comp(gl.VERTEX_SHADER, vs);
+      const fsh = comp(gl.FRAGMENT_SHADER, fs);
+      if (!vsh || !fsh) return;
+      const p = gl.createProgram();
+      gl.attachShader(p, vsh);
+      gl.attachShader(p, fsh);
+      gl.linkProgram(p);
+      gl.deleteShader(vsh);
+      gl.deleteShader(fsh);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        console.error('SkinnedHero link error:', gl.getProgramInfoLog(p));
+        gl.deleteProgram(p);
+        return;
+      }
+
+      this.prog = p;
+      this.a = {
+        pos: gl.getAttribLocation(p, 'aPos'),
+        norm: gl.getAttribLocation(p, 'aNorm'),
+        uv: gl.getAttribLocation(p, 'aUv'),
+        joints: gl.getAttribLocation(p, 'aJoints'),
+        weights: gl.getAttribLocation(p, 'aWeights'),
+      };
+      this.u = {
+        uVP: gl.getUniformLocation(p, 'uVP'),
+        uModel: gl.getUniformLocation(p, 'uModel'),
+        uSkinned: gl.getUniformLocation(p, 'uSkinned'),
+        uJointRows: gl.getUniformLocation(p, 'uJointRows[0]'),
+        uBaseTex: gl.getUniformLocation(p, 'uBaseTex'),
+        uMoonDepth: gl.getUniformLocation(p, 'uMoonDepth'),
+        uLightVP: gl.getUniformLocation(p, 'uLightVP'),
+        uTexel: gl.getUniformLocation(p, 'uTexel'),
+        uBaseColor: gl.getUniformLocation(p, 'uBaseColor'),
+        uEmissive: gl.getUniformLocation(p, 'uEmissive'),
+        uMetallic: gl.getUniformLocation(p, 'uMetallic'),
+        uRoughness: gl.getUniformLocation(p, 'uRoughness'),
+        uHurtTint: gl.getUniformLocation(p, 'uHurtTint'),
+        uCamPos: gl.getUniformLocation(p, 'uCamPos'),
+        uFogNear: gl.getUniformLocation(p, 'uFogNear'),
+        uFogFar: gl.getUniformLocation(p, 'uFogFar'),
+        uLightPos: gl.getUniformLocation(p, 'uLightPos[0]'),
+        uLightCol: gl.getUniformLocation(p, 'uLightCol[0]'),
+        uLinearScene: gl.getUniformLocation(p, 'uLinearScene'),
+      };
+      this.available = true;
+    }
+
+    _prefetchAll() {
+      if (typeof fetch !== 'function' || typeof window === 'undefined') return;
+      // Skip automatic fetch over file:// to avoid noisy CORS errors; users can still use the file picker
+      if (window.location && window.location.protocol === 'file:') return;
+      for (const [heroId, cfg] of Object.entries(HERO_GLB_PATHS)) {
+        this.loadFromUrl(heroId, cfg.path, cfg.height);
+      }
+    }
+
+    async loadFromUrl(heroId, url, targetHeight = 1.92) {
+      if (!this.available || !window.CursedAppleGLTF) return false;
+      this.heroes[heroId] = { status: 'loading' };
+      try {
+        const res = await fetch(url);
+        if (!res.ok) {
+          this.heroes[heroId] = { status: 'missing' };
+          return false;
+        }
+        const buf = await res.arrayBuffer();
+        return await this.loadFromArrayBuffer(heroId, buf, targetHeight);
+      } catch (_) {
+        this.heroes[heroId] = { status: 'missing' };
+        return false;
+      }
+    }
+
+    async loadFromFile(heroId, file) {
+      const cfg = HERO_GLB_PATHS[heroId] || { height: 1.92 };
+      const buf = await file.arrayBuffer();
+      return await this.loadFromArrayBuffer(heroId, buf, cfg.height);
+    }
+
+    async loadFromArrayBuffer(heroId, arrayBuffer, targetHeight = 1.92) {
+      if (!this.available || !window.CursedAppleGLTF) return false;
+      this._disposeHero(heroId);
+      const asset = await window.CursedAppleGLTF.parseGLB(arrayBuffer, targetHeight);
+      const gl = this.gl;
+      const gpuPrims = [];
+
+      const mkBuf = (data, target = gl.ARRAY_BUFFER) => {
+        const b = gl.createBuffer();
+        gl.bindBuffer(target, b);
+        gl.bufferData(target, data, gl.STATIC_DRAW);
+        return b;
+      };
+
+      for (const prim of asset.primitives) {
+        let tex = this.whiteTex;
+        let ownsTex = false;
+        if (prim.baseColorImage) {
+          const img = prim.baseColorImage;
+          tex = gl.createTexture();
+          ownsTex = true;
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          if (isPOT(img.width) && isPOT(img.height)) {
+            gl.generateMipmap(gl.TEXTURE_2D);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          } else {
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          }
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        }
+
+        let ibo = null;
+        let idxType = gl.UNSIGNED_SHORT;
+        let drawCount = prim.vCount;
+        if (prim.indices) {
+          if (prim.indices instanceof Uint32Array && !this.uintExt) {
+            const down = new Uint16Array(prim.indices.length);
+            for (let i = 0; i < prim.indices.length; i++) down[i] = Math.min(65535, prim.indices[i]);
+            ibo = mkBuf(down, gl.ELEMENT_ARRAY_BUFFER);
+            idxType = gl.UNSIGNED_SHORT;
+          } else {
+            ibo = mkBuf(prim.indices, gl.ELEMENT_ARRAY_BUFFER);
+            idxType = prim.indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+          }
+          drawCount = prim.indices.length;
+        }
+
+        gpuPrims.push({
+          vboPos: mkBuf(prim.pos),
+          vboNorm: mkBuf(prim.norm),
+          vboUv: mkBuf(prim.uv),
+          vboJoints: prim.joints ? mkBuf(prim.joints) : null,
+          vboWeights: prim.weights ? mkBuf(prim.weights) : null,
+          ibo,
+          idxType,
+          drawCount,
+          skinned: prim.skinned,
+          tex,
+          ownsTex,
+          baseColor: prim.baseColorFactor,
+          metallic: prim.metallicFactor,
+          roughness: prim.roughnessFactor,
+          emissive: prim.emissiveFactor,
+        });
+      }
+
+      const animator = new window.CursedAppleGLTF.SkeletonAnimator(asset);
+      this.heroes[heroId] = {
+        status: 'ready',
+        asset,
+        animator,
+        gpuPrims,
+        lastT: 0,
+        lastX: 0,
+        lastZ: 0,
+        lastHp: 9999,
+        hurt: 0,
+      };
+      return true;
+    }
+
+    hasHero(heroId) {
+      return Boolean(this.available && this.heroes[heroId] && this.heroes[heroId].status === 'ready');
+    }
+
+    drawHero(renderer, game, heroId, x, y, z, yaw) {
+      const entry = this.heroes[heroId];
+      if (!this.available || !entry || entry.status !== 'ready') return false;
+
+      const p = game.player;
+      const dt = Math.max(0, Math.min(0.05, game.time - entry.lastT));
+      let speed = 0;
+      if (dt > 0.0001) {
+        speed = Math.hypot(x - entry.lastX, z - entry.lastZ) / dt;
+        if (p.hp < entry.lastHp - 2) entry.hurt = 1.0;
+        entry.hurt = Math.max(0, entry.hurt - dt * 3.5);
+        entry.lastX = x;
+        entry.lastZ = z;
+        entry.lastHp = p.hp;
+      }
+      entry.lastT = game.time;
+
+      // Choose clip based on live player state
+      let clip = 'idle';
+      if (p.dashTimer > 0) clip = 'dash';
+      else if (game.combatFeel && game.combatFeel.meleeSwing > 0) clip = 'melee';
+      else if (y > 0.12 && !p.onZipline) clip = 'jump';
+      else if (p.recoil > 0.3) clip = 'shoot';
+      else if (speed > 0.8) clip = 'run';
+
+      entry.animator.evaluate(dt, clip);
+
+      const asset = entry.asset;
+      const s = asset.autoScale;
+      const bob = (!asset.skin && speed > 0.8 && !p.onZipline) ? Math.abs(Math.sin(game.time * 10)) * 0.08 : 0;
+      const lean = p.slideTimer > 0 ? -0.45 : (p.dashTimer > 0 ? 0.25 : 0);
+
+      // Ground contact shadow
+      renderer.drawShadow(x, z, p.onZipline ? 0.65 : 0.95, p.onZipline ? 0.28 : 0.56);
+
+      CursedApple3D.mat4TRS(
+        this._modelMat,
+        [x - asset.bounds.centerX * s, y + asset.yOffset + bob, z - asset.bounds.centerZ * s],
+        lean, yaw, 0,
+        [s, s, s]
+      );
+
+      const gl = this.gl;
+      const linearScene = Boolean(game.postProcess && game.postProcess.capturing);
+      const shadows = renderer.shadows;
+      const hasShadow = Boolean(shadows && shadows.available && shadows.enabled && shadows.depth);
+
+      gl.useProgram(this.prog);
+      const u = this.u;
+      gl.uniformMatrix4fv(u.uVP, false, renderer.vpMat);
+      gl.uniformMatrix4fv(u.uModel, false, this._modelMat);
+      gl.uniform3fv(u.uCamPos, renderer.camPos);
+      gl.uniform3fv(u.uFogNear, renderer.fogNearCol);
+      gl.uniform3fv(u.uFogFar, renderer.fogFarCol);
+      gl.uniform4fv(u.uLightPos, renderer.pointLightsPos);
+      gl.uniform3fv(u.uLightCol, renderer.pointLightsCol);
+      gl.uniform1i(u.uLinearScene, linearScene ? 1 : 0);
+
+      const h = entry.hurt;
+      gl.uniform3f(u.uHurtTint, 1 + h * 1.3, 1 - h * 0.55, 1 - h * 0.55);
+
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, hasShadow ? shadows.depth : this.whiteTex);
+      gl.uniform1i(u.uMoonDepth, 3);
+      gl.uniform1f(u.uTexel, hasShadow ? 1.0 / shadows.size : 0.0);
+      if (shadows) gl.uniformMatrix4fv(u.uLightVP, false, shadows.matrix);
+
+      if (asset.skin) {
+        gl.uniform4fv(u.uJointRows, entry.animator.jointRows);
+      }
+
+      const a = this.a;
+      for (const gp of entry.gpuPrims) {
+        gl.uniform1i(u.uSkinned, gp.skinned ? 1 : 0);
+        gl.uniform4fv(u.uBaseColor, gp.baseColor);
+        gl.uniform3fv(u.uEmissive, gp.emissive);
+        gl.uniform1f(u.uMetallic, gp.metallic);
+        gl.uniform1f(u.uRoughness, gp.roughness);
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, gp.tex);
+        gl.uniform1i(u.uBaseTex, 0);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, gp.vboPos);
+        gl.enableVertexAttribArray(a.pos);
+        gl.vertexAttribPointer(a.pos, 3, gl.FLOAT, false, 0, 0);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, gp.vboNorm);
+        gl.enableVertexAttribArray(a.norm);
+        gl.vertexAttribPointer(a.norm, 3, gl.FLOAT, false, 0, 0);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, gp.vboUv);
+        gl.enableVertexAttribArray(a.uv);
+        gl.vertexAttribPointer(a.uv, 2, gl.FLOAT, false, 0, 0);
+
+        if (gp.skinned && gp.vboJoints && gp.vboWeights) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, gp.vboJoints);
+          gl.enableVertexAttribArray(a.joints);
+          gl.vertexAttribPointer(a.joints, 4, gl.FLOAT, false, 0, 0);
+
+          gl.bindBuffer(gl.ARRAY_BUFFER, gp.vboWeights);
+          gl.enableVertexAttribArray(a.weights);
+          gl.vertexAttribPointer(a.weights, 4, gl.FLOAT, false, 0, 0);
+        } else {
+          if (a.joints >= 0) { gl.disableVertexAttribArray(a.joints); gl.vertexAttrib4f(a.joints, 0, 0, 0, 0); }
+          if (a.weights >= 0) { gl.disableVertexAttribArray(a.weights); gl.vertexAttrib4f(a.weights, 1, 0, 0, 0); }
+        }
+
+        if (gp.ibo) {
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gp.ibo);
+          gl.drawElements(gl.TRIANGLES, gp.drawCount, gp.idxType, 0);
+        } else {
+          gl.drawArrays(gl.TRIANGLES, 0, gp.drawCount);
+        }
+      }
+
+      // Restore engine3d GL state cleanly
+      if (a.joints >= 0) gl.disableVertexAttribArray(a.joints);
+      if (a.weights >= 0) gl.disableVertexAttribArray(a.weights);
+      if (a.uv >= 0) gl.disableVertexAttribArray(a.uv);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.useProgram(renderer.prog);
+      renderer.boundMesh = null;
+      return true;
+    }
+
+    _disposeHero(heroId) {
+      const e = this.heroes[heroId];
+      if (!e || !e.gpuPrims) return;
+      const gl = this.gl;
+      for (const gp of e.gpuPrims) {
+        [gp.vboPos, gp.vboNorm, gp.vboUv, gp.vboJoints, gp.vboWeights, gp.ibo].forEach(b => b && gl.deleteBuffer(b));
+        if (gp.ownsTex && gp.tex) gl.deleteTexture(gp.tex);
+      }
+      delete this.heroes[heroId];
+    }
+
+    dispose() {
+      for (const id of Object.keys(this.heroes)) this._disposeHero(id);
+      if (this.gl) {
+        if (this.whiteTex) this.gl.deleteTexture(this.whiteTex);
+        if (this.prog) this.gl.deleteProgram(this.prog);
+      }
+      this.available = false;
+    }
+  }
+
+  CursedAppleSkinnedRenderer.HERO_GLB_PATHS = HERO_GLB_PATHS;
+  window.CursedAppleSkinnedRenderer = CursedAppleSkinnedRenderer;
+})();

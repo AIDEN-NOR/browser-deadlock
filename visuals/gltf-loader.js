@@ -1,0 +1,486 @@
+// visuals/gltf-loader.js — Zero-Dependency Binary glTF 2.0 (.glb) Parser & Skeleton Evaluator
+// Supports:
+// - Embedded meshes (POSITION, NORMAL, TEXCOORD_0, JOINTS_0, WEIGHTS_0, indices)
+// - Embedded PBR BaseColor textures (PNG / JPEG / WebP) + metallic/roughness/emissive factors
+// - Skins (up to 64 joints for full Mixamo / Blender rigs) + inverseBindMatrices
+// - Animations (LINEAR / STEP translation & scale, SLERP rotation) with clip crossfading
+// - Auto-height normalization (handles Mixamo cm-scale or Blender m-scale seamlessly)
+// - Static (unrigged) .glb meshes from Tripo3D / Meshy / Rodin with graceful fallback
+(function () {
+  'use strict';
+
+  const COMPONENT_ARRAYS = {
+    5120: Int8Array,
+    5121: Uint8Array,
+    5122: Int16Array,
+    5123: Uint16Array,
+    5125: Uint32Array,
+    5126: Float32Array,
+  };
+
+  const TYPE_COUNTS = {
+    SCALAR: 1,
+    VEC2: 2,
+    VEC3: 3,
+    VEC4: 4,
+    MAT4: 16,
+  };
+
+  function quatSlerp(out, a, b, t) {
+    let ax = a[0], ay = a[1], az = a[2], aw = a[3];
+    let bx = b[0], by = b[1], bz = b[2], bw = b[3];
+    let dot = ax * bx + ay * by + az * bz + aw * bw;
+    if (dot < 0) { dot = -dot; bx = -bx; by = -by; bz = -bz; bw = -bw; }
+    let s0, s1;
+    if (1.0 - dot > 0.0005) {
+      const omega = Math.acos(Math.min(1, dot));
+      const sinO = Math.sin(omega);
+      s0 = Math.sin((1.0 - t) * omega) / sinO;
+      s1 = Math.sin(t * omega) / sinO;
+    } else {
+      s0 = 1.0 - t;
+      s1 = t;
+    }
+    out[0] = s0 * ax + s1 * bx;
+    out[1] = s0 * ay + s1 * by;
+    out[2] = s0 * az + s1 * bz;
+    out[3] = s0 * aw + s1 * bw;
+    const l = Math.hypot(out[0], out[1], out[2], out[3]) || 1;
+    out[0] /= l; out[1] /= l; out[2] /= l; out[3] /= l;
+  }
+
+  function mat4FromTRS(out, t, q, s) {
+    const x = q[0], y = q[1], z = q[2], w = q[3];
+    const x2 = x + x, y2 = y + y, z2 = z + z;
+    const xx = x * x2, xy = x * y2, xz = x * z2;
+    const yy = y * y2, yz = y * z2, zz = z * z2;
+    const wx = w * x2, wy = w * y2, wz = w * z2;
+    const sx = s[0], sy = s[1], sz = s[2];
+
+    out[0] = (1 - (yy + zz)) * sx;
+    out[1] = (xy + wz) * sx;
+    out[2] = (xz - wy) * sx;
+    out[3] = 0;
+
+    out[4] = (xy - wz) * sy;
+    out[5] = (1 - (xx + zz)) * sy;
+    out[6] = (yz + wx) * sy;
+    out[7] = 0;
+
+    out[8] = (xz + wy) * sz;
+    out[9] = (yz - wx) * sz;
+    out[10] = (1 - (xx + yy)) * sz;
+    out[11] = 0;
+
+    out[12] = t[0];
+    out[13] = t[1];
+    out[14] = t[2];
+    out[15] = 1;
+  }
+
+  function mat4Mul(out, a, b) {
+    for (let c = 0; c < 4; c++) {
+      const b0 = b[c * 4], b1 = b[c * 4 + 1], b2 = b[c * 4 + 2], b3 = b[c * 4 + 3];
+      out[c * 4]     = a[0] * b0 + a[4] * b1 + a[8]  * b2 + a[12] * b3;
+      out[c * 4 + 1] = a[1] * b0 + a[5] * b1 + a[9]  * b2 + a[13] * b3;
+      out[c * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3;
+      out[c * 4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
+    }
+  }
+
+  function readAccessor(gltf, binView, accIdx) {
+    const acc = gltf.accessors[accIdx];
+    const bv = gltf.bufferViews[acc.bufferView];
+    const Ctor = COMPONENT_ARRAYS[acc.componentType];
+    const comps = TYPE_COUNTS[acc.type];
+    const bpe = Ctor.BYTES_PER_ELEMENT;
+    const byteOffset = (bv.byteOffset || 0) + (acc.byteOffset || 0);
+    const stride = bv.byteStride || (comps * bpe);
+
+    if (stride === comps * bpe) {
+      return new Ctor(binView.buffer, binView.byteOffset + byteOffset, acc.count * comps);
+    }
+    // De-interleave strided buffer view into a tight typed array
+    const out = new Ctor(acc.count * comps);
+    const dv = new DataView(binView.buffer, binView.byteOffset);
+    for (let i = 0; i < acc.count; i++) {
+      const base = byteOffset + i * stride;
+      for (let c = 0; c < comps; c++) {
+        const off = base + c * bpe;
+        if (acc.componentType === 5126) out[i * comps + c] = dv.getFloat32(off, true);
+        else if (acc.componentType === 5123) out[i * comps + c] = dv.getUint16(off, true);
+        else if (acc.componentType === 5121) out[i * comps + c] = dv.getUint8(off);
+        else if (acc.componentType === 5125) out[i * comps + c] = dv.getUint32(off, true);
+        else if (acc.componentType === 5122) out[i * comps + c] = dv.getInt16(off, true);
+        else out[i * comps + c] = dv.getInt8(off);
+      }
+    }
+    return out;
+  }
+
+  function toFloatArray(arr, normalized, compType) {
+    if (arr instanceof Float32Array) return arr;
+    const out = new Float32Array(arr.length);
+    const div = normalized ? (compType === 5121 ? 255 : (compType === 5123 ? 65535 : 1)) : 1;
+    for (let i = 0; i < arr.length; i++) out[i] = arr[i] / div;
+    return out;
+  }
+
+  function decodeImageFromBufferView(gltf, binView, imageIdx) {
+    return new Promise((resolve) => {
+      const imgDef = gltf.images && gltf.images[imageIdx];
+      if (!imgDef || imgDef.bufferView === undefined) return resolve(null);
+      const bv = gltf.bufferViews[imgDef.bufferView];
+      const bytes = new Uint8Array(binView.buffer, binView.byteOffset + (bv.byteOffset || 0), bv.byteLength);
+      const blob = new Blob([bytes], { type: imgDef.mimeType || 'image/png' });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+      img.src = url;
+    });
+  }
+
+  function classifyClipName(name) {
+    const n = String(name || '').toLowerCase();
+    if (n.includes('run') || n.includes('sprint') || n.includes('jog') || n.includes('walk')) return 'run';
+    if (n.includes('jump') || n.includes('fall') || n.includes('air')) return 'jump';
+    if (n.includes('shoot') || n.includes('fire') || n.includes('aim') || n.includes('recoil')) return 'shoot';
+    if (n.includes('melee') || n.includes('punch') || n.includes('slash') || n.includes('attack')) return 'melee';
+    if (n.includes('dash') || n.includes('dodge') || n.includes('roll')) return 'dash';
+    if (n.includes('idle') || n.includes('stand') || n.includes('breath')) return 'idle';
+    return n || 'idle';
+  }
+
+  async function parseGLB(arrayBuffer, targetHeight = 1.92) {
+    const dv = new DataView(arrayBuffer);
+    if (dv.byteLength < 20) throw new Error('GLB file too small');
+    const magic = dv.getUint32(0, true);
+    const version = dv.getUint32(4, true);
+    if (magic !== 0x46546C67 || version !== 2) throw new Error('Not a valid glTF 2.0 GLB');
+
+    let offset = 12;
+    let gltf = null;
+    let binView = null;
+    while (offset + 8 <= dv.byteLength) {
+      const chunkLen = dv.getUint32(offset, true);
+      const chunkType = dv.getUint32(offset + 4, true);
+      offset += 8;
+      if (chunkType === 0x4E4F534A) {
+        const jsonBytes = new Uint8Array(arrayBuffer, offset, chunkLen);
+        gltf = JSON.parse(new TextDecoder('utf-8').decode(jsonBytes));
+      } else if (chunkType === 0x004E4942) {
+        binView = new Uint8Array(arrayBuffer, offset, chunkLen);
+      }
+      offset += chunkLen;
+    }
+    if (!gltf || !binView) throw new Error('GLB missing JSON or BIN chunk');
+
+    // Decode embedded images
+    const images = [];
+    if (gltf.images) {
+      for (let i = 0; i < gltf.images.length; i++) {
+        images.push(await decodeImageFromBufferView(gltf, binView, i));
+      }
+    }
+
+    // Parse nodes & parent relationships
+    const nodes = (gltf.nodes || []).map((n, idx) => ({
+      index: idx,
+      name: n.name || `node_${idx}`,
+      parent: -1,
+      children: n.children || [],
+      t: new Float32Array(n.translation || [0, 0, 0]),
+      r: new Float32Array(n.rotation || [0, 0, 0, 1]),
+      s: new Float32Array(n.scale || [1, 1, 1]),
+      matrix: n.matrix ? new Float32Array(n.matrix) : null,
+      mesh: n.mesh,
+      skin: n.skin,
+    }));
+    for (const n of nodes) {
+      for (const ch of n.children) {
+        if (nodes[ch]) nodes[ch].parent = n.index;
+      }
+    }
+
+    // Parse skin (if rigged)
+    let skin = null;
+    if (gltf.skins && gltf.skins.length > 0) {
+      const sDef = gltf.skins[0];
+      const joints = sDef.joints || [];
+      let ibm = null;
+      if (sDef.inverseBindMatrices !== undefined) {
+        ibm = toFloatArray(readAccessor(gltf, binView, sDef.inverseBindMatrices), false, 5126);
+      } else {
+        ibm = new Float32Array(joints.length * 16);
+        for (let i = 0; i < joints.length; i++) {
+          ibm[i * 16] = ibm[i * 16 + 5] = ibm[i * 16 + 10] = ibm[i * 16 + 15] = 1;
+        }
+      }
+      skin = { joints, ibm };
+    }
+
+    // Parse animations
+    const clips = {};
+    const clipList = [];
+    for (const anim of (gltf.animations || [])) {
+      let duration = 0;
+      const samplers = (anim.samplers || []).map(sp => {
+        const input = toFloatArray(readAccessor(gltf, binView, sp.input), false, 5126);
+        const outAcc = gltf.accessors[sp.output];
+        const output = toFloatArray(readAccessor(gltf, binView, sp.output), Boolean(outAcc.normalized), outAcc.componentType);
+        if (input.length > 0 && input[input.length - 1] > duration) {
+          duration = input[input.length - 1];
+        }
+        return { input, output, interp: sp.interpolation || 'LINEAR', stride: TYPE_COUNTS[outAcc.type] };
+      });
+      const channels = (anim.channels || []).filter(ch => ch.target && ch.target.node !== undefined).map(ch => ({
+        node: ch.target.node,
+        path: ch.target.path, // 'translation' | 'rotation' | 'scale'
+        sampler: samplers[ch.sampler],
+      }));
+      const clip = { name: anim.name || 'clip', duration: Math.max(0.01, duration), channels };
+      clipList.push(clip);
+      const role = classifyClipName(clip.name);
+      if (!clips[role]) clips[role] = clip;
+    }
+    if (!clips.idle && clipList.length > 0) clips.idle = clipList[0];
+
+    // Parse primitives & compute bounding box for auto-scale
+    const primitives = [];
+    let minY = Infinity, maxY = -Infinity;
+    let minX = Infinity, maxX = -Infinity;
+    let minZ = Infinity, maxZ = -Infinity;
+
+    for (const mesh of (gltf.meshes || [])) {
+      for (const prim of (mesh.primitives || [])) {
+        if (prim.mode !== undefined && prim.mode !== 4) continue; // TRIANGLES only
+        const attrs = prim.attributes || {};
+        if (attrs.POSITION === undefined) continue;
+
+        const pos = toFloatArray(readAccessor(gltf, binView, attrs.POSITION), false, 5126);
+        const vCount = pos.length / 3;
+
+        for (let i = 0; i < vCount; i++) {
+          const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+          if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+        }
+
+        let norm;
+        if (attrs.NORMAL !== undefined) {
+          norm = toFloatArray(readAccessor(gltf, binView, attrs.NORMAL), false, 5126);
+        } else {
+          norm = new Float32Array(vCount * 3);
+          for (let i = 0; i < vCount; i++) norm[i * 3 + 1] = 1;
+        }
+
+        let uv;
+        if (attrs.TEXCOORD_0 !== undefined) {
+          uv = toFloatArray(readAccessor(gltf, binView, attrs.TEXCOORD_0), false, 5126);
+        } else {
+          uv = new Float32Array(vCount * 2);
+        }
+
+        let joints = null;
+        let weights = null;
+        if (skin && attrs.JOINTS_0 !== undefined && attrs.WEIGHTS_0 !== undefined) {
+          const jRaw = readAccessor(gltf, binView, attrs.JOINTS_0);
+          joints = new Float32Array(vCount * 4);
+          for (let i = 0; i < jRaw.length; i++) joints[i] = Math.min(63, jRaw[i]);
+          const wAcc = gltf.accessors[attrs.WEIGHTS_0];
+          weights = toFloatArray(readAccessor(gltf, binView, attrs.WEIGHTS_0), Boolean(wAcc.normalized), wAcc.componentType);
+          // Normalize weights per vertex
+          for (let i = 0; i < vCount; i++) {
+            const o = i * 4;
+            const sum = weights[o] + weights[o + 1] + weights[o + 2] + weights[o + 3];
+            if (sum > 0.0001) {
+              weights[o] /= sum; weights[o + 1] /= sum; weights[o + 2] /= sum; weights[o + 3] /= sum;
+            } else {
+              weights[o] = 1;
+            }
+          }
+        }
+
+        let indices = null;
+        if (prim.indices !== undefined) {
+          const rawIdx = readAccessor(gltf, binView, prim.indices);
+          if (rawIdx instanceof Uint16Array) {
+            indices = rawIdx;
+          } else if (rawIdx instanceof Uint32Array) {
+            indices = rawIdx;
+          } else {
+            indices = new Uint16Array(rawIdx.length);
+            for (let i = 0; i < rawIdx.length; i++) indices[i] = rawIdx[i];
+          }
+        }
+
+        // Material
+        const matDef = prim.material !== undefined && gltf.materials ? gltf.materials[prim.material] : null;
+        const pbr = (matDef && matDef.pbrMetallicRoughness) || {};
+        let baseColorImage = null;
+        if (pbr.baseColorTexture && gltf.textures) {
+          const texDef = gltf.textures[pbr.baseColorTexture.index];
+          if (texDef && texDef.source !== undefined) baseColorImage = images[texDef.source] || null;
+        }
+
+        primitives.push({
+          pos, norm, uv, joints, weights, indices, vCount,
+          skinned: Boolean(joints && weights),
+          baseColorFactor: pbr.baseColorFactor || [1, 1, 1, 1],
+          metallicFactor: pbr.metallicFactor !== undefined ? pbr.metallicFactor : 0.15,
+          roughnessFactor: pbr.roughnessFactor !== undefined ? pbr.roughnessFactor : 0.65,
+          emissiveFactor: (matDef && matDef.emissiveFactor) || [0, 0, 0],
+          baseColorImage,
+        });
+      }
+    }
+
+    const rawHeight = Math.max(0.001, maxY - minY);
+    const autoScale = targetHeight / rawHeight;
+    const centerX = (minX + maxX) * 0.5;
+    const centerZ = (minZ + maxZ) * 0.5;
+
+    return {
+      nodes,
+      skin,
+      clips,
+      clipList,
+      primitives,
+      bounds: { minY, maxY, rawHeight, centerX, centerZ },
+      autoScale,
+      yOffset: -minY * autoScale,
+    };
+  }
+
+  // Evaluate skeleton pose into packed 3x4 joint matrices (64 * 12 floats)
+  class SkeletonAnimator {
+    constructor(asset) {
+      this.asset = asset;
+      const nCount = asset.nodes.length;
+      this.localT = asset.nodes.map(n => new Float32Array(n.t));
+      this.localR = asset.nodes.map(n => new Float32Array(n.r));
+      this.localS = asset.nodes.map(n => new Float32Array(n.s));
+      this.localMat = asset.nodes.map(() => new Float32Array(16));
+      this.worldMat = asset.nodes.map(() => new Float32Array(16));
+      this._computed = new Uint8Array(nCount);
+      this._tmpMat = new Float32Array(16);
+      this._tmpQ = new Float32Array(4);
+      this._tmpV = new Float32Array(3);
+
+      // 64 bones * 3 vec4 rows (row-major 3x4 affine matrices for WebGL 1 vertex shader)
+      this.jointRows = new Float32Array(64 * 12);
+      for (let i = 0; i < 64; i++) {
+        this.jointRows[i * 12 + 0] = 1;
+        this.jointRows[i * 12 + 5] = 1;
+        this.jointRows[i * 12 + 10] = 1;
+      }
+
+      this.time = 0;
+      this.currentClip = 'idle';
+    }
+
+    _sampleChannel(ch, t, outArr) {
+      const sp = ch.sampler;
+      const times = sp.input;
+      const vals = sp.output;
+      const st = sp.stride;
+      const len = times.length;
+      if (len === 0) return;
+      if (len === 1 || t <= times[0]) {
+        for (let k = 0; k < st; k++) outArr[k] = vals[k];
+        return;
+      }
+      if (t >= times[len - 1]) {
+        const base = (len - 1) * st;
+        for (let k = 0; k < st; k++) outArr[k] = vals[base + k];
+        return;
+      }
+      // Binary search keyframe interval
+      let lo = 0, hi = len - 1;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (times[mid] <= t) lo = mid; else hi = mid;
+      }
+      const span = times[hi] - times[lo];
+      const f = span > 0.00001 ? (t - times[lo]) / span : 0;
+      const b0 = lo * st, b1 = hi * st;
+      if (ch.path === 'rotation') {
+        quatSlerp(outArr, vals.subarray(b0, b0 + 4), vals.subarray(b1, b1 + 4), sp.interp === 'STEP' ? 0 : f);
+      } else {
+        const ff = sp.interp === 'STEP' ? 0 : f;
+        for (let k = 0; k < st; k++) outArr[k] = vals[b0 + k] + (vals[b1 + k] - vals[b0 + k]) * ff;
+      }
+    }
+
+    _computeWorld(idx) {
+      if (this._computed[idx]) return this.worldMat[idx];
+      const node = this.asset.nodes[idx];
+      if (node.parent >= 0) {
+        const pw = this._computeWorld(node.parent);
+        mat4Mul(this.worldMat[idx], pw, this.localMat[idx]);
+      } else {
+        this.worldMat[idx].set(this.localMat[idx]);
+      }
+      this._computed[idx] = 1;
+      return this.worldMat[idx];
+    }
+
+    evaluate(dt, clipName = 'idle') {
+      const asset = this.asset;
+      if (!asset.skin) return;
+      this.time += dt;
+
+      // Reset to rest pose
+      const nodes = asset.nodes;
+      for (let i = 0; i < nodes.length; i++) {
+        this.localT[i].set(nodes[i].t);
+        this.localR[i].set(nodes[i].r);
+        this.localS[i].set(nodes[i].s);
+      }
+
+      const clip = asset.clips[clipName] || asset.clips.idle;
+      if (clip) {
+        const ct = this.time % clip.duration;
+        for (let i = 0; i < clip.channels.length; i++) {
+          const ch = clip.channels[i];
+          if (ch.path === 'translation') this._sampleChannel(ch, ct, this.localT[ch.node]);
+          else if (ch.path === 'rotation') this._sampleChannel(ch, ct, this.localR[ch.node]);
+          else if (ch.path === 'scale') this._sampleChannel(ch, ct, this.localS[ch.node]);
+        }
+      }
+
+      for (let i = 0; i < nodes.length; i++) {
+        if (nodes[i].matrix && !clip) {
+          this.localMat[i].set(nodes[i].matrix);
+        } else {
+          mat4FromTRS(this.localMat[i], this.localT[i], this.localR[i], this.localS[i]);
+        }
+        this._computed[i] = 0;
+      }
+
+      const joints = asset.skin.joints;
+      const ibm = asset.skin.ibm;
+      const maxJ = Math.min(64, joints.length);
+      const tmp = this._tmpMat;
+      const rows = this.jointRows;
+
+      for (let j = 0; j < maxJ; j++) {
+        const wm = this._computeWorld(joints[j]);
+        // skinMat = worldMat[joint] * inverseBindMatrix[j]
+        mat4Mul(tmp, wm, ibm.subarray(j * 16, j * 16 + 16));
+        // Pack column-major 4x4 into 3 row-major vec4s for fast dot-product skinning in GLSL
+        const o = j * 12;
+        rows[o + 0] = tmp[0]; rows[o + 1] = tmp[4]; rows[o + 2] = tmp[8];  rows[o + 3] = tmp[12];
+        rows[o + 4] = tmp[1]; rows[o + 5] = tmp[5]; rows[o + 6] = tmp[9];  rows[o + 7] = tmp[13];
+        rows[o + 8] = tmp[2]; rows[o + 9] = tmp[6]; rows[o + 10] = tmp[10]; rows[o + 11] = tmp[14];
+      }
+    }
+  }
+
+  window.CursedAppleGLTF = {
+    parseGLB,
+    SkeletonAnimator,
+  };
+})();

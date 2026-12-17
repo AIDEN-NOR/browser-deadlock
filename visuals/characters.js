@@ -330,6 +330,7 @@
   V.Characters = class Characters {
     constructor(r) {
       this.r = r; this.models = {}; this.heroState = null; this.creepMap = new Map(); this.ghosts = [];
+      this.skinned = window.CursedAppleSkinnedRenderer ? new window.CursedAppleSkinnedRenderer(r) : null;
     }
     reset() {
       this.heroState = null;
@@ -405,6 +406,8 @@
     drawHero(r, game, x, y, z, yaw) {
       const hd = game.getHeroData ? game.getHeroData() : null;
       if (!hd) return false;
+      // Use GPU-skinned glTF 2.0 (.glb) hero model when loaded (skip during MoonShadows pass where r.vpMat is absent)
+      if (r.vpMat && this.skinned && this.skinned.drawHero(r, game, hd.id, x, y, z, yaw)) return true;
       const p = game.player, model = this.heroModel(hd.id, hd);
       let st = this.heroState;
       if (!st || st.id !== hd.id || game.time < st.lastT - 0.5) {
