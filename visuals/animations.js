@@ -27,12 +27,13 @@
       this.pulse = { cast: 0, melee: 0, shoot: 0, hurt: 0 };
       this.springs = { back: new Spring(80, 5.5), side: new Spring(90, 6), feather: new Spring(60, 4), dangle: new Spring(45, 2.2), dangleZ: new Spring(40, 2.2), cape: new Spring(55, 4) };
       this.j = {
-        hipsY: 0, lean: 0, roll: 0, spine: 0, twist: 0, headP: 0, headY: 0,
+        shift: 0, hipYaw: 0, hipsY: 0, lean: 0, roll: 0, spine: 0, twist: 0, headP: 0, headY: 0,
         R: { fwd: 0, out: 0, elb: 0 }, L: { fwd: 0, out: 0, elb: 0 },
         legL: { hip: 0, knee: 0, splay: 0 }, legR: { hip: 0, knee: 0, splay: 0 },
         coatLag: 0, coatSplay: 0, coatWave: 0, feather: 0, dangle: 0, dangleZ: 0, cape: 0, breath: 0,
       };
       this.hurt = 0;
+      this.motion = null;
     }
     trigger(name, v) { this.pulse[name] = Math.max(this.pulse[name], v === undefined ? 1 : v); }
 
@@ -112,7 +113,59 @@
       j.legR.hip = hipR; j.legR.knee = kneeR; j.legR.splay = -0.03 - 0.05 * w.air;
       j.coatLag = coatLag; j.coatSplay = coatSplay; j.coatWave = Math.sin(t * 3.4 + 1.7) * 0.05 * (0.35 + amp);
       j.feather = feather; j.dangle = dangle; j.dangleZ = dangleZ; j.cape = cape; j.breath = Math.sin(t * 1.8) * 0.5 + 0.5;
+      if (inp.hero) this.balance(dt, inp, A, ground, s, c);
       return j;
+    }
+
+    // Visual inertia only. The camera, aim ray and collision body stay authoritative.
+    balance(dt, inp, stride, ground, s, c) {
+      const m = this.motion ||= {
+        turn: new Spring(170, 23), pitch: new Spring(145, 20),
+        landing: new Spring(210, 21), sway: new Spring(130, 19),
+        falling: false, impact: 0
+      };
+      const j = this.j;
+      const weight = ground * (1 - this.w.dash);
+      const yawLag = m.turn.step(clamp(-(inp.turn || 0) * 0.065, -0.34, 0.34), dt);
+      const forward = clamp(((inp.vf || 0) - this.vf) * 0.026, -0.17, 0.17);
+      const pitch = m.pitch.step(forward * weight, dt);
+      const lateral = clamp(this.vs / 9.5, -1, 1);
+      const sway = m.sway.step((0.055 * lateral - 0.09 * yawLag) * weight, dt);
+
+      // Store downward speed until contact, then release one damped impulse.
+      if (inp.airborne && !inp.zip) {
+        m.falling = true;
+        m.impact = Math.max(m.impact, -(inp.vy || 0));
+      } else {
+        if (m.falling && !inp.zip) m.landing.v = clamp(m.impact * 0.64, 0, 5.4);
+        m.falling = false;
+        m.impact = 0;
+      }
+      const compression = clamp(m.landing.step(0, dt), 0, 0.18);
+      const bend = 2 * Math.acos(1 - compression * 0.8);
+      j.hipsY -= compression * 0.8;
+      j.shift = 0.032 * c * stride - sway;
+      j.hipYaw = yawLag + 0.10 * s * stride;
+      j.twist -= 0.68 * j.hipYaw;
+      j.headY -= 0.32 * j.hipYaw;
+      j.roll += 0.24 * yawLag * stride;
+      j.spine += pitch + compression * 0.75;
+      j.headP -= 0.7 * pitch + compression * 0.45;
+      j.R.fwd += pitch + 0.025 * c * stride;
+      j.L.fwd -= pitch * 0.65;
+      j.L.elb += 0.5 * compression;
+      j.coatWave += 0.32 * yawLag;
+      j.cape += 0.6 * compression;
+
+      // Move the feet sideways during strafing instead of running straight ahead.
+      const sideStep = lateral * s * weight * 0.42;
+      const scale = 1 - 0.67 * Math.abs(lateral) * weight;
+      j.legL.splay -= sideStep;
+      j.legR.splay += sideStep;
+      j.legL.hip = j.legL.hip * scale + bend * 0.5;
+      j.legR.hip = j.legR.hip * scale + bend * 0.5;
+      j.legL.knee += bend;
+      j.legR.knee += bend;
     }
   }
   V.Rig = Rig;

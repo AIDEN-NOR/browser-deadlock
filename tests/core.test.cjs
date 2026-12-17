@@ -206,3 +206,39 @@ test('Two ordered captures unlock the escort phase exactly once, then reset on r
   assert.equal(g.objective.held,0);
   assert.equal(g.frontSpawn,-74);
 });
+
+test('Hero landing absorbs impact and settles consistently at 30, 60 and 144 FPS', () => {
+  const window = {};
+  vm.runInNewContext(fs.readFileSync('visuals/animations.js','utf8'), {window});
+  const peaks = [];
+  for (const fps of [30,60,144]) {
+    const rig = new window.CAVisuals.Rig();
+    const step = input => rig.update(1/fps, {hero:true, ...input});
+    for (let i=0; i<fps; i++) step({airborne:true, vy:-7});
+    let peak = 0;
+    for (let i=0; i<fps; i++) {
+      const pose = step({});
+      peak = Math.max(peak,rig.motion.landing.x);
+      assert.ok(Number.isFinite(pose.legL.knee));
+    }
+    assert.ok(peak > .08 && peak < .18);
+    assert.ok(Math.abs(rig.motion.landing.x) < .001);
+    peaks.push(peak);
+  }
+  assert.ok(Math.max(...peaks)-Math.min(...peaks)<.015);
+});
+
+test('Hero turns smoothly, steps sideways and recovers after stopping', () => {
+  const window = {};
+  vm.runInNewContext(fs.readFileSync('visuals/animations.js','utf8'), {window});
+  const rig = new window.CAVisuals.Rig();
+  let stepSize = 0;
+  for (let i=0; i<60; i++) {
+    const pose = rig.update(1/60,{hero:true,turn:5,speed:9,vs:9});
+    stepSize = Math.max(stepSize, Math.abs(pose.legL.splay-.03));
+    assert.ok(Math.abs(pose.hipYaw)<.5);
+  }
+  assert.ok(stepSize>.3 && rig.motion.turn.x<-.2);
+  for (let i=0; i<90; i++) rig.update(1/60,{hero:true});
+  assert.ok(Math.abs(rig.j.hipYaw)<.001 && Math.abs(rig.j.shift)<.001);
+});

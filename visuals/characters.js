@@ -399,7 +399,7 @@
         r.drawBatchMesh(model.far, HIPS, tint);
         return;
       }
-      child(HIPS, ROOT, 0, D.hipY + j.hipsY, 0, j.lean, 0, j.roll);
+      child(HIPS, ROOT, j.shift, D.hipY + j.hipsY, 0, j.lean, j.hipYaw, j.roll);
       r.drawBatchMesh(P.pelvis, HIPS, tint);
       child(TORSO, HIPS, 0, 0, 0, j.spine + model.spineBias, j.twist, 0);
       r.drawBatchMesh(P.torso, TORSO, tint);
@@ -452,7 +452,7 @@
       const p = game.player, model = this.heroModel(hd.id, hd);
       let st = this.heroState;
       if (!st || st.id !== hd.id || game.time < st.lastT - 0.5) {
-        st = this.heroState = { id: hd.id, rig: new V.Rig(), lastX: x, lastY: y, lastZ: z, lastT: game.time, lastHp: p.hp, lastQ: p.qCd, lastE: p.eCd, lastR: p.rCd, lastMelee: 0 };
+        st = this.heroState = { id: hd.id, rig: new V.Rig(), lastYaw: yaw, lastX: x, lastY: y, lastZ: z, lastT: game.time, lastHp: p.hp, lastQ: p.qCd, lastE: p.eCd, lastR: p.rCd, lastMelee: 0 };
       }
       const rig = st.rig, dt = game.time - st.lastT;
       if (dt > 0.0001) {
@@ -466,9 +466,13 @@
         const cf = game.combatFeel;
         if (cf && cf.meleeSwing > 0 && st.lastMelee <= 0) rig.trigger('melee', 1);
         st.lastMelee = cf ? cf.meleeSwing : 0;
+        const delta = yaw - st.lastYaw;
+        st.lastYaw = yaw;
         rig.update(dt, {
+          hero: true,
+          turn: dt < 0.2 ? Math.atan2(Math.sin(delta), Math.cos(delta)) / dt : 0,
           speed: Math.hypot(vx, vz), vf: vx * fx + vz * fz, vs: vx * rx + vz * rz, vy,
-          airborne: y > 0.08 && !p.onZipline, slide: p.slideTimer > 0, zip: p.onZipline, dash: p.dashTimer > 0,
+          airborne: y > 0.001 && !p.onZipline, slide: p.slideTimer > 0, zip: p.onZipline, dash: p.dashTimer > 0,
           reloading: p.reloadTimer > 0, aimPitch: p.pitch, shoot: p.recoil,
         });
         st.lastX = x; st.lastY = y; st.lastZ = z; st.lastT = game.time; st.lastHp = p.hp; st.lastQ = p.qCd; st.lastE = p.eCd; st.lastR = p.rCd;
