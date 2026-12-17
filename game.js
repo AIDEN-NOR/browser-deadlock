@@ -2698,9 +2698,9 @@ class DeadlockGame {
     const abE = heroData ? heroData.abilities.E : { name: 'ЦЕПЬ МОЛНИЙ', color: '#a86bff' };
     const abR = heroData ? heroData.abilities.R : { name: 'ШТОРМ', color: '#ffd166' };
     const cards = [
-      { key: 'Q', title: abQ.name, cd: p.qCd, col: abQ.color, shape: 'diamond' },
-      { key: 'E', title: abE.name, cd: p.eCd, col: abE.color, shape: 'bolt' },
-      { key: 'R', title: abR.name, cd: p.rCd, col: abR.color, shape: 'halo' },
+      { key: 'Q', title: abQ.name, cd: p.qCd, col: abQ.color, icon: `${this.selectedHeroId}_Q` },
+      { key: 'E', title: abE.name, cd: p.eCd, col: abE.color, icon: `${this.selectedHeroId}_E` },
+      { key: 'R', title: abR.name, cd: p.rCd, col: abR.color, icon: `${this.selectedHeroId}_R` },
     ];
     cards.forEach((ab, idx) => {
       const cx0 = 1354 + idx * 126;
@@ -2709,30 +2709,15 @@ class DeadlockGame {
       ctx.textAlign = 'center';
       ctx.font = '800 12px "Georgia", serif';
       ctx.fillStyle = '#f2e0b8';
-      ctx.fillText(`[${ab.key}]`, cx0 + 57, cy0 + 22);
+      ctx.fillText(`[${ab.key}]`, cx0 + 57, cy0 + 21);
 
-      // Crisp Art-Deco geometric vector glyph
-      ctx.save();
-      ctx.translate(cx0 + 57, cy0 + 56);
-      ctx.strokeStyle = ab.col;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      if (ab.shape === 'diamond') {
-        ctx.moveTo(0, -16); ctx.lineTo(14, 0); ctx.lineTo(0, 16); ctx.lineTo(-14, 0); ctx.closePath();
-      } else if (ab.shape === 'bolt') {
-        ctx.moveTo(4, -16); ctx.lineTo(-9, 2); ctx.lineTo(1, 2); ctx.lineTo(-5, 16); ctx.lineTo(10, -2); ctx.lineTo(0, -2); ctx.closePath();
-      } else {
-        ctx.arc(0, 0, 14, 0, Math.PI * 2);
-        ctx.moveTo(-18, 0); ctx.lineTo(18, 0);
-        ctx.moveTo(0, -18); ctx.lineTo(0, 18);
-      }
-      ctx.stroke();
-      ctx.restore();
+      // Unique illustrated 1949 Art-Deco ability icon per hero & slot
+      this.drawAbilityIcon(ctx, cx0 + 57, cy0 + 58, ab.icon, ab.col);
 
       ctx.font = '700 10px "Georgia", serif';
       ctx.fillStyle = '#dfd2b8';
       const shortTitle = ab.title.length > 15 ? ab.title.slice(0, 14) + '…' : ab.title;
-      ctx.fillText(shortTitle, cx0 + 57, cy0 + 102);
+      ctx.fillText(shortTitle, cx0 + 57, cy0 + 104);
 
       if (ab.cd > 0.05) {
         ctx.fillStyle = 'rgba(7, 8, 14, 0.82)';
@@ -3037,6 +3022,223 @@ class DeadlockGame {
       ctx.fillText('Ставь лайк за эксперимент и подписывайся на ЭЙДЕН НОР!', 960, cy + 566);
       ctx.restore();
     }
+  }
+
+  drawAbilityIcon(ctx, cx, cy, iconId, col) {
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Subtle Art-Deco radial glow medallion behind every ability icon
+    const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 29);
+    grad.addColorStop(0, col + '44');
+    grad.addColorStop(0.65, col + '18');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 29, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Thin decorative frame ring
+    ctx.strokeStyle = 'rgba(232, 185, 91, 0.25)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(0, 0, 25, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = col;
+    ctx.fillStyle = col;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (iconId === 'maestro_noir_Q') {
+      // Brass trombone bell + 3 radiating fiery acoustic sound-waves
+      ctx.beginPath();
+      ctx.moveTo(-18, 5); ctx.lineTo(-4, 0); ctx.lineTo(3, -11); ctx.lineTo(3, 11); ctx.lineTo(-4, 0);
+      ctx.fillStyle = col + '55';
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-18, 9); ctx.lineTo(-9, 9); ctx.lineTo(-9, 3);
+      ctx.stroke();
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.arc(3, 0, 7 + i * 5.5, -0.78, 0.78);
+        ctx.strokeStyle = i === 1 ? '#ffe08a' : col;
+        ctx.lineWidth = 2.2 - i * 0.35;
+        ctx.stroke();
+      }
+    } else if (iconId === 'maestro_noir_E') {
+      // Art-Deco tuning fork + branching violet echo-lightning arcs
+      ctx.beginPath();
+      ctx.moveTo(0, 18); ctx.lineTo(0, 3);
+      ctx.moveTo(-7, -15); ctx.lineTo(-7, -1); ctx.quadraticCurveTo(-7, 5, 0, 5);
+      ctx.quadraticCurveTo(7, 5, 7, -1); ctx.lineTo(7, -15);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffd97d';
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.moveTo(-18, -8); ctx.lineTo(-12, -4); ctx.lineTo(-15, 2); ctx.lineTo(-9, 6);
+      ctx.moveTo(18, -8); ctx.lineTo(12, -4); ctx.lineTo(15, 2); ctx.lineTo(9, 6);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, -10, 3, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffe59e';
+      ctx.fill();
+    } else if (iconId === 'maestro_noir_R') {
+      // Art-Deco Sunburst Crown + central golden lightning pillar
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 10, Math.sin(a) * 10);
+        ctx.lineTo(Math.cos(a) * 20, Math.sin(a) * 20);
+        ctx.strokeStyle = i % 2 === 0 ? col : '#b784ff';
+        ctx.lineWidth = i % 2 === 0 ? 2.2 : 1.4;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+      ctx.fillStyle = col + '33';
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(2, -13); ctx.lineTo(-5, 1); ctx.lineTo(1, 1); ctx.lineTo(-3, 13); ctx.lineTo(6, -2); ctx.lineTo(0, -2);
+      ctx.closePath();
+      ctx.fillStyle = '#fff1be';
+      ctx.fill();
+    } else if (iconId === 'sister_sulfur_Q') {
+      // Emerald Alchemical Flask with brass neck + healing cross
+      ctx.beginPath();
+      ctx.moveTo(-4, -17); ctx.lineTo(4, -17);
+      ctx.moveTo(-3, -17); ctx.lineTo(-3, -7);
+      ctx.lineTo(-13, 8); ctx.quadraticCurveTo(-15, 15, -7, 16);
+      ctx.lineTo(7, 16); ctx.quadraticCurveTo(15, 15, 13, 8);
+      ctx.lineTo(3, -7); ctx.lineTo(3, -17);
+      ctx.fillStyle = col + '38';
+      ctx.fill();
+      ctx.stroke();
+      // Glowing emerald serum inside + cross emblem
+      ctx.fillStyle = '#a8ffe0';
+      ctx.fillRect(-1.8, 1, 3.6, 11);
+      ctx.fillRect(-5.5, 4.7, 11, 3.6);
+      // Rising bubbles
+      ctx.beginPath();
+      ctx.arc(8, -11, 2.2, 0, Math.PI * 2);
+      ctx.arc(12, -16, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (iconId === 'sister_sulfur_E') {
+      // Vintage diagonal medical syringe + glowing cyan serum drop
+      ctx.save();
+      ctx.rotate(-0.78);
+      ctx.strokeStyle = col;
+      ctx.fillStyle = col + '44';
+      ctx.fillRect(-10, -4.5, 18, 9);
+      ctx.strokeRect(-10, -4.5, 18, 9);
+      ctx.beginPath();
+      ctx.moveTo(-18, 0); ctx.lineTo(-10, 0);
+      ctx.moveTo(-18, -5); ctx.lineTo(-18, 5);
+      ctx.moveTo(8, 0); ctx.lineTo(20, 0);
+      ctx.stroke();
+      ctx.restore();
+      // Glowing drop falling off needle tip
+      ctx.beginPath();
+      ctx.moveTo(14, -10);
+      ctx.quadraticCurveTo(18, -4, 14, -1);
+      ctx.quadraticCurveTo(10, -4, 14, -10);
+      ctx.fillStyle = '#b8f5ff';
+      ctx.fill();
+    } else if (iconId === 'sister_sulfur_R') {
+      // Gothic Anesthesia Sanctuary Dome + suspended alchemical censer
+      ctx.beginPath();
+      ctx.arc(0, 6, 16, Math.PI, 0);
+      ctx.lineTo(16, 14); ctx.lineTo(-16, 14); ctx.closePath();
+      ctx.fillStyle = col + '2e';
+      ctx.fill();
+      ctx.stroke();
+      // Inner gothic arch rib + glowing crescent
+      ctx.beginPath();
+      ctx.arc(0, 6, 10, Math.PI, 0);
+      ctx.strokeStyle = '#6cf2c8';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, -17); ctx.lineTo(0, 0);
+      ctx.strokeStyle = '#f2d28b';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 3, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#e5c4ff';
+      ctx.fill();
+    } else if (iconId === 'cobb_the_drowning_Q') {
+      // Curling Hokusai / Art-Deco cyan tsunami wave + foam droplets
+      ctx.beginPath();
+      ctx.moveTo(-18, 12);
+      ctx.quadraticCurveTo(-14, -14, 4, -14);
+      ctx.quadraticCurveTo(15, -14, 13, -3);
+      ctx.quadraticCurveTo(11, 3, 4, 0);
+      ctx.quadraticCurveTo(7, -6, 1, -6);
+      ctx.quadraticCurveTo(-6, -6, -4, 6);
+      ctx.quadraticCurveTo(4, 11, 18, 12);
+      ctx.closePath();
+      ctx.fillStyle = col + '55';
+      ctx.fill();
+      ctx.stroke();
+      // White spray foam crest
+      ctx.fillStyle = '#d8fbff';
+      ctx.beginPath();
+      ctx.arc(14, -9, 2.2, 0, Math.PI * 2);
+      ctx.arc(17, -3, 1.6, 0, Math.PI * 2);
+      ctx.arc(9, -15, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (iconId === 'cobb_the_drowning_E') {
+      // Faceted hexagonal turquoise Salt-Crystal Shield + anchor chain links
+      ctx.beginPath();
+      ctx.moveTo(0, -18); ctx.lineTo(15, -10); ctx.lineTo(13, 6); ctx.lineTo(0, 18); ctx.lineTo(-13, 6); ctx.lineTo(-15, -10);
+      ctx.closePath();
+      ctx.fillStyle = col + '42';
+      ctx.fill();
+      ctx.stroke();
+      // Inner crystal facet lines
+      ctx.strokeStyle = '#c2fff5';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -18); ctx.lineTo(0, 18);
+      ctx.moveTo(-15, -10); ctx.lineTo(0, 0); ctx.lineTo(15, -10);
+      ctx.stroke();
+      // Diagonal iron chain link overlay
+      ctx.strokeStyle = '#d4a36a';
+      ctx.lineWidth = 2.0;
+      ctx.strokeRect(-9, -4, 7, 4);
+      ctx.strokeRect(2, 1, 7, 4);
+    } else if (iconId === 'cobb_the_drowning_R') {
+      // Swirling Abyssal Whirlpool + heavy iron ship's anchor
+      ctx.strokeStyle = '#38c8ff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 2, 17, 0.2, Math.PI * 1.45);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 2, 12, Math.PI * 0.9, Math.PI * 2.15);
+      ctx.stroke();
+      // Ship's anchor silhouette in center
+      ctx.strokeStyle = '#c8ecff';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, -13, 3.5, 0, Math.PI * 2);
+      ctx.moveTo(0, -9); ctx.lineTo(0, 13);
+      ctx.moveTo(-7, -4); ctx.lineTo(7, -4);
+      ctx.moveTo(-11, 5); ctx.quadraticCurveTo(0, 17, 11, 5);
+      ctx.stroke();
+    } else {
+      // Generic Art-Deco diamond fallback
+      ctx.beginPath();
+      ctx.moveTo(0, -16); ctx.lineTo(14, 0); ctx.lineTo(0, 16); ctx.lineTo(-14, 0); ctx.closePath();
+      ctx.stroke();
+    }
+
+    ctx.restore();
   }
 
   drawPanel(ctx, x, y, w, h, bg, borderCol) {
