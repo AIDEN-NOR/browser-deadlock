@@ -50,7 +50,20 @@
     <form method="dialog">
       <strong>Настройки · P</strong>
       <label>Чувствительность мыши <input id="aim" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
-      <label>Постобработка
+      <label>Погода
+        <select id="weather">
+          <option value="district">По району</option>
+          <option value="cycle">Смена погоды</option>
+          <option value="clear">Ясно</option>
+          <option value="light_rain">Мелкий дождь</option>
+          <option value="rain">Дождь</option>
+          <option value="heavy_rain">Ливень</option>
+          <option value="storm">Гроза</option>
+          <option value="fog">Туман</option>
+          <option value="wind">Ветер</option>
+        </select>
+      </label>
+      <label>Качество графики
         <select id="quality">
           <option value="low">Низкая</option>
           <option value="medium">Средняя</option>
@@ -76,6 +89,14 @@
   <script src="visuals/buildings.js"></script>
   <script src="visuals/street-details.js"></script>
   <script src="visuals/guardian.js"></script>
+  <script src="visuals/atmosphere/wind.js"></script>
+  <script src="visuals/atmosphere/particles.js"></script>
+  <script src="visuals/atmosphere/rain.js"></script>
+  <script src="visuals/atmosphere/fog.js"></script>
+  <script src="visuals/atmosphere/lightning.js"></script>
+  <script src="visuals/atmosphere/volumetric.js"></script>
+  <script src="visuals/atmosphere/weather.js"></script>
+  <script src="visuals/atmosphere/atmosphere-manager.js"></script>
   <script src="ai/targets.js"></script>
   <script src="game.js"></script>
   <script src="director.js"></script>
@@ -252,6 +273,7 @@
       const options = document.querySelector('#options');
       const aim = document.querySelector('#aim');
       const radar = document.querySelector('#radar');
+      const weather = document.querySelector('#weather');
       const quality = document.querySelector('#quality');
       const shadows = document.querySelector('#moonShadows');
       shadows.disabled = !game.renderer.shadows.available;
@@ -260,6 +282,7 @@
         const prefs = JSON.parse(localStorage.getItem(prefKey) || '{}');
         aim.value = prefs.aim ?? 1;
         if (Array.from(quality.options).some(o => o.value === prefs.quality)) quality.value = prefs.quality;
+        if (Array.from(weather.options).some(o => o.value === prefs.weather)) weather.value = prefs.weather;
         radar.checked = prefs.map !== false;
         shadows.checked = prefs.shadows !== false;
       } catch {}
@@ -267,6 +290,8 @@
         game.sensitivity = aim.valueAsNumber;
         game.showMap = radar.checked;
         game.postProcess?.setPreset(quality.value);
+        game.atmosphere?.setQuality(quality.value);
+        game.atmosphere?.setMode(weather.value);
         shadows.checked = shadows.checked && !shadows.disabled;
         game.renderer.shadows.enabled = shadows.checked;
       }
@@ -287,7 +312,7 @@
         applyControls();
         game.paused = !running;
         try {
-          localStorage.setItem(prefKey, JSON.stringify({aim:game.sensitivity, map:game.showMap, quality:quality.value, shadows:shadows.checked}));
+          localStorage.setItem(prefKey, JSON.stringify({aim:game.sensitivity, map:game.showMap, quality:quality.value, weather:weather.value, shadows:shadows.checked}));
         } catch {}
       };
       let last = performance.now();

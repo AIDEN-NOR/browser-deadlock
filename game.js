@@ -58,6 +58,9 @@ class DeadlockGame {
     this.combatFeel = typeof CursedAppleCombatFeel === 'function'
       ? new CursedAppleCombatFeel(this)
       : null;
+    this.atmosphere = typeof AtmosphereManager === 'function'
+      ? new AtmosphereManager(this)
+      : null;
     this.bindInputs();
   }
 
@@ -184,6 +187,9 @@ class DeadlockGame {
     if (this.visuals) {
       this.visuals.setDistrict(dist);
       this.registerWorldLOD();
+    }
+    if (this.atmosphere) {
+      this.atmosphere.setDistrict(dist.id);
     }
   }
 
@@ -1127,6 +1133,9 @@ class DeadlockGame {
         }
       }
     }
+    if (this.atmosphere) {
+      this.atmosphere.update(dt);
+    }
   }
 
   updatePlayer(dt) {
@@ -1556,6 +1565,8 @@ class DeadlockGame {
       r.addPointLight(sl.x * 0.92, 4.9, sl.z, 17.5, 1.0 * lampDim, 0.72 * lampDim, 0.34 * lampDim);
     }
 
+    if (this.atmosphere) this.atmosphere.injectLights(r);
+
     this.postProcess?.beginScene(); // The shadow pass restores this framebuffer.
     r.beginFrame(this.time, this);
     r.drawSkyDome();
@@ -1569,6 +1580,7 @@ class DeadlockGame {
     if (!window.CityArt?.guardian?.(r, this)) this.renderGuardian3D(r);
     this.renderEffects3D(r);
     if (this.combatFeel) this.combatFeel.render3D(r);
+    if (this.atmosphere) this.atmosphere.render(r);
     if (this.postProcess) this.postProcess.render(this.time);
     this.renderHud2D();
   }
@@ -1656,11 +1668,13 @@ class DeadlockGame {
 
     this.visuals?.drawDynamic(r);
 
-    // Volumetric light cones under Eternal Streetlamps
-    const lampAlpha = this.lanternDimTimer > 0 ? 0.06 : 0.14;
-    for (const sl of this.streetLamps) {
-      if (Math.abs(sl.z - this.player.z) < 75) {
-        r.drawLightCone(sl.x, 2.55, sl.z, 2.75, 4.9, [1.0, 0.74, 0.34], lampAlpha);
+    // Volumetric light cones under Eternal Streetlamps (handled in 1 batched pass by AtmosphereManager when active)
+    if (!this.atmosphere?.handlesLampCones) {
+      const lampAlpha = this.lanternDimTimer > 0 ? 0.06 : 0.14;
+      for (const sl of this.streetLamps) {
+        if (Math.abs(sl.z - this.player.z) < 75) {
+          r.drawLightCone(sl.x, 2.55, sl.z, 2.75, 4.9, [1.0, 0.74, 0.34], lampAlpha);
+        }
       }
     }
 

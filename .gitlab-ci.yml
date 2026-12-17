@@ -15,7 +15,7 @@ verify_sources:
     - node --check combat_feel.js
     - node --check ai/targets.js
     - node --test tests/core.test.cjs
-    - for f in visuals/*.js; do node --check "$f" || exit 1; done
+    - for f in visuals/*.js visuals/atmosphere/*.js; do node --check "$f" || exit 1; done
     - node --check game.js
     - node --check director.js
     - node -e "JSON.parse(require('fs').readFileSync('sprint-1/src/lore.json', 'utf8')); console.log('lore.json OK');"
@@ -31,6 +31,7 @@ build_bundles:
     - mkdir -p public/visuals public/ai
     - cp ai/targets.js ai/targets.wasm public/ai/
     - cp visuals/*.js public/visuals/
+    - cp -R visuals/atmosphere public/visuals/
     - cp index.html styles.css lore_data.js engine3d.js postprocess.js lod.js audio.js combat_feel.js game.js director.js public/
     - cp sprint-1/index.html public/sprint-1/index.html
   artifacts:

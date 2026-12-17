@@ -14,6 +14,14 @@
 <script src="../../visuals/buildings.js"></script>
 <script src="../../visuals/street-details.js"></script>
 <script src="../../visuals/guardian.js"></script>
+<script src="../../visuals/atmosphere/wind.js"></script>
+<script src="../../visuals/atmosphere/particles.js"></script>
+<script src="../../visuals/atmosphere/rain.js"></script>
+<script src="../../visuals/atmosphere/fog.js"></script>
+<script src="../../visuals/atmosphere/lightning.js"></script>
+<script src="../../visuals/atmosphere/volumetric.js"></script>
+<script src="../../visuals/atmosphere/weather.js"></script>
+<script src="../../visuals/atmosphere/atmosphere-manager.js"></script>
 <script src="../../game.js"></script>
 <script src="../../director.js"></script>
 <script>
@@ -26,6 +34,7 @@ try {
     const preset = ['high', 'low', 'medium', 'ultra', 'high'][i];
     const pp = game.postProcess;
     pp.setPreset(preset);
+    game.atmosphere.setQuality(preset);
     if (i === 4) {
       pp.half = null; // Simulate a device without half-float textures.
       game.resize(512, 288);
@@ -34,6 +43,7 @@ try {
     game.setHero(game.lore.heroes[i % game.lore.heroes.length].id);
     game.render();
     game.keys.KeyW = true;
+    for (let n=0; n<60; n++) game.atmosphere.update(0.05);
     game.update(0.033);
     game.render();
     if (i === 0 && game.renderer.shadows.available) {
@@ -56,6 +66,10 @@ try {
     if (!!pp.targets.display !== pp.params.fxaaEnabled) throw Error('FXAA mismatch');
     if ((!pp.params.hdrEnabled || i === 4) && pp.hdrActive) throw Error('LDR fallback failed');
     result.textContent += ' ' + preset + (pp.hdrActive ? '/HDR' : '/LDR');
+    const stats = game.atmosphere.getStats();
+    if (stats.district !== district.id || stats.quality !== preset || !stats.activeParticles ||
+        stats.activeParticles > stats.maxParticles || !stats.drawCalls) throw Error(JSON.stringify(stats));
+    result.textContent += ' particles=' + stats.activeParticles;
     const chars = game.visuals.chars;
     if (!chars.heroState || !chars.creepMap.size || !game.visuals.recs.length || !game.visuals.chunks.length) throw Error('Missing visuals');
     const error = gl.getError();

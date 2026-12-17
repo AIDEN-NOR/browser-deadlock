@@ -17,6 +17,7 @@ class CursedApple3D {
     this.fogFarCol = [0.16, 0.095, 0.125];
     this.skyTopCol = [0.035, 0.038, 0.085];
     this.skyHorizonCol = [0.18, 0.11, 0.14];
+    this.wetness = 0.65;
 
     this.camPos = [0, 4, -70];
     this.camTarget = [0, 3, -50];
@@ -104,6 +105,7 @@ class CursedApple3D {
       uniform vec3 uFogFar;
       uniform vec3 uSkyTop;
       uniform vec3 uSkyHorizon;
+      uniform float uWetness;
 
       uniform vec4 uLightPos[8];
       uniform vec3 uLightCol[8];
@@ -295,16 +297,17 @@ class CursedApple3D {
           float stoneVar = hash21(floor(ruv)) * 0.12;
           base = mix(vec3(0.04, 0.045, 0.065), base + stoneVar * 0.38, edge);
 
-          // Procedural wet puddles with animated raindrop ripples
-          float puddleMask = smoothstep(0.46, 0.68, valueNoise(vWorldPos.xz * 0.16 + vec2(3.1, 1.7)));
+          // Procedural wet puddles with animated raindrop ripples (modulated by dynamic uWetness)
+          float wet = clamp(uWetness, 0.0, 1.0);
+          float puddleMask = smoothstep(0.68 - wet * 0.28, 0.84 - wet * 0.20, valueNoise(vWorldPos.xz * 0.16 + vec2(3.1, 1.7))) * wet;
           vec2 ripCell = fract(vWorldPos.xz * 0.75) - 0.5;
           float ripPhase = fract(uTime * 0.9 + hash21(floor(vWorldPos.xz * 0.75)));
           float ripRing = exp(-abs(length(ripCell) - ripPhase * 0.45) * 28.0) * (1.0 - ripPhase);
           N = normalize(N + vec3(ripCell.x, 0.0, ripCell.y) * ripRing * puddleMask * 0.45);
 
           // Darken wet stone and boost puddle specular
-          base = mix(base, base * 0.62, puddleMask * 0.75);
-          rough = mix(0.78, 0.24, puddleMask);
+          base = mix(base, base * 0.58, (0.28 * wet) + puddleMask * 0.65);
+          rough = mix(mix(0.86, 0.64, wet), 0.18, puddleMask);
 
           // Curb AO darkening
           float curbAO = smoothstep(12.2, 9.8, abs(vWorldPos.x));
@@ -446,6 +449,7 @@ class CursedApple3D {
       uFogFar: gl.getUniformLocation(prog, 'uFogFar'),
       uSkyTop: gl.getUniformLocation(prog, 'uSkyTop'),
       uSkyHorizon: gl.getUniformLocation(prog, 'uSkyHorizon'),
+      uWetness: gl.getUniformLocation(prog, 'uWetness'),
       uLightPos: gl.getUniformLocation(prog, 'uLightPos[0]'),
       uLightCol: gl.getUniformLocation(prog, 'uLightCol[0]'),
     };
@@ -716,6 +720,7 @@ class CursedApple3D {
     gl.uniform3fv(this.locs.uFogFar, this.fogFarCol);
     gl.uniform3fv(this.locs.uSkyTop, this.skyTopCol);
     gl.uniform3fv(this.locs.uSkyHorizon, this.skyHorizonCol);
+    gl.uniform1f(this.locs.uWetness, this.wetness);
     gl.uniform4fv(this.locs.uLightPos, this.pointLightsPos);
     gl.uniform3fv(this.locs.uLightCol, this.pointLightsCol);
   }
