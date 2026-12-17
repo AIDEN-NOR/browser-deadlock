@@ -36,7 +36,7 @@ window.CURSED_APPLE_LORE = {
   heroes: [
     {
       id: 'maestro_noir',
-      specialty: 'E · +2 цели цепи и патрон за каждое попадание',
+      specialty: 'Q отбрасывает · E +патроны и темп · R гроза фанфар',
       name: 'Маэстро Нуар',
       role: 'Контроль / Стрелок',
       faction: 'velvet_order',
@@ -46,9 +46,9 @@ window.CURSED_APPLE_LORE = {
       visorColor: [1.0, 0.78, 0.34],
       stats: { maxHp: 760, bulletDmg: 50, fireRateMult: 1.12, moveSpeed: 9.5, armor: 0.05, lifesteal: 0.0 },
       abilities: {
-        Q: { name: 'АККОРД РАЗРЫВА', color: '#ff9640', desc: 'Три обжигающие ноты по конусу' },
-        E: { name: 'ТЕНЬ ЗАПОНКИ', color: '#a86bff', desc: 'Цепной удар эха по теням' },
-        R: { name: 'ТРИУМФАЛЬНЫЙ МАРШ', color: '#ffd166', desc: 'Фанфары, рвущие завесу' },
+        Q: { name: 'АККОРД РАЗРЫВА', color: '#ff9640', desc: 'Огненные ноты с отбрасыванием' },
+        E: { name: 'ТЕНЬ ЗАПОНКИ', color: '#a86bff', desc: 'Цепь эха, +патроны и темп' },
+        R: { name: 'ТРИУМФАЛЬНЫЙ МАРШ', color: '#ffd166', desc: 'Гроза фанфар и ускорение' },
       },
       quotes: [
         'Играем по контракту — или не играем вовсе.',
@@ -60,7 +60,7 @@ window.CURSED_APPLE_LORE = {
     },
     {
       id: 'sister_sulfur',
-      specialty: 'R · +16 здоровья за импульс внутри своей бури',
+      specialty: 'Q яд и лечение · E метка +30% урона · R купол замедления',
       name: 'Сестра Сера',
       role: 'Поддержка / Вампиризм',
       faction: 'broken_seal',
@@ -70,9 +70,9 @@ window.CURSED_APPLE_LORE = {
       visorColor: [0.46, 0.98, 0.80],
       stats: { maxHp: 720, bulletDmg: 44, fireRateMult: 1.05, moveSpeed: 9.7, armor: 0.08, lifesteal: 0.18 },
       abilities: {
-        Q: { name: 'ПЕПЕЛЬНЫЙ ПАЛЛИАТИВ', color: '#5ce6b8', desc: 'Пепельный залп и самоисцеление' },
-        E: { name: 'РЕВИЗИЯ', color: '#82d4ff', desc: 'Волшебный крик по цепи врагов' },
-        R: { name: 'АНЕСТЕЗИЯ', color: '#c48aff', desc: 'Поле потустороннего покоя' },
+        Q: { name: 'ПЕПЕЛЬНЫЙ ПАЛЛИАТИВ', color: '#5ce6b8', desc: 'Пепельный яд и лечение союзников' },
+        E: { name: 'РЕВИЗИЯ', color: '#82d4ff', desc: 'Выкачка HP и Метка Долга (+30%)' },
+        R: { name: 'АНЕСТЕЗИЯ', color: '#c48aff', desc: 'Купол покоя: замедление и хил' },
       },
       quotes: [
         'Выписка состоится. Немного позже.',
@@ -84,7 +84,7 @@ window.CURSED_APPLE_LORE = {
     },
     {
       id: 'cobb_the_drowning',
-      specialty: 'E · щит на 160 урона от луча на 4 секунды',
+      specialty: 'Q катящаяся волна · E щит 240 + стяжка · R водоворот бездны',
       name: 'Кобб Утопленник',
       role: 'Танк / Авангард',
       faction: 'broken_seal',
@@ -94,9 +94,9 @@ window.CURSED_APPLE_LORE = {
       visorColor: [0.36, 0.96, 0.88],
       stats: { maxHp: 980, bulletDmg: 48, fireRateMult: 0.92, moveSpeed: 8.8, armor: 0.22, lifesteal: 0.06 },
       abilities: {
-        Q: { name: 'ПРИЛИВ ДОЛГА', color: '#38c8ff', desc: 'Солёная волна по конусу' },
-        E: { name: 'СОЛЯНАЯ БРОНЯ', color: '#63ffe1', desc: 'Цепь разрядов и щит соли' },
-        R: { name: 'ПОХОРОНЫ НА ПИРСЕ', color: '#459bff', desc: 'Лужа-безодня с тенями' },
+        Q: { name: 'ПРИЛИВ ДОЛГА', color: '#38c8ff', desc: 'Катящаяся морская волна-таран' },
+        E: { name: 'СОЛЯНАЯ БРОНЯ', color: '#63ffe1', desc: 'Щит 240 HP и стяжка цепями' },
+        R: { name: 'ПОХОРОНЫ НА ПИРСЕ', color: '#459bff', desc: 'Водоворот бездны и гейзеры теней' },
       },
       quotes: [
         'Двадцать долларов. Я помню.',

@@ -363,6 +363,7 @@ class DeadlockGame {
       spiritMult: 1.0,
       chainBounces: this.selectedHeroId === 'maestro_noir' ? 5 : 3,
       ward: 0, wardTime: 0,
+      tempoTimer: 0,
       cdMult: 1.0,
       ownedItems: new Set(),
     };
@@ -404,6 +405,7 @@ class DeadlockGame {
     this.afterimages = [];
     this.lightningBolts = [];
     this.storms = [];
+    this.tidalWaves = [];
     this.floatingTexts = [];
 
     this.hitmarkerTimer = 0;
@@ -665,7 +667,8 @@ class DeadlockGame {
     }
 
     p.ammo--;
-    p.fireCooldown = 0.23 / p.fireRateMult;
+    const tempoMult = p.tempoTimer > 0 ? 1.28 : 1.0;
+    p.fireCooldown = 0.23 / (p.fireRateMult * tempoMult);
     p.recoil = 1.0;
 
     const muzzle = this.getMuzzlePos();
@@ -825,7 +828,8 @@ class DeadlockGame {
 
   damageCreep(creep, dmg, fromPlayer = false, labelPrefix = '') {
     if (creep.hp <= 0) return;
-    const actual = Math.round(dmg);
+    const markMult = creep.markedTimer > 0 ? 1.30 : 1.0;
+    const actual = Math.round(dmg * markMult);
     creep.hp -= actual;
     if (fromPlayer) {
       if (this.player.lifesteal > 0) {
@@ -1000,12 +1004,84 @@ class DeadlockGame {
   castPyromancy() {
     const p = this.player;
     if (p.qCd > 0) return false;
-    p.qCd = 5.5 * p.cdMult;
     const muzzle = this.getMuzzlePos();
-    this.audio.playAbility('Q', muzzle);
     const baseYaw = p.yaw;
+    const fx = Math.sin(baseYaw), fz = Math.cos(baseYaw);
     const dmg = 58 * p.spiritMult;
+    this.audio.playAbility('Q', muzzle);
 
+    if (this.selectedHeroId === 'sister_sulfur') {
+      // SISTER SULFUR Q — "ПЕПЕЛЬНЫЙ ПАЛЛИАТИВ": Emerald ash-alchemy spray, poison DoT + self & ally creep heal
+      p.qCd = 5.2 * p.cdMult;
+      for (let i = -2; i <= 2; i++) {
+        const ang = baseYaw + i * 0.14;
+        const dx = Math.sin(ang), dz = Math.cos(ang);
+        const end = [muzzle[0] + dx * 21, muzzle[1] - 0.25, muzzle[2] + dz * 21];
+        this.bullets.push({
+          p1: muzzle, p2: end,
+          color: [0.34, 0.96, 0.72],
+          age: 0, maxAge: 0.34, thickness: 0.24,
+        });
+      }
+      this.spawnBurstParticles(muzzle[0], muzzle[1], muzzle[2], [0.36, 0.96, 0.72], 24, 8.5, 0.28);
+      if (this.aftermath) {
+        this.aftermath.addBloodGoldSplash(p.x + fx * 6.0, p.z + fz * 6.0, true, 1.5);
+        this.aftermath.disturbArea(p.x + fx * 7.0, p.z + fz * 7.0, 9.0, 4.5);
+      }
+
+      let hitCount = 0;
+      for (const c of this.creeps) {
+        if (c.hp <= 0) continue;
+        const vx = c.x - p.x, vz = c.z - p.z;
+        const dist = Math.hypot(vx, vz);
+        if (c.team === 1 && dist < 19) {
+          // Heal allied creeps!
+          const heal = Math.round(90 * p.spiritMult);
+          c.hp = Math.min(c.maxHp, c.hp + heal);
+          this.spawnBurstParticles(c.x, c.y + 1.3, c.z, [0.35, 0.98, 0.74], 10, 4.5, 0.2);
+          this.addFloatingText(c.x, c.y + 2.4, c.z, `+${heal} ♥`, '#5ce6b8', 1.0);
+        } else if (c.team === -1 && dist < 23 && (vx * fx + vz * fz) / (dist || 1) > 0.68) {
+          hitCount++;
+          this.damageCreep(c, dmg * 0.88, true, '☠ ');
+          c.poisonTimer = 4.5;
+          c.poisonTick = 0.2;
+          this.spawnBurstParticles(c.x, c.y + 1.2, c.z, [0.34, 0.96, 0.72], 12, 5.0, 0.22);
+        }
+      }
+      if (this.guardian.alive && Math.hypot(this.guardian.x - p.x, this.guardian.z - p.z) < 24) {
+        this.damageGuardian(dmg * 1.05);
+        hitCount++;
+      }
+      const selfHeal = Math.round((72 + hitCount * 22) * p.spiritMult);
+      p.hp = Math.min(p.maxHp, p.hp + selfHeal);
+      this.addFloatingText(p.x, p.y + 2.5, p.z, `+${selfHeal} ♥`, '#5ce6b8', 1.2);
+      return true;
+    }
+
+    if (this.selectedHeroId === 'cobb_the_drowning') {
+      // COBB Q — "ПРИЛИВ ДОЛГА": Rolling physical saltwater tidal wave that knocks back, slows & breaks crates
+      p.qCd = 5.8 * p.cdMult;
+      this.tidalWaves.push({
+        x: p.x + fx * 1.4,
+        z: p.z + fz * 1.4,
+        dx: fx,
+        dz: fz,
+        yaw: baseYaw,
+        speed: 21.0,
+        width: 7.4,
+        dmg: dmg * 1.15,
+        age: 0,
+        maxAge: 1.25,
+        hitIds: new Set(),
+        hitGuardian: false,
+      });
+      this.spawnBurstParticles(muzzle[0], 0.8, muzzle[2], [0.22, 0.84, 1.0], 26, 9.5, 0.28);
+      if (this.aftermath) this.aftermath.disturbArea(p.x + fx * 4.0, p.z + fz * 4.0, 8.0, 6.0);
+      return true;
+    }
+
+    // MAESTRO NOIR Q — "АККОРД РАЗРЫВА": 5 blazing acoustic brass beams, burn DoT + knockback + scorch rings
+    p.qCd = 5.5 * p.cdMult;
     for (let i = -2; i <= 2; i++) {
       const ang = baseYaw + i * 0.11;
       const dx = Math.sin(ang), dz = Math.cos(ang);
@@ -1013,16 +1089,14 @@ class DeadlockGame {
       this.bullets.push({
         p1: muzzle,
         p2: end,
-        color: [1.0, 0.42, 0.12],
+        color: [1.0, 0.56, 0.16],
         age: 0,
         maxAge: 0.28,
-        thickness: 0.20,
+        thickness: 0.22,
       });
     }
-    this.spawnBurstParticles(muzzle[0], muzzle[1], muzzle[2], [1.0, 0.45, 0.12], 22, 9.5, 0.26);
+    this.spawnBurstParticles(muzzle[0], muzzle[1], muzzle[2], [1.0, 0.56, 0.16], 22, 9.5, 0.26);
 
-    // Hit enemies in frontal pyromancy cone & apply burning DoT!
-    const fx = Math.sin(baseYaw), fz = Math.cos(baseYaw);
     if (this.aftermath) {
       this.aftermath.addPyroScorch(p.x + fx * 6.5, p.z + fz * 6.5, 2.5);
       this.aftermath.addPyroScorch(p.x + fx * 13.5, p.z + fz * 13.5, 3.0);
@@ -1035,7 +1109,10 @@ class DeadlockGame {
       if (dist < 25 && (vx * fx + vz * fz) / (dist || 1) > 0.72) {
         this.damageCreep(c, dmg, true, '🔥 ');
         c.burnTimer = 4.0;
-        this.spawnBurstParticles(c.x, c.y + 1.2, c.z, [1.0, 0.42, 0.1], 12, 5.5, 0.22);
+        // Acoustic brass knockback
+        c.x = Math.max(-10.5, Math.min(10.5, c.x + (vx / (dist || 1)) * 2.8));
+        c.z = Math.max(-72, Math.min(72, c.z + (vz / (dist || 1)) * 2.8));
+        this.spawnBurstParticles(c.x, c.y + 1.2, c.z, [1.0, 0.48, 0.14], 12, 5.5, 0.22);
       }
     }
     if (this.guardian.alive) {
@@ -1050,6 +1127,40 @@ class DeadlockGame {
     const p = this.player;
     if (p.eCd > 0) return false;
 
+    if (this.selectedHeroId === 'cobb_the_drowning') {
+      // COBB E — "СОЛЯНАЯ БРОНЯ": Instant 240 HP salt-crystal shield + 11.5m rusted-chain pull & shockwave!
+      p.eCd = 7.5 * p.cdMult;
+      p.ward = Math.round(240 * p.spiritMult);
+      p.wardTime = 5.0;
+      const dmg = 68 * p.spiritMult;
+      this.audio.playAbility('E', [p.x, p.y + 1.4, p.z]);
+      this.spawnBurstParticles(p.x, p.y + 1.2, p.z, [0.32, 0.96, 0.88], 28, 9.0, 0.26);
+      this.addFloatingText(p.x, p.y + 2.6, p.z, `🛡 ЩИТ +${p.ward}`, '#63ffe1', 1.25);
+      if (this.aftermath) this.aftermath.triggerBlast(p.x, p.z, 9.0, dmg);
+
+      for (const c of this.creeps) {
+        if (c.team !== -1 || c.hp <= 0) continue;
+        const dx = p.x - c.x, dz = p.z - c.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 13.0) {
+          this.addJaggedLightning([p.x, p.y + 1.3, p.z], [c.x, c.y + 1.2, c.z], [0.28, 0.92, 0.94], 0.35);
+          // Pull enemy creeps inward toward Cobb with rusted sea chains!
+          const pull = Math.min(dist - 2.2, 5.2);
+          if (pull > 0 && dist > 0.1) {
+            c.x = Math.max(-10.5, Math.min(10.5, c.x + (dx / dist) * pull));
+            c.z = Math.max(-72, Math.min(72, c.z + (dz / dist) * pull));
+          }
+          c.slowTimer = Math.max(c.slowTimer || 0, 2.4);
+          this.damageCreep(c, dmg, true, '⚓ ');
+        }
+      }
+      if (this.guardian.alive && !this.guardian.shielded && Math.hypot(this.guardian.x - p.x, this.guardian.z - p.z) < 15.0) {
+        this.addJaggedLightning([p.x, p.y + 1.3, p.z], [this.guardian.x, this.guardian.y + 2.5, this.guardian.z], [0.28, 0.92, 0.94], 0.38);
+        this.damageGuardian(dmg * 1.15);
+      }
+      return true;
+    }
+
     // Find nearest enemy target in front
     const enemies = this.creeps.filter(c => c.team === -1 && c.hp > 0);
     if (this.guardian.alive && !this.guardian.shielded) {
@@ -1058,6 +1169,37 @@ class DeadlockGame {
     enemies.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
     if (enemies.length === 0 || Math.hypot(enemies[0].x - p.x, enemies[0].z - p.z) > 34) return false;
 
+    if (this.selectedHeroId === 'sister_sulfur') {
+      // SISTER SULFUR E — "РЕВИЗИЯ": Siphons HP from all enemies near target (55% heal) & applies Debt Mark (+30% dmg)
+      p.eCd = 6.8 * p.cdMult;
+      const anchor = enemies[0];
+      const muzzle = this.getMuzzlePos();
+      this.audio.playAbility('E', [anchor.x, (anchor.y || 0) + 1.3, anchor.z]);
+      const dmg = 68 * p.spiritMult;
+      let totalHeal = 0;
+
+      for (const target of enemies) {
+        const dToAnchor = Math.hypot(target.x - anchor.x, target.z - anchor.z);
+        if (dToAnchor > 12.5) continue;
+        const tPos = [target.x, (target.y || 0) + 1.35, target.z];
+        this.addJaggedLightning(muzzle, tPos, [0.42, 0.94, 0.98], 0.42);
+        this.spawnBurstParticles(tPos[0], tPos[1], tPos[2], [0.45, 0.96, 0.82], 12, 6.0, 0.22);
+        if (target.isGuardian) {
+          this.damageGuardian(dmg * 1.15);
+          totalHeal += dmg * 0.55;
+        } else {
+          target.markedTimer = 5.0;
+          this.damageCreep(target, dmg, true, '💉 ');
+          totalHeal += dmg * 0.55;
+        }
+      }
+      const healed = Math.round(totalHeal);
+      p.hp = Math.min(p.maxHp, p.hp + healed);
+      this.addFloatingText(p.x, p.y + 2.6, p.z, `РЕВИЗИЯ +${healed} ♥`, '#82d4ff', 1.25);
+      return true;
+    }
+
+    // MAESTRO NOIR E — "ТЕНЬ ЗАПОНКИ": Bouncing violet echo lightning, refills +1 ammo per target & grants Tempo buff
     p.eCd = 7.0 * p.cdMult;
     this.audio.playAbility('E', [enemies[0].x, (enemies[0].y || 0) + 1.3, enemies[0].z]);
 
@@ -1081,7 +1223,7 @@ class DeadlockGame {
       }
       prevPos = nextPos;
 
-      // Find next closest unvisited enemy within 14m
+      // Find next closest unvisited enemy within 14.5m
       let best = null, bestD = 14.5;
       for (const cand of enemies) {
         if (visited.has(cand)) continue;
@@ -1090,13 +1232,9 @@ class DeadlockGame {
       }
       current = best;
     }
-    if (this.selectedHeroId === 'maestro_noir') {
-      p.ammo = Math.min(p.maxAmmo, p.ammo + visited.size);
-    }
-    if (this.selectedHeroId === 'cobb_the_drowning') {
-      p.ward = 160;
-      p.wardTime = 4;
-    }
+    p.ammo = Math.min(p.maxAmmo, p.ammo + visited.size);
+    p.tempoTimer = 3.5;
+    this.addFloatingText(p.x, p.y + 2.5, p.z, `♪ ТАКТ +${visited.size} ПАТР.`, '#ffd166', 1.15);
     return true;
   }
 
@@ -1108,12 +1246,27 @@ class DeadlockGame {
     const cz = centerOverride ? centerOverride[1] : p.z + Math.cos(p.yaw) * 8.5;
     this.audio.playAbility('R', [cx, 1.5, cz]);
 
+    const bonusR = p.ownedItems.has('s4') ? 3 : 0;
+    let kind = 'maestro_march';
+    let radius = 10.5 + bonusR;
+    let maxAge = 5.2;
+    if (this.selectedHeroId === 'sister_sulfur') {
+      kind = 'sulfur_anesthesia';
+      radius = 12.0 + bonusR;
+      maxAge = 6.0;
+    } else if (this.selectedHeroId === 'cobb_the_drowning') {
+      kind = 'cobb_abyss';
+      radius = 11.5 + bonusR;
+      maxAge = 5.5;
+    }
+
     this.storms.push({
+      kind,
       x: Math.max(-10, Math.min(10, cx)),
       z: cz,
-      radius: 10.5 + (p.ownedItems.has('s4') ? 3 : 0),
+      radius,
       age: 0,
-      maxAge: 5.2,
+      maxAge,
       strikeTimer: 0.05,
     });
     return true;
@@ -1226,6 +1379,7 @@ class DeadlockGame {
     const p = this.player;
     p.wardTime = Math.max(0, p.wardTime - dt);
     if (!p.wardTime) p.ward = 0;
+    if (p.tempoTimer > 0) p.tempoTimer = Math.max(0, p.tempoTimer - dt);
     if (p.fireCooldown > 0) p.fireCooldown -= dt;
     if (p.qCd > 0) p.qCd = Math.max(0, p.qCd - dt);
     if (p.eCd > 0) p.eCd = Math.max(0, p.eCd - dt);
@@ -1303,7 +1457,8 @@ class DeadlockGame {
       if (this.keys['KeyD']) { mx += rx; mz += rz; }
       if (this.keys['KeyA']) { mx -= rx; mz -= rz; }
       const l = Math.hypot(mx, mz);
-      const speed = p.moveSpeed / Math.max(1, l);
+      const marchBoost = this.storms.some(st => st.kind === 'maestro_march' && Math.hypot(p.x - st.x, p.z - st.z) <= st.radius) ? 1.25 : 1.0;
+      const speed = (p.moveSpeed * marchBoost) / Math.max(1, l);
       const blend = 1 - Math.exp(-(p.y > 0 ? 6 : 24) * dt);
       p.vx += (mx * speed - p.vx) * blend;
       p.vz += (mz * speed - p.vz) * blend;
@@ -1370,6 +1525,23 @@ class DeadlockGame {
       const c = this.creeps[i];
       if (c.hp <= 0) continue;
       c.animPhase += dt * 7.5;
+
+      // Poison DoT (Sister Sulfur Q) & Status Timers (Slow, Debt Mark)
+      if (c.slowTimer > 0) c.slowTimer = Math.max(0, c.slowTimer - dt);
+      if (c.markedTimer > 0) c.markedTimer = Math.max(0, c.markedTimer - dt);
+      if (c.poisonTimer > 0) {
+        c.poisonTimer -= dt;
+        c.poisonTick = (c.poisonTick || 0) - dt;
+        if (c.poisonTick <= 0) {
+          c.poisonTick = 0.5;
+          this.damageCreep(c, 15 * this.player.spiritMult, true, '☠');
+          this.spawnBurstParticles(c.x, c.y + 1.4, c.z, [0.32, 0.96, 0.7], 3, 2.2, 0.14);
+          if (c.hp <= 0) {
+            targets?.write(i, c);
+            continue;
+          }
+        }
+      }
 
       // Burn DoT
       if (c.burnTimer > 0) {
@@ -1448,10 +1620,11 @@ class DeadlockGame {
           }
         }
       } else {
-        // March forward along lane
+        // March forward along lane (slowed by Anesthesia / Salt Tide / Abyss!)
+        const slowMult = c.slowTimer > 0 ? 0.35 : 1.0;
         const marchLimit = c.team === 1 ? 70 : -72;
         if ((c.team === 1 && c.z < marchLimit) || (c.team === -1 && c.z > marchLimit)) {
-          c.z += c.team * 4.4 * dt;
+          c.z += c.team * 4.4 * slowMult * dt;
           if (i < count) targets?.write(i, c);
         }
       }
@@ -1538,34 +1711,121 @@ class DeadlockGame {
   }
 
   updateStormsAndEffects(dt) {
+    // Cobb's Rolling Saltwater Tidal Waves (Q — "ПРИЛИВ ДОЛГА")
+    if (this.tidalWaves && this.tidalWaves.length > 0) {
+      for (const w of this.tidalWaves) {
+        w.age += dt;
+        w.x += w.dx * w.speed * dt;
+        w.z += w.dz * w.speed * dt;
+        if (Math.random() < 0.75) {
+          const rx = -w.dz, rz = w.dx;
+          const off = (Math.random() - 0.5) * w.width;
+          this.spawnBurstParticles(w.x + rx * off, 0.65, w.z + rz * off, [0.35, 0.92, 1.0], 2, 3.6, 0.18);
+        }
+        if (this.aftermath) this.aftermath.triggerBlast(w.x, w.z, 3.4, 30);
+        for (const c of this.creeps) {
+          if (c.team !== -1 || c.hp <= 0 || w.hitIds.has(c.id)) continue;
+          if (Math.hypot(c.x - w.x, c.z - w.z) <= w.width * 0.62) {
+            w.hitIds.add(c.id);
+            this.damageCreep(c, w.dmg, true, '🌊 ');
+            c.slowTimer = Math.max(c.slowTimer || 0, 2.5);
+            c.x = Math.max(-10.5, Math.min(10.5, c.x + w.dx * 3.8));
+            c.z = Math.max(-72, Math.min(72, c.z + w.dz * 3.8));
+            this.spawnBurstParticles(c.x, c.y + 1.2, c.z, [0.3, 0.9, 1.0], 12, 6.0, 0.22);
+          }
+        }
+        if (!w.hitGuardian && this.guardian.alive && Math.hypot(this.guardian.x - w.x, this.guardian.z - w.z) <= w.width * 0.75) {
+          w.hitGuardian = true;
+          this.damageGuardian(w.dmg * 1.15);
+        }
+      }
+      this.tidalWaves = this.tidalWaves.filter(w => w.age < w.maxAge);
+    }
+
     for (const st of this.storms) {
       st.age += dt;
       st.strikeTimer -= dt;
-      if (st.strikeTimer <= 0) {
-        st.strikeTimer = 0.26;
-        const ang = Math.random() * Math.PI * 2;
-        const rad = Math.random() * st.radius * 0.88;
-        const sx = st.x + Math.cos(ang) * rad;
-        const sz = st.z + Math.sin(ang) * rad;
-        this.addJaggedLightning([sx, 12.5, sz], [sx, 0.2, sz], [0.82, 0.55, 1.0], 0.24);
-        this.spawnBurstParticles(sx, 0.3, sz, [0.85, 0.58, 1.0], 8, 6.0, 0.2);
-        if (this.aftermath) {
-          this.aftermath.addLightningChar(sx, sz, 1.55);
-          this.aftermath.triggerBlast(sx, sz, 3.4, 34);
-        }
+      const p = this.player;
 
-        const p = this.player;
-        if (this.selectedHeroId === 'sister_sulfur' && Math.hypot(p.x - st.x, p.z - st.z) <= st.radius) {
-          p.hp = Math.min(p.maxHp, p.hp + 16);
-        }
-        const tickDmg = 34 * this.player.spiritMult;
+      if (st.kind === 'cobb_abyss') {
+        // Continuous whirlpool pull toward center of the Abyss!
         for (const c of this.creeps) {
-          if (c.team === -1 && c.hp > 0 && Math.hypot(c.x - st.x, c.z - st.z) <= st.radius) {
-            this.damageCreep(c, tickDmg, true, '⚡');
+          if (c.team !== -1 || c.hp <= 0) continue;
+          const dx = st.x - c.x, dz = st.z - c.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < st.radius && dist > 1.0) {
+            c.x += (dx / dist) * 4.2 * dt;
+            c.z += (dz / dist) * 4.2 * dt;
+            c.slowTimer = Math.max(c.slowTimer || 0, 0.5);
           }
         }
-        if (this.guardian.alive && Math.hypot(this.guardian.x - st.x, this.guardian.z - st.z) <= st.radius + 3.0) {
-          this.damageGuardian(tickDmg * 1.35);
+      } else if (st.kind === 'sulfur_anesthesia') {
+        // Continuous heavy slow inside Anesthesia dome!
+        for (const c of this.creeps) {
+          if (c.team === -1 && c.hp > 0 && Math.hypot(c.x - st.x, c.z - st.z) <= st.radius) {
+            c.slowTimer = Math.max(c.slowTimer || 0, 0.6);
+          }
+        }
+      }
+
+      if (st.strikeTimer <= 0) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = Math.random() * st.radius * 0.85;
+        const sx = st.x + Math.cos(ang) * rad;
+        const sz = st.z + Math.sin(ang) * rad;
+
+        if (st.kind === 'sulfur_anesthesia') {
+          // SISTER SULFUR R — "АНЕСТЕЗИЯ": Rising lavender/emerald mist motes, drains enemies & heals player + allied creeps
+          st.strikeTimer = 0.40;
+          this.spawnBurstParticles(sx, 0.4, sz, [0.52, 0.96, 0.82], 7, 3.2, 0.22);
+          if (Math.hypot(p.x - st.x, p.z - st.z) <= st.radius) {
+            p.hp = Math.min(p.maxHp, p.hp + 26 * p.spiritMult);
+          }
+          const tickDmg = 28 * p.spiritMult;
+          for (const c of this.creeps) {
+            if (c.hp <= 0 || Math.hypot(c.x - st.x, c.z - st.z) > st.radius) continue;
+            if (c.team === 1) {
+              c.hp = Math.min(c.maxHp, c.hp + 24 * p.spiritMult);
+            } else {
+              this.damageCreep(c, tickDmg, true, '💤');
+            }
+          }
+          if (this.guardian.alive && Math.hypot(this.guardian.x - st.x, this.guardian.z - st.z) <= st.radius + 3.0) {
+            this.damageGuardian(tickDmg * 1.25);
+          }
+        } else if (st.kind === 'cobb_abyss') {
+          // COBB R — "ПОХОРОНЫ НА ПИРСЕ": Erupting dark-teal sea-chain geysers from the abyssal pool!
+          st.strikeTimer = 0.32;
+          this.addJaggedLightning([sx, 0.1, sz], [sx + (Math.random() - 0.5) * 1.4, 7.5, sz + (Math.random() - 0.5) * 1.4], [0.22, 0.82, 1.0], 0.28);
+          this.spawnBurstParticles(sx, 0.4, sz, [0.25, 0.88, 1.0], 10, 6.8, 0.24);
+          if (this.aftermath) this.aftermath.triggerBlast(sx, sz, 3.5, 36);
+          const tickDmg = 38 * p.spiritMult;
+          for (const c of this.creeps) {
+            if (c.team === -1 && c.hp > 0 && Math.hypot(c.x - st.x, c.z - st.z) <= st.radius) {
+              this.damageCreep(c, tickDmg, true, '⚓');
+            }
+          }
+          if (this.guardian.alive && Math.hypot(this.guardian.x - st.x, this.guardian.z - st.z) <= st.radius + 3.0) {
+            this.damageGuardian(tickDmg * 1.35);
+          }
+        } else {
+          // MAESTRO NOIR R — "ТРИУМФАЛЬНЫЙ МАРШ": Golden-violet brass sky bolts + speed boost inside
+          st.strikeTimer = 0.26;
+          this.addJaggedLightning([sx, 12.5, sz], [sx, 0.2, sz], [0.95, 0.68, 1.0], 0.24);
+          this.spawnBurstParticles(sx, 0.3, sz, [1.0, 0.78, 0.34], 8, 6.0, 0.2);
+          if (this.aftermath) {
+            this.aftermath.addLightningChar(sx, sz, 1.55);
+            this.aftermath.triggerBlast(sx, sz, 3.4, 34);
+          }
+          const tickDmg = 34 * p.spiritMult;
+          for (const c of this.creeps) {
+            if (c.team === -1 && c.hp > 0 && Math.hypot(c.x - st.x, c.z - st.z) <= st.radius) {
+              this.damageCreep(c, tickDmg, true, '⚡');
+            }
+          }
+          if (this.guardian.alive && Math.hypot(this.guardian.x - st.x, this.guardian.z - st.z) <= st.radius + 3.0) {
+            this.damageGuardian(tickDmg * 1.35);
+          }
         }
       }
     }
@@ -1641,7 +1901,9 @@ class DeadlockGame {
     }
     if (this.storms.length > 0) {
       const st = this.storms[0];
-      r.addPointLight(st.x, 2.5, st.z, 22.0, 0.75, 0.42, 1.0);
+      const sc = st.kind === 'sulfur_anesthesia' ? [0.42, 0.96, 0.82]
+        : (st.kind === 'cobb_abyss' ? [0.22, 0.78, 1.0] : [0.75, 0.42, 1.0]);
+      r.addPointLight(st.x, 2.5, st.z, 22.0, sc[0], sc[1], sc[2]);
     }
     for (let i = 0; i < Math.min(2, this.soulOrbs.length); i++) {
       const o = this.soulOrbs[i];
@@ -1959,10 +2221,40 @@ class DeadlockGame {
       r.drawTRS('sphere', [orb.x, orb.y, orb.z], 0, [s * 0.55, s * 0.55, s * 0.55], [1.0, 0.95, 0.65, 1.0], 4);
     }
 
-    // Occult Storm Ultimate Vortices
+    // Hero Active Shield Aura (Cobb's Salt Armor) & Distinct Ultimate Vortices
+    const p = this.player;
+    if (p && p.ward > 0) {
+      const pulse = 1.0 + 0.06 * Math.sin(this.time * 10);
+      r.drawTRS('torus', [p.x, p.y + 1.15, p.z], this.time * 2.4, [1.55 * pulse, 0.35, 1.55 * pulse], [0.32, 0.96, 0.92, 0.55], 4);
+      r.drawTRS('sphere', [p.x, p.y + 1.15, p.z], 0, [1.35 * pulse, 1.85 * pulse, 1.35 * pulse], [0.22, 0.85, 0.96, 0.16], 4);
+    }
+
+    // Cobb's Rolling Saltwater Tidal Waves (Q)
+    if (this.tidalWaves) {
+      for (const w of this.tidalWaves) {
+        const alpha = Math.max(0, 1.0 - w.age / w.maxAge);
+        r.drawTRS('box', [w.x, 0.85, w.z], w.yaw, [w.width, 1.7, 1.35], [0.16, 0.74, 0.96, 0.72 * alpha], 4);
+        r.drawTRS('box', [w.x, 1.65, w.z], w.yaw, [w.width * 1.04, 0.36, 0.95], [0.78, 0.98, 1.0, 0.88 * alpha], 4);
+      }
+    }
+
+    // Distinct Ultimate Zones per Hero
     for (const st of this.storms) {
-      r.drawTRS('cylinder', [st.x, 0.08, st.z], this.time * 2.5, [st.radius * 2, 0.12, st.radius * 2], [0.64, 0.32, 1.0, 0.38], 4);
-      r.drawTRS('cylinder', [st.x, 0.14, st.z], -this.time * 3.5, [st.radius * 1.25, 0.14, st.radius * 1.25], [1.0, 0.78, 0.32, 0.42], 4);
+      if (st.kind === 'sulfur_anesthesia') {
+        // Sister Sulfur R — Glowing lavender-emerald Anesthesia dome & tranquil ring
+        r.drawTRS('cylinder', [st.x, 0.08, st.z], this.time * 1.1, [st.radius * 2, 0.12, st.radius * 2], [0.35, 0.92, 0.74, 0.32], 4);
+        r.drawTRS('torus', [st.x, 0.35, st.z], -this.time * 1.6, [st.radius * 1.95, 0.28, st.radius * 1.95], [0.78, 0.52, 1.0, 0.62], 4);
+        r.drawTRS('sphere', [st.x, 0.1, st.z], 0, [st.radius * 1.85, st.radius * 0.75, st.radius * 1.85], [0.55, 0.88, 0.86, 0.12], 4);
+      } else if (st.kind === 'cobb_abyss') {
+        // Cobb R — Deep ocean whirlpool abyss with rotating concentric rings
+        r.drawTRS('cylinder', [st.x, 0.06, st.z], this.time * 3.8, [st.radius * 2, 0.10, st.radius * 2], [0.05, 0.24, 0.44, 0.65], 4);
+        r.drawTRS('torus', [st.x, 0.18, st.z], -this.time * 4.5, [st.radius * 1.7, 0.22, st.radius * 1.7], [0.24, 0.86, 1.0, 0.68], 4);
+        r.drawTRS('torus', [st.x, 0.24, st.z], this.time * 6.0, [st.radius * 0.95, 0.20, st.radius * 0.95], [0.68, 0.96, 1.0, 0.72], 4);
+      } else {
+        // Maestro Noir R — Golden-violet Triumphal March fanfare storm
+        r.drawTRS('cylinder', [st.x, 0.08, st.z], this.time * 2.5, [st.radius * 2, 0.12, st.radius * 2], [0.64, 0.32, 1.0, 0.38], 4);
+        r.drawTRS('cylinder', [st.x, 0.14, st.z], -this.time * 3.5, [st.radius * 1.25, 0.14, st.radius * 1.25], [1.0, 0.78, 0.32, 0.42], 4);
+      }
     }
 
     // Bullets & Tracers
