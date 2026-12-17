@@ -81,8 +81,13 @@
 
     _playDistantThunder() {
       const a = this.game && this.game.audio;
-      const dest = a && (a.master || a.masterGain);
-      if (!a || !a.ctx || !dest || a.ctx.state !== 'running') return;
+      if (!a) return;
+      if (typeof a.playThunder === 'function') {
+        a.playThunder([this.flashX, 34, this.flashZ], 1.0);
+        return;
+      }
+      const dest = a.master || a.masterGain;
+      if (!a.ctx || !dest || a.ctx.state !== 'running') return;
       try {
         const ctx = a.ctx;
         const delay = 0.25 + Math.random() * 0.55;

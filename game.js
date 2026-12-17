@@ -663,9 +663,9 @@ class DeadlockGame {
     p.ammo--;
     p.fireCooldown = 0.23 / p.fireRateMult;
     p.recoil = 1.0;
-    this.audio.playShot();
 
     const muzzle = this.getMuzzlePos();
+    this.audio.playShot(muzzle);
     let ray;
     if (aimPointOverride) {
       const dx = aimPointOverride[0] - muzzle[0];
@@ -765,7 +765,7 @@ class DeadlockGame {
     this.player.souls += orb.value;
     this.player.totalSoulsEarned += orb.value;
     this.player.orbsSecured++;
-    this.audio.playSoulSecure();
+    this.audio.playSoulSecure([orb.x, orb.y, orb.z]);
     this.spawnBurstParticles(orb.x, orb.y, orb.z, [1.0, 0.82, 0.26], 20, 8.0, 0.24);
     this.addFloatingText(orb.x, orb.y + 0.5, orb.z, `+${orb.value} ДУШ!`, '#ffd56b', 1.35);
   }
@@ -774,7 +774,7 @@ class DeadlockGame {
     if (!orb.alive) return;
     orb.alive = false;
     this.player.orbsDenied++;
-    this.audio.playSoulDeny();
+    this.audio.playSoulDeny([orb.x, orb.y, orb.z]);
     if (shooterPos) {
       this.bullets.push({
         p1: shooterPos,
@@ -838,7 +838,7 @@ class DeadlockGame {
     const hpRatio = g.hp / g.maxHp;
     if (g.phase === 1 && hpRatio <= 0.66 && g.alive) {
       g.phase = 2;
-      this.audio.playAbility('R');
+      this.audio.playAbility('R', [g.x, g.y + 3.5, g.z]);
       this.spawnBurstParticles(g.x, g.y + 3.5, g.z, [1.0, 0.78, 0.28], 36, 11.0, 0.3);
       this.addFloatingText(g.x, g.y + 5.4, g.z - 2, 'ФАЗА II: КВАРТАЛЬНЫЙ ОТЧЁТ', '#ffd166', 1.45);
       this.spawnCreepWave(66, -1, 3);
@@ -847,7 +847,7 @@ class DeadlockGame {
       }
     } else if (g.phase === 2 && hpRatio <= 0.33 && g.alive) {
       g.phase = 3;
-      this.audio.playAbility('R');
+      this.audio.playAbility('R', [g.x, g.y + 3.8, g.z]);
       this.spawnBurstParticles(g.x, g.y + 3.8, g.z, [1.0, 0.28, 0.22], 48, 13.0, 0.34);
       this.addFloatingText(g.x, g.y + 5.6, g.z - 2, 'ФАЗА III: ПОЛНАЯ ВЫПЛАТА!', '#ff5c4d', 1.55);
       if (this.lore) {
@@ -867,7 +867,7 @@ class DeadlockGame {
     g.hp = 0;
     this.victory = true;
     this.victoryTime = this.matchTime;
-    this.audio.playGuardianExplosion();
+    this.audio.playGuardianExplosion([g.x, g.y + 3.2, g.z]);
 
     this.spawnBurstParticles(g.x, g.y + 3.2, g.z, [1.0, 0.78, 0.25], 65, 14.0, 0.42);
     this.spawnBurstParticles(g.x, g.y + 4.5, g.z, [0.75, 0.42, 1.0], 40, 12.0, 0.36);
@@ -963,9 +963,8 @@ class DeadlockGame {
     const p = this.player;
     if (p.qCd > 0) return false;
     p.qCd = 5.5 * p.cdMult;
-    this.audio.playAbility('Q');
-
     const muzzle = this.getMuzzlePos();
+    this.audio.playAbility('Q', muzzle);
     const baseYaw = p.yaw;
     const dmg = 58 * p.spiritMult;
 
@@ -1017,7 +1016,7 @@ class DeadlockGame {
     if (enemies.length === 0 || Math.hypot(enemies[0].x - p.x, enemies[0].z - p.z) > 34) return false;
 
     p.eCd = 7.0 * p.cdMult;
-    this.audio.playAbility('E');
+    this.audio.playAbility('E', [enemies[0].x, (enemies[0].y || 0) + 1.3, enemies[0].z]);
 
     let prevPos = this.getMuzzlePos();
     const visited = new Set();
@@ -1061,10 +1060,9 @@ class DeadlockGame {
     const p = this.player;
     if (p.rCd > 0) return false;
     p.rCd = 16.0 * p.cdMult;
-    this.audio.playAbility('R');
-
     const cx = centerOverride ? centerOverride[0] : p.x + Math.sin(p.yaw) * 8.5;
     const cz = centerOverride ? centerOverride[1] : p.z + Math.cos(p.yaw) * 8.5;
+    this.audio.playAbility('R', [cx, 1.5, cz]);
 
     this.storms.push({
       x: Math.max(-10, Math.min(10, cx)),
@@ -1135,6 +1133,47 @@ class DeadlockGame {
     }
     if (this.atmosphere) {
       this.atmosphere.update(dt);
+    }
+
+    // 3D Audio Listener & Adaptive Noir Jazz Soundtrack
+    if (this.audio) {
+      if (typeof this.audio.updateListener === 'function') {
+        const cam = this.getCameraPose();
+        const fx = cam.target[0] - cam.eye[0];
+        const fy = cam.target[1] - cam.eye[1];
+        const fz = cam.target[2] - cam.eye[2];
+        const fl = Math.hypot(fx, fy, fz) || 1;
+        this.audio.updateListener(cam.eye, [fx / fl, fy / fl, fz / fl]);
+      }
+      if (typeof this.audio.updateMusic === 'function') {
+        const p = this.player;
+        let targetIntensity = this.victory ? 0.12 : 0.16;
+        if (!this.victory) {
+          let inSkirmish = p.recoil > 0.08 || this.storms.length > 0;
+          if (!inSkirmish) {
+            for (let i = 0; i < this.creeps.length; i++) {
+              const c = this.creeps[i];
+              if (c.team === -1 && c.hp > 0 && Math.hypot(c.x - p.x, c.z - p.z) < 24) {
+                inSkirmish = true;
+                break;
+              }
+            }
+          }
+          if (inSkirmish) targetIntensity = Math.max(targetIntensity, 0.55);
+          if (this.guardian && this.guardian.alive) {
+            const gDist = Math.hypot(this.guardian.x - p.x, this.guardian.z - p.z);
+            if (gDist < 36) {
+              if (this.guardian.phase >= 3) targetIntensity = 1.0;
+              else if (this.guardian.phase === 2) targetIntensity = 0.85;
+              else if (!this.guardian.shielded) targetIntensity = Math.max(targetIntensity, 0.68);
+            }
+          }
+        }
+        const rainRate = (this.atmosphere && this.atmosphere.weather && this.atmosphere.weather.state)
+          ? this.atmosphere.weather.state.rainRate
+          : 0.65;
+        this.audio.updateMusic(dt, targetIntensity, rainRate);
+      }
     }
   }
 
@@ -1237,7 +1276,7 @@ class DeadlockGame {
         p.vy = 0;
         if (p.pendingSlam) {
           p.pendingSlam = false;
-          this.audio.playAbility('Q');
+          this.audio.playAbility('Q', [p.x, 0.3, p.z]);
           this.spawnBurstParticles(p.x, 0.3, p.z, [1.0, 0.72, 0.22], 26, 9.5, 0.26);
           for (const c of this.creeps) {
             if (c.team === -1 && c.hp > 0 && Math.hypot(c.x - p.x, c.z - p.z) < 7.5) {
@@ -1348,6 +1387,10 @@ class DeadlockGame {
             maxAge: 0.14,
             thickness: 0.07,
           });
+          if (this.audio && typeof this.audio.playCreepShot === 'function' &&
+              Math.hypot(c.x - this.player.x, c.z - this.player.z) < 46) {
+            this.audio.playCreepShot(p1, c.team === 1);
+          }
           if (bestTarget === this.guardian) {
             this.damageGuardian(12);
           } else {
