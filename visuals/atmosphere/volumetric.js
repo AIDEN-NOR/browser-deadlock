@@ -223,6 +223,7 @@
 
       for (let i = 0; i < lamps.length; i++) {
         const sl = lamps[i];
+        if (sl.broken) continue;
         const dz = sl.z - cam[2];
         if (Math.abs(dz) > maxDist) continue;
         this._addShaft(

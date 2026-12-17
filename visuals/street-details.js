@@ -189,8 +189,17 @@
     // ---------------------------------------------------------------- animated street parts
     function dynamic(r, t, cam) {
       const gl = r.gl, game = mgr.game, dim = game.lanternDimTimer > 0;
-      for (const sl of game.streetLamps) {          // lamp bulbs (flicker during the lantern event)
+      for (const sl of game.streetLamps) {          // lamp bulbs (flicker during the lantern event; dark/sparking if shattered)
         if (Math.abs(sl.z - cam[2]) > 150) continue;
+        if (sl.broken) {
+          if (sl.sparkFlash > 0.06) {
+            const sf = sl.sparkFlash;
+            r.drawTRS('sphere', [sl.x, 5.15, sl.z], 0, [0.32, 0.38, 0.32], [0.75 * sf, 1.25 * sf, 2.2 * sf], 4);
+          } else {
+            r.drawTRS('sphere', [sl.x, 5.15, sl.z], 0, [0.22, 0.28, 0.22], [0.05, 0.05, 0.07], 0);
+          }
+          continue;
+        }
         const f = dim ? 0.25 + 0.4 * Math.abs(Math.sin(t * 18 + sl.z)) : 1 + 0.04 * Math.sin(t * 5 + sl.z);
         r.drawTRS('sphere', [sl.x, 5.15, sl.z], 0, [0.5, 0.62, 0.5], [1.5 * f, 1.05 * f, 0.5 * f], 4);
       }

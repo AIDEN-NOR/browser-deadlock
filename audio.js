@@ -583,6 +583,79 @@ class DeadlockAudio {
     osc.stop(t + 0.26);
   }
 
+  playPropBreak(kind = 'wood', pos = null) {
+    if (!this.ctx || !this.master) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    const t = this.ctx.currentTime;
+    const out = this._route(pos, 7, 62);
+    this.lastEventImpulse = Math.max(this.lastEventImpulse, 0.55);
+
+    if (kind === 'glass') {
+      // Shattering lantern glass + high-voltage arc snap
+      const freqs = [2400, 3150, 4280, 5600];
+      for (let i = 0; i < freqs.length; i++) {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freqs[i] + Math.random() * 450, t + i * 0.018);
+        osc.frequency.exponentialRampToValueAtTime(freqs[i] * 0.45, t + 0.14 + i * 0.02);
+        g.gain.setValueAtTime(0.09, t + i * 0.018);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.17 + i * 0.02);
+        osc.connect(g).connect(out);
+        osc.start(t + i * 0.018);
+        osc.stop(t + 0.2 + i * 0.02);
+      }
+      const zap = this.ctx.createOscillator();
+      const zg = this.ctx.createGain();
+      zap.type = 'sawtooth';
+      zap.frequency.setValueAtTime(620, t + 0.03);
+      zap.frequency.exponentialRampToValueAtTime(95, t + 0.24);
+      zg.gain.setValueAtTime(0.16, t + 0.03);
+      zg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+      zap.connect(zg).connect(out);
+      zap.start(t + 0.03);
+      zap.stop(t + 0.28);
+    } else if (kind === 'wood') {
+      // Hollow wooden crate splinter burst
+      const src = this.ctx.createBufferSource();
+      src.buffer = this._noiseShortBuf || this.noiseBuffer(0.24);
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(720, t);
+      bp.frequency.exponentialRampToValueAtTime(220, t + 0.22);
+      bp.Q.value = 1.6;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.42, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      src.connect(bp).connect(g).connect(out);
+      src.start(t);
+      src.stop(t + 0.26);
+
+      const thud = this.ctx.createOscillator();
+      const tg = this.ctx.createGain();
+      thud.type = 'triangle';
+      thud.frequency.setValueAtTime(175, t);
+      thud.frequency.exponentialRampToValueAtTime(52, t + 0.14);
+      tg.gain.setValueAtTime(0.28, t);
+      tg.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      thud.connect(tg).connect(out);
+      thud.start(t);
+      thud.stop(t + 0.18);
+    } else {
+      // Stone/concrete ricochet impact
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(980 + Math.random() * 420, t);
+      osc.frequency.exponentialRampToValueAtTime(240, t + 0.08);
+      g.gain.setValueAtTime(0.12, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      osc.connect(g).connect(out);
+      osc.start(t);
+      osc.stop(t + 0.1);
+    }
+  }
+
   toggleAmbient() {
     if (!this.ctx) this.init();
     if (!this.ambientStarted) {

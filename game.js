@@ -58,6 +58,9 @@ class DeadlockGame {
     this.combatFeel = typeof CursedAppleCombatFeel === 'function'
       ? new CursedAppleCombatFeel(this)
       : null;
+    this.aftermath = typeof CombatAftermath === 'function'
+      ? new CombatAftermath(this)
+      : null;
     this.atmosphere = typeof AtmosphereManager === 'function'
       ? new AtmosphereManager(this)
       : null;
@@ -426,6 +429,7 @@ class DeadlockGame {
     this.spawnCreepWave(-34, 1);
     this.spawnCreepWave(28, -1);
     if (this.combatFeel) this.combatFeel.reset();
+    if (this.aftermath) this.aftermath.reset();
   }
 
   bindInputs() {
@@ -715,6 +719,17 @@ class DeadlockGame {
       }
     }
 
+    // 4. Check Destructible Props (Crates, Streetlamps) & World Surfaces (Pillars, Walls, Asphalt)
+    let envHit = null;
+    if (this.aftermath) {
+      envHit = this.aftermath.raycastEnvironment(ray, bestT);
+      if (envHit) {
+        bestT = envHit.t;
+        hitKind = 'env';
+        hitObj = envHit;
+      }
+    }
+
     const hitPoint = [
       ray.ox + ray.dx * bestT,
       ray.oy + ray.dy * bestT,
@@ -752,6 +767,22 @@ class DeadlockGame {
       this.hitmarkerTimer = isHeadshot ? 0.2 : 0.14;
       this.hitmarkerCrit = !this.guardian.shielded;
       if (isHeadshot && this.combatFeel) this.combatFeel.onCritHit(hitPoint[0], hitPoint[1], hitPoint[2]);
+    } else if (hitKind === 'env' && envHit && this.aftermath) {
+      if (envHit.kind === 'crate') {
+        this.aftermath.damageCrate(envHit.obj, p.bulletDmg);
+        this.hitmarkerTimer = 0.11;
+        this.hitmarkerCrit = false;
+      } else if (envHit.kind === 'lamp') {
+        this.aftermath.breakLamp(envHit.obj);
+        this.hitmarkerTimer = 0.15;
+        this.hitmarkerCrit = true;
+      } else {
+        this.aftermath.addBulletMark(envHit.point, envHit.normal, envHit.kind);
+        if (this.audio && typeof this.audio.playPropBreak === 'function') {
+          this.audio.playPropBreak('impact', envHit.point);
+        }
+      }
+      this.aftermath.disturbArea(hitPoint[0], hitPoint[2], 3.2, 3.0);
     }
     if (this.combatFeel) this.combatFeel.addShake(0.055);
 
@@ -767,6 +798,7 @@ class DeadlockGame {
     this.player.orbsSecured++;
     this.audio.playSoulSecure([orb.x, orb.y, orb.z]);
     this.spawnBurstParticles(orb.x, orb.y, orb.z, [1.0, 0.82, 0.26], 20, 8.0, 0.24);
+    if (this.aftermath) this.aftermath.addBloodGoldSplash(orb.x, orb.z, true, 1.15);
     this.addFloatingText(orb.x, orb.y + 0.5, orb.z, `+${orb.value} ДУШ!`, '#ffd56b', 1.35);
   }
 
@@ -786,6 +818,7 @@ class DeadlockGame {
       });
     }
     this.spawnBurstParticles(orb.x, orb.y, orb.z, [1.0, 0.24, 0.22], 18, 7.2, 0.22);
+    if (this.aftermath) this.aftermath.addBloodGoldSplash(orb.x, orb.z, false, 1.0);
     this.addFloatingText(orb.x, orb.y + 0.5, orb.z, 'ЗАДЕНАЕНО!', '#ff5252', 1.35);
     this.speakHeroQuote(0.4);
   }
@@ -803,6 +836,7 @@ class DeadlockGame {
     if (creep.hp <= 0) {
       this.spawnBurstParticles(creep.x, creep.y + 1.1, creep.z,
         creep.team === -1 ? [1.0, 0.42, 0.22] : [0.28, 0.92, 0.82], 16, 7.0, 0.22);
+      if (this.aftermath) this.aftermath.addBloodGoldSplash(creep.x, creep.z, creep.team === -1, 1.1);
       if (creep.team === -1 && fromPlayer) {
         this.player.creepsKilled++;
         this.player.souls += 35;
@@ -871,6 +905,10 @@ class DeadlockGame {
 
     this.spawnBurstParticles(g.x, g.y + 3.2, g.z, [1.0, 0.78, 0.25], 65, 14.0, 0.42);
     this.spawnBurstParticles(g.x, g.y + 4.5, g.z, [0.75, 0.42, 1.0], 40, 12.0, 0.36);
+    if (this.aftermath) {
+      this.aftermath.addPyroScorch(g.x, g.z, 5.5);
+      this.aftermath.triggerBlast(g.x, g.z, 18.0, 100);
+    }
 
     // Cascade of 20 golden Soul Orbs!
     for (let i = 0; i < 20; i++) {
@@ -985,6 +1023,11 @@ class DeadlockGame {
 
     // Hit enemies in frontal pyromancy cone & apply burning DoT!
     const fx = Math.sin(baseYaw), fz = Math.cos(baseYaw);
+    if (this.aftermath) {
+      this.aftermath.addPyroScorch(p.x + fx * 6.5, p.z + fz * 6.5, 2.5);
+      this.aftermath.addPyroScorch(p.x + fx * 13.5, p.z + fz * 13.5, 3.0);
+      this.aftermath.triggerBlast(p.x + fx * 9.0, p.z + fz * 9.0, 9.5, dmg);
+    }
     for (const c of this.creeps) {
       if (c.team !== -1 || c.hp <= 0) continue;
       const vx = c.x - p.x, vz = c.z - p.z;
@@ -1029,6 +1072,7 @@ class DeadlockGame {
       const nextPos = [current.x, (current.y || 0) + 1.3, current.z];
       this.addJaggedLightning(prevPos, nextPos, [0.72, 0.46, 1.0], 0.38);
       this.spawnBurstParticles(nextPos[0], nextPos[1], nextPos[2], [0.76, 0.52, 1.0], 12, 6.5, 0.2);
+      if (this.aftermath) this.aftermath.addLightningChar(current.x, current.z, 1.3);
 
       if (current.isGuardian) {
         this.damageGuardian(dmg);
@@ -1104,6 +1148,7 @@ class DeadlockGame {
     this.updateSoulOrbs(dt);
     this.updateStormsAndEffects(dt);
     if (this.combatFeel) this.combatFeel.update(dt);
+    if (this.aftermath) this.aftermath.update(dt);
 
     // Narrative subtitle timer
     if (this.activeNarrative) {
@@ -1278,6 +1323,10 @@ class DeadlockGame {
           p.pendingSlam = false;
           this.audio.playAbility('Q', [p.x, 0.3, p.z]);
           this.spawnBurstParticles(p.x, 0.3, p.z, [1.0, 0.72, 0.22], 26, 9.5, 0.26);
+          if (this.aftermath) {
+            this.aftermath.addPyroScorch(p.x, p.z, 3.2);
+            this.aftermath.triggerBlast(p.x, p.z, 7.5, 55);
+          }
           for (const c of this.creeps) {
             if (c.team === -1 && c.hp > 0 && Math.hypot(c.x - p.x, c.z - p.z) < 7.5) {
               this.damageCreep(c, 68 * p.spiritMult, true, '💥 ');
@@ -1500,6 +1549,10 @@ class DeadlockGame {
         const sz = st.z + Math.sin(ang) * rad;
         this.addJaggedLightning([sx, 12.5, sz], [sx, 0.2, sz], [0.82, 0.55, 1.0], 0.24);
         this.spawnBurstParticles(sx, 0.3, sz, [0.85, 0.58, 1.0], 8, 6.0, 0.2);
+        if (this.aftermath) {
+          this.aftermath.addLightningChar(sx, sz, 1.55);
+          this.aftermath.triggerBlast(sx, sz, 3.4, 34);
+        }
 
         const p = this.player;
         if (this.selectedHeroId === 'sister_sulfur' && Math.hypot(p.x - st.x, p.z - st.z) <= st.radius) {
@@ -1601,13 +1654,14 @@ class DeadlockGame {
     // Nearest 2 Eternal Streetlamps cast real warm amber pools onto the wet street
     const lampDim = this.lanternDimTimer > 0 ? (0.35 + 0.35 * Math.abs(Math.sin(this.time * 18))) : 1.0;
     const nearLamps = this.streetLamps
-      .slice()
+      .filter(sl => !sl.broken)
       .sort((a, b) => Math.hypot(a.x - this.player.x, a.z - this.player.z) - Math.hypot(b.x - this.player.x, b.z - this.player.z));
     for (let i = 0; i < Math.min(2, nearLamps.length); i++) {
       const sl = nearLamps[i];
       r.addPointLight(sl.x * 0.92, 4.9, sl.z, 17.5, 1.0 * lampDim, 0.72 * lampDim, 0.34 * lampDim);
     }
 
+    if (this.aftermath) this.aftermath.injectLights(r);
     if (this.atmosphere) this.atmosphere.injectLights(r);
 
     this.postProcess?.beginScene(); // The shadow pass restores this framebuffer.
@@ -1622,6 +1676,7 @@ class DeadlockGame {
     this.renderCreeps3D(r);
     if (!window.CityArt?.guardian?.(r, this)) this.renderGuardian3D(r);
     this.renderEffects3D(r);
+    if (this.aftermath) this.aftermath.render(r);
     if (this.combatFeel) this.combatFeel.render3D(r);
     if (this.atmosphere) this.atmosphere.render(r);
     if (this.postProcess) this.postProcess.render(this.time);
