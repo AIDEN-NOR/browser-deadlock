@@ -51,6 +51,7 @@ class DeadlockGame {
     ]);
     this.sensitivity = 1;
     this.showMap = true;
+    this.visuals = window.CAVisuals?.Manager ? new window.CAVisuals.Manager(this) : null;
     this.buildWorldGeometry();
     this.applyDistrictAtmosphere();
     this.resetMatch();
@@ -144,7 +145,7 @@ class DeadlockGame {
       });
     }
 
-    this.registerWorldLOD();
+    if (!this.visuals) this.registerWorldLOD();
   }
 
   getHeroData() {
@@ -180,6 +181,10 @@ class DeadlockGame {
         this.neonSigns[i].text = dist.signs[i];
       }
     }
+    if (this.visuals) {
+      this.visuals.setDistrict(dist);
+      this.registerWorldLOD();
+    }
   }
 
   pushNarrative(speaker, text, color = '#e8c478', duration = 4.8) {
@@ -200,10 +205,11 @@ class DeadlockGame {
   registerWorldLOD() {
     if (!this.lod) return;
     this.lod.clear();
+    this.visuals?.registerLOD(this.lod);
     const dummyLevels = { high: 'box', mid: 'box', low: 'box' };
 
     // 1940s NY Brick Tenements (high: body + cornice + roof tower, mid: body + cornice, low: body)
-    for (const b of this.buildings) {
+    for (const b of (this.visuals?.ready ? [] : this.buildings)) {
       this.lod.register({
         position: [b.x, b.y, b.z],
         radius: Math.hypot(b.w * 0.5, b.h * 0.5, b.d * 0.5) + 2.5,
@@ -222,7 +228,7 @@ class DeadlockGame {
     }
 
     // Neon Sign Boards (high/mid: backing + glowing sign, low: glowing sign only)
-    for (const ns of this.neonSigns) {
+    for (const ns of (this.visuals?.ready ? [] : this.neonSigns)) {
       this.lod.register({
         position: [ns.x, ns.y, ns.z],
         radius: 3.4,
@@ -272,7 +278,7 @@ class DeadlockGame {
     }
 
     // Vintage Streetlamps (high/mid: pole + bulb, low: glowing bulb only)
-    for (const sl of this.streetLamps) {
+    for (const sl of (this.visuals?.ready ? [] : this.streetLamps)) {
       this.lod.register({
         position: [sl.x, 2.8, sl.z],
         radius: 3.2,
@@ -289,6 +295,7 @@ class DeadlockGame {
   }
 
   resetMatch() {
+    this.visuals?.chars?.reset();
     this.time = 0;
     this.matchTime = 0;
     this.victory = false;
@@ -1567,7 +1574,8 @@ class DeadlockGame {
     // Occult Moon + Soft Lunar Halo & Distant 1949 Art-Deco NY Skyline with Spires
     r.drawTRS('sphere', [-28, 52, 145], 0, [15, 15, 15], [1.0, 0.88, 0.62], 4);
     r.drawTRS('sphere', [-28, 52, 146], 0, [24, 24, 24], [1.0, 0.76, 0.44, 0.14], 4);
-    for (let i = -4; i <= 4; i++) {
+    if (this.visuals?.ready) this.visuals.drawBackdrop(r);
+    else for (let i = -4; i <= 4; i++) {
       const h = 44 + Math.abs(i * 11) % 28;
       const sx = i * 16;
       const sz = 132 + (i % 2) * 10;
@@ -1604,8 +1612,9 @@ class DeadlockGame {
       this.lod.update(r.camPos, r.vpMat);
       this.lod.draw(r);
     } else {
+      this.visuals?.drawStaticNoLOD(r);
       // 1940s NY Brick Tenements
-      for (const b of this.buildings) {
+      for (const b of (this.visuals?.ready ? [] : this.buildings)) {
         r.drawTRS('box', [b.x, b.y, b.z], 0, [b.w, b.h, b.d], b.col, 1);
         // Stone cornice trim
         r.drawTRS('box', [b.x, b.h + 0.25, b.z], 0, [b.w + 0.5, 0.5, b.d + 0.4], [0.22, 0.20, 0.22], 3);
@@ -1615,7 +1624,7 @@ class DeadlockGame {
       }
 
       // Neon Sign Boards
-      for (const ns of this.neonSigns) {
+      for (const ns of (this.visuals?.ready ? [] : this.neonSigns)) {
         r.drawTRS('box', [ns.x, ns.y, ns.z], 0, [0.45, 1.45, 5.4], [0.08, 0.08, 0.12], 0);
         r.drawTRS('box', [ns.x - ns.side * 0.26, ns.y, ns.z], 0, [0.14, 1.15, 5.0], ns.col, 4);
       }
@@ -1636,11 +1645,13 @@ class DeadlockGame {
       }
 
       // Vintage Streetlamps
-      for (const sl of this.streetLamps) {
+      for (const sl of (this.visuals?.ready ? [] : this.streetLamps)) {
         r.drawTRS('cylinder', [sl.x, 2.5, sl.z], 0, [0.22, 5.0, 0.22], [0.14, 0.15, 0.18], 0);
         r.drawTRS('sphere', [sl.x, 5.15, sl.z], 0, [0.68, 0.68, 0.68], [1.0, 0.76, 0.38], 4);
       }
     }
+
+    this.visuals?.drawDynamic(r);
 
     // Volumetric light cones under Eternal Streetlamps
     const lampAlpha = this.lanternDimTimer > 0 ? 0.06 : 0.14;
@@ -1676,6 +1687,7 @@ class DeadlockGame {
   }
 
   renderHero3D(r, x, y, z, yaw, scale = 1.0) {
+    if (this.visuals?.drawHero(r, x, y, z, yaw)) return;
     const p = this.player;
     const heroData = this.getHeroData();
     const coatCol = heroData ? heroData.coatColor : [0.09, 0.10, 0.16];
@@ -1742,6 +1754,7 @@ class DeadlockGame {
   }
 
   renderCreeps3D(r) {
+    if (this.visuals?.drawCreeps(r, this.creeps)) return;
     for (const c of this.creeps) {
       const isAlly = c.team === 1;
       const bodyCol = isAlly ? [0.20, 0.34, 0.36] : [0.38, 0.17, 0.16];

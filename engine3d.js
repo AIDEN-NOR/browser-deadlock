@@ -56,15 +56,23 @@ class CursedApple3D {
     const vsSource = `
       attribute vec3 aPos;
       attribute vec3 aNorm;
+      attribute vec4 aCol;
+      attribute vec2 aMat;
       uniform mat4 uVP;
       uniform mat4 uModel;
       varying vec3 vWorldPos;
       varying vec3 vLocalPos;
       varying vec3 vNorm;
+      varying vec4 vCol;
+      varying vec2 vMat;
+      varying vec3 vLocalNorm;
       void main() {
         vec4 wp = uModel * vec4(aPos, 1.0);
         vWorldPos = wp.xyz;
         vLocalPos = aPos;
+        vCol = aCol;
+        vMat = aMat;
+        vLocalNorm = aNorm;
         vNorm = normalize(mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz) * aNorm);
         gl_Position = uVP * wp;
       }
@@ -75,7 +83,12 @@ class CursedApple3D {
       varying vec3 vWorldPos;
       varying vec3 vLocalPos;
       varying vec3 vNorm;
+      varying vec4 vCol;
+      varying vec2 vMat;
+      varying vec3 vLocalNorm;
 
+      uniform sampler2D uAtlas;
+      uniform vec4 uAtlasRect;
       uniform vec4 uColor;
       uniform int uMatType;
       uniform vec3 uCamPos;
@@ -145,6 +158,31 @@ class CursedApple3D {
           return;
         }
 
+        // Material 12: Neon sign panel textured from the sign atlas (faces +-X / +-Z)
+        if (uMatType == 12) {
+          vec3 ln = vLocalNorm;
+          vec3 scol = base * 0.10;
+          float glowA = 0.0;
+          bool front = false;
+          vec2 suv = vec2(0.5, 0.5 - vLocalPos.y);
+          if (abs(ln.x) > 0.5) { suv.x = ln.x > 0.0 ? 0.5 - vLocalPos.z : 0.5 + vLocalPos.z; front = true; }
+          else if (abs(ln.z) > 0.5) { suv.x = ln.z > 0.0 ? 0.5 + vLocalPos.x : 0.5 - vLocalPos.x; front = true; }
+          if (front) {
+            vec4 t = texture2D(uAtlas, uAtlasRect.xy + clamp(suv, 0.004, 0.996) * uAtlasRect.zw);
+            scol = mix(scol, t.rgb * 1.35, t.a);
+            glowA = t.a;
+          }
+          float sh = hash21(vec2(uAtlasRect.x * 37.0 + floor(uTime * 0.8), uAtlasRect.y * 91.0));
+          float sflick = 0.94 + 0.06 * sin(uTime * 7.0 + uAtlasRect.x * 40.0);
+          sflick *= 1.0 - 0.7 * step(0.985, sh);
+          scol *= mix(1.0, sflick, glowA);
+          float sd = length(uCamPos - vWorldPos);
+          float sfog = clamp(exp(-sd * 0.0040), 0.0, 1.0);
+          vec3 sfogCol = mix(uFogNear, uFogFar, clamp((vWorldPos.z + 90.0) / 200.0, 0.0, 1.0));
+          gl_FragColor = vec4(mix(sfogCol, scol, sfog), alpha);
+          return;
+        }
+
         // Material 4: Pure Emissive / Neon / Shield / Beam
         if (uMatType == 4) {
           float fres = 1.0 - abs(dot(N, V));
@@ -159,9 +197,12 @@ class CursedApple3D {
         float specPower = 24.0;
         float specStrength = 0.22;
         vec3 windowGlow = vec3(0.0);
+        float emissive = 0.0;
+        float flickerOn = 0.0;
+        float rimBoost = 1.0;
 
         // Material 1: 1940s NY Brick Tenement + Lit Art-Deco Windows + Ground AO
-        if (uMatType == 1) {
+        if (uMatType == 1 || uMatType == 11) {
           vec2 uv = (abs(N.x) > 0.5) ? vWorldPos.zy : vWorldPos.xy;
           vec2 brickUV = uv * vec2(1.4, 2.8);
           brickUV.x += step(1.0, mod(brickUV.y, 2.0)) * 0.5;
@@ -175,7 +216,7 @@ class CursedApple3D {
           base *= mix(0.58, 1.0, groundAO);
           specStrength = 0.14;
 
-          if (abs(N.y) < 0.3 && vWorldPos.y > 2.6) {
+          if (uMatType == 1 && abs(N.y) < 0.3 && vWorldPos.y > 2.6) {
             vec2 cell = vec2(uv.x * 0.36, (vWorldPos.y - 2.2) * 0.31);
             vec2 cf = fract(cell);
             vec2 cid = floor(cell);
@@ -251,6 +292,17 @@ class CursedApple3D {
           float envBand = 0.5 + 0.5 * sin(N.y * 5.0 + vWorldPos.z * 0.15);
           base *= (0.88 + 0.24 * envBand);
         }
+        // Material 9: Vertex-coloured batched geometry (a = emissive, 1..2 = flickering emissive)
+        else if (uMatType == 9) {
+          base = vCol.rgb * uColor.rgb;
+          flickerOn = step(1.0, vCol.a);
+          emissive = clamp(vCol.a - flickerOn, 0.0, 1.0);
+          specStrength = vMat.x;
+          specPower = max(vMat.y * 100.0, 2.0);
+          rimBoost = 1.7;
+          float gao = smoothstep(0.0, 1.6, vWorldPos.y);
+          base *= mix(0.80, 1.0, gao);
+        }
 
         // Directional Moonlight + Warm Bounce + Blinn-Phong Specular
         vec3 Ldir = normalize(vec3(-0.42, 0.82, -0.38));
@@ -263,7 +315,7 @@ class CursedApple3D {
 
         // Subtle Rim Light for Silhouette Clarity
         float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-        lit += vec3(0.24, 0.30, 0.48) * rim * 0.55;
+        lit += vec3(0.24, 0.30, 0.48) * rim * 0.55 * rimBoost;
 
         // Dynamic Point Lights (Diffuse + Specular)
         for (int i = 0; i < 8; i++) {
@@ -283,6 +335,15 @@ class CursedApple3D {
         }
 
         lit += windowGlow;
+        if (emissive > 0.001) {
+          float fl = 1.0;
+          if (flickerOn > 0.5) {
+            float cell = hash21(floor(vWorldPos.xz * 0.9) + floor(vWorldPos.y * 0.6) * 7.0);
+            fl = 0.95 + 0.05 * sin(uTime * 2.6 + cell * 40.0);
+            fl *= 1.0 - 0.85 * step(0.993, hash21(vec2(cell * 91.0, floor(uTime * 0.7))));
+          }
+          lit = mix(lit, base * fl, emissive);
+        }
 
         // Sweeping Code-Blueprint Wave Effect (for Director showcase)
         float waveDist = abs(vWorldPos.z - uWireWaveZ);
@@ -296,6 +357,7 @@ class CursedApple3D {
         // Atmospheric Cursed-Apple Evening Fog (district-tinted)
         float dist = length(uCamPos - vWorldPos);
         float fog = clamp(exp(-dist * 0.0078), 0.0, 1.0);
+        fog = mix(fog, clamp(exp(-dist * 0.0042), 0.0, 1.0), emissive);
         vec3 fogCol = mix(uFogNear, uFogFar, clamp((vWorldPos.z + 90.0) / 200.0, 0.0, 1.0));
         vec3 finalCol = mix(fogCol, lit, fog);
 
@@ -323,6 +385,10 @@ class CursedApple3D {
     this.locs = {
       aPos: gl.getAttribLocation(prog, 'aPos'),
       aNorm: gl.getAttribLocation(prog, 'aNorm'),
+      aCol: gl.getAttribLocation(prog, 'aCol'),
+      aMat: gl.getAttribLocation(prog, 'aMat'),
+      uAtlas: gl.getUniformLocation(prog, 'uAtlas'),
+      uAtlasRect: gl.getUniformLocation(prog, 'uAtlasRect'),
       uVP: gl.getUniformLocation(prog, 'uVP'),
       uModel: gl.getUniformLocation(prog, 'uModel'),
       uColor: gl.getUniformLocation(prog, 'uColor'),
@@ -337,6 +403,79 @@ class CursedApple3D {
       uLightPos: gl.getUniformLocation(prog, 'uLightPos[0]'),
       uLightCol: gl.getUniformLocation(prog, 'uLightCol[0]'),
     };
+
+    // Default 1x1 white atlas on texture unit 2 (replaced by setAtlas)
+    this.atlasTex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.uniform1i(this.locs.uAtlas, 2);
+    gl.uniform4f(this.locs.uAtlasRect, 0, 0, 1, 1);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  // Upload a 2D canvas as the neon sign atlas (texture unit 2, mip-mapped)
+  setAtlas(canvas) {
+    const gl = this.gl;
+    const prevFlip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
+    gl.useProgram(this.prog);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, prevFlip);
+    gl.uniform1i(this.locs.uAtlas, 2);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  // Batched vertex-coloured mesh: positions, normals, rgba (a = emissive), material (spec, power/100)
+  createBatchMesh(pos, nor, col, mat, idx) {
+    const gl = this.gl;
+    const mk = (data, target) => {
+      const b = gl.createBuffer();
+      gl.bindBuffer(target, b);
+      gl.bufferData(target, data, gl.STATIC_DRAW);
+      return b;
+    };
+    return {
+      vboPos: mk(new Float32Array(pos), gl.ARRAY_BUFFER),
+      vboNorm: mk(new Float32Array(nor), gl.ARRAY_BUFFER),
+      vboCol: mk(new Float32Array(col), gl.ARRAY_BUFFER),
+      vboMat: mk(new Float32Array(mat), gl.ARRAY_BUFFER),
+      ibo: mk(new Uint16Array(idx), gl.ELEMENT_ARRAY_BUFFER),
+      count: idx.length,
+    };
+  }
+
+  deleteBatchMesh(m) {
+    if (!m) return;
+    const gl = this.gl;
+    [m.vboPos, m.vboNorm, m.vboCol, m.vboMat, m.ibo].forEach(b => b && gl.deleteBuffer(b));
+    if (this.boundMesh === m) this.boundMesh = null;
+  }
+
+  // Draw a batched mesh (material 9) with an optional model matrix and colour tint
+  drawBatchMesh(m, model, tint, matType = 9) {
+    const gl = this.gl;
+    this.bindMeshObj(m);
+    gl.uniformMatrix4fv(this.locs.uModel, false, model || CursedApple3D.identity);
+    if (tint) gl.uniform4f(this.locs.uColor, tint[0], tint[1], tint[2], tint[3] !== undefined ? tint[3] : 1.0);
+    else gl.uniform4f(this.locs.uColor, 1, 1, 1, 1);
+    gl.uniform1i(this.locs.uMatType, matType);
+    gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
+  }
+
+  // Textured neon sign panel (box faces +-X / +-Z carry the atlas rect)
+  drawSign(pos, rotY, scale, rect, tint) {
+    this.gl.uniform4f(this.locs.uAtlasRect, rect[0], rect[1], rect[2], rect[3]);
+    this.drawTRS('box', pos, rotY, scale, tint || [0.4, 0.4, 0.45, 1], 12);
   }
 
   createMesh(positions, normals, indices) {
@@ -507,7 +646,8 @@ class CursedApple3D {
     gl.clearColor(this.fogNearCol[0], this.fogNearCol[1], this.fogNearCol[2], 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-    CursedApple3D.mat4Perspective(this.projMat, this.fov, this.width / this.height, 0.25, 290.0);
+    this.boundMesh = null;
+    CursedApple3D.mat4Perspective(this.projMat, this.fov, this.width / this.height, 0.25, 360.0);
     CursedApple3D.mat4LookAt(this.viewMat, this.camPos, this.camTarget, [0, 1, 0]);
     CursedApple3D.mat4Mul(this.vpMat, this.projMat, this.viewMat);
 
@@ -525,10 +665,25 @@ class CursedApple3D {
   }
 
   bindMesh(name) {
+    return this.bindMeshObj(this.meshes[name] || this.meshes.box);
+  }
+
+  bindMeshObj(m) {
     const gl = this.gl;
-    const m = this.meshes[name] || this.meshes.box;
     if (this.boundMesh === m) return m;
     this.boundMesh = m;
+    const L = this.locs;
+    if (m.vboCol) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.vboCol);
+      gl.enableVertexAttribArray(L.aCol);
+      gl.vertexAttribPointer(L.aCol, 4, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.vboMat);
+      gl.enableVertexAttribArray(L.aMat);
+      gl.vertexAttribPointer(L.aMat, 2, gl.FLOAT, false, 0, 0);
+    } else {
+      if (L.aCol >= 0) { gl.disableVertexAttribArray(L.aCol); gl.vertexAttrib4f(L.aCol, 1, 1, 1, 0); }
+      if (L.aMat >= 0) { gl.disableVertexAttribArray(L.aMat); gl.vertexAttrib2f(L.aMat, 0.2, 0.24); }
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, m.vboPos);
     gl.enableVertexAttribArray(this.locs.aPos);
     gl.vertexAttribPointer(this.locs.aPos, 3, gl.FLOAT, false, 0, 0);
@@ -634,6 +789,7 @@ class CursedApple3D {
 }
 
 CursedApple3D.tempMat = new Float32Array(16);
+CursedApple3D.identity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
 CursedApple3D.mat4Perspective = function(out, fovy, aspect, near, far) {
   const f = 1.0 / Math.tan(fovy / 2);

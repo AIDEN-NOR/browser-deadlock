@@ -1,0 +1,40 @@
+<!doctype html><meta charset="utf-8"><title>City WebGL smoke test</title>
+<pre id="result">Starting</pre><canvas id="world" width="640" height="360"></canvas>
+<canvas id="hud" width="640" height="360"></canvas>
+<script src="../../lore_data.js"></script>
+<script src="../../audio.js"></script>
+<script src="../../engine3d.js"></script>
+<script src="../../lod.js"></script>
+<script src="../../postprocess.js"></script>
+<script src="../../combat_feel.js"></script>
+<script src="../../visuals/environment.js"></script>
+<script src="../../visuals/animations.js"></script>
+<script src="../../visuals/weapons.js"></script>
+<script src="../../visuals/characters.js"></script>
+<script src="../../visuals/buildings.js"></script>
+<script src="../../visuals/street-details.js"></script>
+<script src="../../visuals/guardian.js"></script>
+<script src="../../game.js"></script>
+<script src="../../director.js"></script>
+<script>
+const result = document.getElementById('result');
+try {
+  const game = new DeadlockGame(document.querySelector('#world'), document.querySelector('#hud'), new DeadlockAudio());
+  game.resize(640, 360);
+  const gl = game.renderer.gl;
+  for (const [i, district] of game.lore.districts.entries()) {
+    game.setDistrict(district.id);
+    game.setHero(game.lore.heroes[i % game.lore.heroes.length].id);
+    game.render();
+    game.keys.KeyW = true;
+    game.update(0.033);
+    game.render();
+    const chars = game.visuals.chars;
+    if (!chars.heroState || !chars.creepMap.size || !game.visuals.recs.length || !game.visuals.chunks.length) throw Error('Missing visuals');
+    const error = gl.getError();
+    if (error || gl.isContextLost()) throw Error('WebGL ' + error);
+    result.textContent += ' ' + district.id;
+  }
+  result.textContent += ' PASS';
+} catch (e) { result.textContent += ' FAIL ' + e.stack; }
+</script>
