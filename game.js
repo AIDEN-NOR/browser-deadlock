@@ -6,6 +6,21 @@ class DeadlockGame {
     this.ctx = hudCanvas.getContext('2d');
     this.audio = audio;
     this.renderer = new CursedApple3D(glCanvas);
+    this.lod = typeof CursedAppleLOD === 'function'
+      ? new CursedAppleLOD({ defaultDistances: [45, 95], frustumCull: true, lodEnabled: true, hysteresis: 0.1 })
+      : null;
+    this.postProcess = typeof CursedApplePostProcess === 'function'
+      ? new CursedApplePostProcess(glCanvas, this.renderer.gl, {
+          bloomStrength: 0.72,
+          bloomThreshold: 0.72,
+          bloomRadius: 2.2,
+          exposure: 1.04,
+          vignette: 0.28,
+          chroma: 0.0014,
+          grain: 0.018,
+          enabled: true,
+        })
+      : null;
 
     this.width = glCanvas.width;
     this.height = glCanvas.height;
@@ -38,6 +53,7 @@ class DeadlockGame {
     this.hudCanvas.width = w;
     this.hudCanvas.height = h;
     this.renderer.resize(w, h);
+    if (this.postProcess) this.postProcess.resize(w, h);
   }
 
   buildWorldGeometry() {
@@ -99,6 +115,99 @@ class DeadlockGame {
     for (let z = -76; z <= 68; z += 18) {
       this.streetLamps.push({ x: -11.4, z });
       this.streetLamps.push({ x: 11.4, z });
+    }
+
+    this.registerWorldLOD();
+  }
+
+  registerWorldLOD() {
+    if (!this.lod) return;
+    this.lod.clear();
+    const dummyLevels = { high: 'box', mid: 'box', low: 'box' };
+
+    // 1940s NY Brick Tenements (high: body + cornice + roof tower, mid: body + cornice, low: body)
+    for (const b of this.buildings) {
+      this.lod.register({
+        position: [b.x, b.y, b.z],
+        radius: Math.hypot(b.w * 0.5, b.h * 0.5, b.d * 0.5) + 2.5,
+        levels: dummyLevels,
+        distances: [55, 115],
+        onDraw: (r, _obj, level) => {
+          r.drawTRS('box', [b.x, b.y, b.z], 0, [b.w, b.h, b.d], b.col, 1);
+          if (level !== 'low') {
+            r.drawTRS('box', [b.x, b.h + 0.25, b.z], 0, [b.w + 0.5, 0.5, b.d + 0.4], [0.22, 0.20, 0.22], 3);
+          }
+          if (level === 'high' && b.roofTower) {
+            r.drawTRS('cylinder', [b.x - b.side * 1.8, b.h + 2.2, b.z], 0, [2.2, 2.8, 2.2], [0.24, 0.16, 0.13], 0);
+          }
+        },
+      });
+    }
+
+    // Neon Sign Boards (high/mid: backing + glowing sign, low: glowing sign only)
+    for (const ns of this.neonSigns) {
+      this.lod.register({
+        position: [ns.x, ns.y, ns.z],
+        radius: 3.4,
+        levels: dummyLevels,
+        distances: [48, 100],
+        onDraw: (r, _obj, level) => {
+          if (level !== 'low') {
+            r.drawTRS('box', [ns.x, ns.y, ns.z], 0, [0.45, 1.45, 5.4], [0.08, 0.08, 0.12], 0);
+          }
+          r.drawTRS('box', [ns.x - ns.side * 0.26, ns.y, ns.z], 0, [0.14, 1.15, 5.0], ns.col, 4);
+        },
+      });
+    }
+
+    // Stone Cover Pillars (high/mid: column + cap, low: column only)
+    for (const pil of this.pillars) {
+      this.lod.register({
+        position: [pil.x, pil.h * 0.5, pil.z],
+        radius: Math.hypot(pil.r * 1.2, pil.h * 0.5) + 0.6,
+        levels: dummyLevels,
+        distances: [45, 95],
+        onDraw: (r, _obj, level) => {
+          r.drawTRS('cylinder', [pil.x, pil.h * 0.5, pil.z], 0, [pil.r * 1.85, pil.h, pil.r * 1.85], [0.30, 0.28, 0.31], 3);
+          if (level !== 'low') {
+            r.drawTRS('box', [pil.x, pil.h + 0.25, pil.z], 0, [pil.r * 2.3, 0.5, pil.r * 2.3], [0.34, 0.31, 0.34], 3);
+          }
+        },
+      });
+    }
+
+    // Overhead Transit Gantries & Mid-Lane Stone Arch Bridge
+    for (const ar of this.arches) {
+      this.lod.register({
+        position: [0, 5.4, ar.z],
+        radius: 14.5,
+        levels: dummyLevels,
+        distances: [55, 115],
+        onDraw: (r, _obj, level) => {
+          r.drawTRS('box', [-11.5, 5.2, ar.z], 0, [1.5, 10.4, 1.8], [0.26, 0.24, 0.28], 3);
+          r.drawTRS('box', [11.5, 5.2, ar.z], 0, [1.5, 10.4, 1.8], [0.26, 0.24, 0.28], 3);
+          r.drawTRS('box', [0, 10.1, ar.z], 0, [24.5, 1.1, ar.isBridge ? 5.2 : 1.4], [0.28, 0.25, 0.29], 3);
+          if (level !== 'low') {
+            r.drawTRS('cylinder', [0, 9.35, ar.z], 0, [0.35, 1.4, 0.35], [0.72, 0.55, 0.24], 0);
+          }
+        },
+      });
+    }
+
+    // Vintage Streetlamps (high/mid: pole + bulb, low: glowing bulb only)
+    for (const sl of this.streetLamps) {
+      this.lod.register({
+        position: [sl.x, 2.8, sl.z],
+        radius: 3.2,
+        levels: dummyLevels,
+        distances: [40, 88],
+        onDraw: (r, _obj, level) => {
+          if (level !== 'low') {
+            r.drawTRS('cylinder', [sl.x, 2.5, sl.z], 0, [0.22, 5.0, 0.22], [0.14, 0.15, 0.18], 0);
+          }
+          r.drawTRS('sphere', [sl.x, 5.15, sl.z], 0, [0.68, 0.68, 0.68], [1.0, 0.76, 0.38], 4);
+        },
+      });
     }
   }
 
@@ -1181,6 +1290,7 @@ class DeadlockGame {
     this.renderCreeps3D(r);
     this.renderGuardian3D(r);
     this.renderEffects3D(r);
+    if (this.postProcess) this.postProcess.render(this.time);
     this.renderHud2D();
   }
 
@@ -1205,41 +1315,46 @@ class DeadlockGame {
       r.drawTRS('box', [0, 0.25 + step * 0.42, 72 + step * 2.6], 0, [18 - step * 1.4, 0.45, 12], [0.28, 0.24, 0.26], 3);
     }
 
-    // 1940s NY Brick Tenements
-    for (const b of this.buildings) {
-      r.drawTRS('box', [b.x, b.y, b.z], 0, [b.w, b.h, b.d], b.col, 1);
-      // Stone cornice trim
-      r.drawTRS('box', [b.x, b.h + 0.25, b.z], 0, [b.w + 0.5, 0.5, b.d + 0.4], [0.22, 0.20, 0.22], 3);
-      if (b.roofTower) {
-        r.drawTRS('cylinder', [b.x - b.side * 1.8, b.h + 2.2, b.z], 0, [2.2, 2.8, 2.2], [0.24, 0.16, 0.13], 0);
+    if (this.lod) {
+      this.lod.update(r.camPos, r.vpMat);
+      this.lod.draw(r);
+    } else {
+      // 1940s NY Brick Tenements
+      for (const b of this.buildings) {
+        r.drawTRS('box', [b.x, b.y, b.z], 0, [b.w, b.h, b.d], b.col, 1);
+        // Stone cornice trim
+        r.drawTRS('box', [b.x, b.h + 0.25, b.z], 0, [b.w + 0.5, 0.5, b.d + 0.4], [0.22, 0.20, 0.22], 3);
+        if (b.roofTower) {
+          r.drawTRS('cylinder', [b.x - b.side * 1.8, b.h + 2.2, b.z], 0, [2.2, 2.8, 2.2], [0.24, 0.16, 0.13], 0);
+        }
       }
-    }
 
-    // Neon Sign Boards
-    for (const ns of this.neonSigns) {
-      r.drawTRS('box', [ns.x, ns.y, ns.z], 0, [0.45, 1.45, 5.4], [0.08, 0.08, 0.12], 0);
-      r.drawTRS('box', [ns.x - ns.side * 0.26, ns.y, ns.z], 0, [0.14, 1.15, 5.0], ns.col, 4);
-    }
+      // Neon Sign Boards
+      for (const ns of this.neonSigns) {
+        r.drawTRS('box', [ns.x, ns.y, ns.z], 0, [0.45, 1.45, 5.4], [0.08, 0.08, 0.12], 0);
+        r.drawTRS('box', [ns.x - ns.side * 0.26, ns.y, ns.z], 0, [0.14, 1.15, 5.0], ns.col, 4);
+      }
 
-    // Stone Cover Pillars
-    for (const pil of this.pillars) {
-      r.drawTRS('cylinder', [pil.x, pil.h * 0.5, pil.z], 0, [pil.r * 1.85, pil.h, pil.r * 1.85], [0.30, 0.28, 0.31], 3);
-      r.drawTRS('box', [pil.x, pil.h + 0.25, pil.z], 0, [pil.r * 2.3, 0.5, pil.r * 2.3], [0.34, 0.31, 0.34], 3);
-    }
+      // Stone Cover Pillars
+      for (const pil of this.pillars) {
+        r.drawTRS('cylinder', [pil.x, pil.h * 0.5, pil.z], 0, [pil.r * 1.85, pil.h, pil.r * 1.85], [0.30, 0.28, 0.31], 3);
+        r.drawTRS('box', [pil.x, pil.h + 0.25, pil.z], 0, [pil.r * 2.3, 0.5, pil.r * 2.3], [0.34, 0.31, 0.34], 3);
+      }
 
-    // Overhead Transit Gantries & Mid-Lane Stone Arch Bridge
-    for (const ar of this.arches) {
-      r.drawTRS('box', [-11.5, 5.2, ar.z], 0, [1.5, 10.4, 1.8], [0.26, 0.24, 0.28], 3);
-      r.drawTRS('box', [11.5, 5.2, ar.z], 0, [1.5, 10.4, 1.8], [0.26, 0.24, 0.28], 3);
-      r.drawTRS('box', [0, 10.1, ar.z], 0, [24.5, 1.1, ar.isBridge ? 5.2 : 1.4], [0.28, 0.25, 0.29], 3);
-      // Hanger strut holding the Golden Sky-Zipline
-      r.drawTRS('cylinder', [0, 9.35, ar.z], 0, [0.35, 1.4, 0.35], [0.72, 0.55, 0.24], 0);
-    }
+      // Overhead Transit Gantries & Mid-Lane Stone Arch Bridge
+      for (const ar of this.arches) {
+        r.drawTRS('box', [-11.5, 5.2, ar.z], 0, [1.5, 10.4, 1.8], [0.26, 0.24, 0.28], 3);
+        r.drawTRS('box', [11.5, 5.2, ar.z], 0, [1.5, 10.4, 1.8], [0.26, 0.24, 0.28], 3);
+        r.drawTRS('box', [0, 10.1, ar.z], 0, [24.5, 1.1, ar.isBridge ? 5.2 : 1.4], [0.28, 0.25, 0.29], 3);
+        // Hanger strut holding the Golden Sky-Zipline
+        r.drawTRS('cylinder', [0, 9.35, ar.z], 0, [0.35, 1.4, 0.35], [0.72, 0.55, 0.24], 0);
+      }
 
-    // Vintage Streetlamps
-    for (const sl of this.streetLamps) {
-      r.drawTRS('cylinder', [sl.x, 2.5, sl.z], 0, [0.22, 5.0, 0.22], [0.14, 0.15, 0.18], 0);
-      r.drawTRS('sphere', [sl.x, 5.15, sl.z], 0, [0.68, 0.68, 0.68], [1.0, 0.76, 0.38], 4);
+      // Vintage Streetlamps
+      for (const sl of this.streetLamps) {
+        r.drawTRS('cylinder', [sl.x, 2.5, sl.z], 0, [0.22, 5.0, 0.22], [0.14, 0.15, 0.18], 0);
+        r.drawTRS('sphere', [sl.x, 5.15, sl.z], 0, [0.68, 0.68, 0.68], [1.0, 0.76, 0.38], 4);
+      }
     }
 
     // THE GOLDEN SKY-ZIPLINE OVERHEAD RAIL (y = 8.65, z = -86 .. +66)
