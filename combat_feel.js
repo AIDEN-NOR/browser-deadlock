@@ -145,6 +145,8 @@ class CursedAppleCombatFeel {
 
     this.meleeCd = this.meleeMaxCd * (p.cdMult || 1);
     this.meleeSwing = 0.26;
+    // Cobb's empowered strikes play the heavy melee pose; others use the light chain.
+    if (p.meleeEmpower > 0 && g.visuals?.notifyHeavyMelee) g.visuals.notifyHeavyMelee();
     const fx = Math.sin(p.yaw);
     const fz = Math.cos(p.yaw);
 
@@ -161,7 +163,10 @@ class CursedAppleCombatFeel {
     g.spawnBurstParticles(strikeX, strikeY, strikeZ, [1.0, 0.66, 0.24], 16, 8.5, 0.2);
     this.playMeleeSfx();
 
-    const meleeDmg = Math.round(95 * (p.spiritMult || 1));
+    // Empowered strike window (Cobb Q/E grant p.meleeEmpower): boosted close-range damage.
+    const empowerMult = (p.meleeEmpower > 0) ? 1.7 : 1.0;
+    if (p.meleeEmpower > 0) p.meleeEmpower = 0;
+    const meleeDmg = Math.round(95 * (p.spiritMult || 1) * empowerMult);
     let hitAny = false;
 
     for (const c of g.creeps) {

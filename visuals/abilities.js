@@ -103,18 +103,18 @@
 
     // ---------------- COBB THE DROWNING ----------------
     cobb_the_drowning: {
-      Q: { name:'Прилив Долга', duration:0.60, priority:7, interruptible:true, armIKScale:0.2, tracks:[
+      Q: { name:'Прилив Долга', duration:0.60, priority:7, interruptible:true, armIKScale:0.15, tracks:[
         { t:0.00, pose:P({}) },
-        { t:0.22, pose:P({ Chest:[6,20,-6], Spine:[4,10,0], ArmR:[18,-12,0], Forearm_R:[45,0,0], ThighL:[8,0,0], ThighR:[-6,0,0], ShinL:[14,0,0], ShinR:[10,0,0] }) }, // brace + rotate
-        { t:0.42, pose:P({ Chest:[-8,-24,8], Spine:[-4,-10,0], ArmR:[-80,20,10], Forearm_R:[12,0,0], Clavicle_R:[-18,0,0], Head:[-2,-10,0] }) }, // drive shoulder forward
-        { t:0.65, pose:P({ Chest:[4,-8,2], ArmR:[-55,10,4], Forearm_R:[35,0,0], ThighL:[4,0,0] }) },  // follow-through
+        { t:0.18, pose:P({ Chest:[14,24,-6], Spine:[8,12,0], ArmR:[22,-14,0], Forearm_R:[80,0,0], ThighL:[24,0,0], ThighR:[-10,0,0], ShinL:[30,0,0], ShinR:[12,0,0], Head:[6,10,0] }) }, // deep brace + wind up for lunge
+        { t:0.40, pose:P({ Chest:[-6,-28,10], Spine:[-2,-12,0], ArmR:[-78,22,14], Forearm_R:[10,0,0], Clavicle_R:[-20,0,0], ThighL:[-16,0,0], ThighR:[20,0,0], ShinL:[8,0,0], ShinR:[34,0,0], Head:[-2,-12,0] }) }, // LUNGE + wide horizontal cleave
+        { t:0.62, pose:P({ Chest:[6,-10,3], ArmR:[-50,12,4], Forearm_R:[40,0,0], ThighL:[6,0,0], ShinL:[10,0,0], Head:[2,-4,0] }) }, // follow-through settle
         { t:1.00, pose:P({}) },
       ]},
       E: { name:'Соляная Броня', duration:0.75, priority:7, interruptible:true, armIKScale:0.25, tracks:[
         { t:0.00, pose:P({}) },
-        { t:0.28, pose:P({ Chest:[8,0,0], Spine:[5,0,0], ArmR:[-55,0,-30], ArmL:[-55,0,30], Forearm_R:[95,0,0], Forearm_L:[95,0,0], Clavicle_R:[-8,0,0], Clavicle_L:[-8,0,0], Head:[6,0,0] }) }, // cross forearms
-        { t:0.55, pose:P({ Chest:[-6,0,0], ArmR:[-65,0,50], ArmL:[-65,0,-50], Forearm_R:[40,0,0], Forearm_L:[40,0,0], Clavicle_R:[-14,0,0], Clavicle_L:[-14,0,0] }) }, // pull outward
-        { t:0.78, pose:P({ Chest:[-2,0,0], ArmR:[-45,0,25], ArmL:[-45,0,-25], Forearm_R:[55,0,0], Forearm_L:[55,0,0] }) },
+        { t:0.22, pose:P({ Chest:[10,0,0], Spine:[6,0,0], ArmR:[-70,10,-20], ArmL:[-70,-10,20], Forearm_R:[80,0,0], Forearm_L:[80,0,0], Head:[6,0,0] }) }, // reach OUT to grab chains
+        { t:0.45, pose:P({ Chest:[14,0,0], Spine:[8,0,0], ArmR:[-30,6,-8], ArmL:[-30,-6,8], Forearm_R:[110,0,0], Forearm_L:[110,0,0], Head:[10,0,0] }) }, // YANK fists back to chest (pull foes in)
+        { t:0.68, pose:P({ Chest:[-6,0,0], ArmR:[-55,0,40], ArmL:[-55,0,-40], Forearm_R:[45,0,0], Forearm_L:[45,0,0], Clavicle_R:[-12,0,0], Clavicle_L:[-12,0,0] }) }, // salt ward flares outward
         { t:1.00, pose:P({}) },
       ]},
       R: { name:'Похороны на Пирсе', duration:1.30, priority:9, interruptible:false, armIKScale:0.0, tracks:[

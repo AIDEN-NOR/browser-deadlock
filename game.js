@@ -1197,25 +1197,40 @@ class DeadlockGame {
     }
 
     if (this.selectedHeroId === 'cobb_the_drowning') {
-      // COBB Q — "ПРИЛИВ ДОЛГА": Rolling physical saltwater tidal wave that knocks back, slows & breaks crates
+      // COBB Q — "ПРИЛИВ ДОЛГА": heavy forward LUNGE + wide anchor CLEAVE in a tight melee arc.
+      // (Melee bruiser rework: no longer a ranged wave — closes distance and staggers nearby foes.)
       p.qCd = 5.8 * qCdMult;
-      this.tidalWaves.push({
-        x: p.x + fx * 1.4,
-        z: p.z + fz * 1.4,
-        dx: fx,
-        dz: fz,
-        yaw: baseYaw,
-        speed: 21.0,
-        width: p.ownedItems.has('w4') ? 8.8 : 7.4,
-        dmg: dmg * 1.15,
-        slowDur: 2.5 * durMult,
-        age: 0,
-        maxAge: p.ownedItems.has('w4') ? 1.5 : 1.25,
-        hitIds: new Set(),
-        hitGuardian: false,
-      });
-      this.spawnBurstParticles(muzzle[0], 0.8, muzzle[2], [0.22, 0.84, 1.0], 26, 9.5, 0.28);
-      if (this.aftermath) this.aftermath.disturbArea(p.x + fx * 4.0, p.z + fz * 4.0, 8.0, 6.0);
+      const lungeDist = 3.2;
+      p.x = Math.max(-11.2, Math.min(11.2, p.x + fx * lungeDist));
+      p.z = Math.max(-88, Math.min(76, p.z + fz * lungeDist));
+      const cleaveR = 4.6 * (p.ownedItems.has('w4') ? 1.25 : 1.0);
+      const cleaveDmg = dmg * 1.15;
+      const arcCos = 0.35; // ~70° half-angle cone in front
+      this.spawnBurstParticles(p.x + fx * 2.2, 1.0, p.z + fz * 2.2, [0.22, 0.84, 1.0], 30, 10.5, 0.3);
+      if (this.abilityVfx && this.abilityVfx.spawnCobbCleave) this.abilityVfx.spawnCobbCleave(p.x, p.y, p.z, baseYaw, cleaveR);
+      let qhits = 0;
+      for (const c of this.creeps) {
+        if (c.team !== -1 || c.hp <= 0) continue;
+        const vx = c.x - p.x, vz = c.z - p.z, dist = Math.hypot(vx, vz) || 1;
+        if (dist <= cleaveR && (vx * fx + vz * fz) / dist > arcCos) {
+          qhits++;
+          this.damageCreep(c, cleaveDmg, true, '⚓ ');
+          // heavy stagger / knockback + brief knockdown
+          c.x = Math.max(-10.5, Math.min(10.5, c.x + (vx / dist) * 3.6));
+          c.z = Math.max(-72, Math.min(72, c.z + (vz / dist) * 3.6));
+          c.slowTimer = Math.max(c.slowTimer || 0, 1.6);
+          if (!c.trip) this.tripCreep(c, true);
+          this.spawnBurstParticles(c.x, c.y + 1.2, c.z, [0.3, 0.9, 1.0], 12, 6.0, 0.22);
+        }
+      }
+      if (this.guardian.alive && Math.hypot(this.guardian.x - p.x, this.guardian.z - p.z) < cleaveR + 1.5) {
+        this.damageGuardian(cleaveDmg * 1.2); qhits++;
+      }
+      if (this.aftermath) this.aftermath.disturbArea(p.x + fx * 2.0, p.z + fz * 2.0, cleaveR, 5.0);
+      if (p.ownedItems.has('v2') && qhits > 0) { const h = Math.round(qhits * cleaveDmg * 0.20); p.hp = Math.min(p.maxHp, p.hp + h); }
+      // empower the immediate follow-up melee strike
+      p.meleeEmpower = Math.max(p.meleeEmpower || 0, 2.0);
+      if (this.visuals) this.visuals.notifyHeavyMelee && this.visuals.notifyHeavyMelee();
       return true;
     }
 
@@ -1289,11 +1304,15 @@ class DeadlockGame {
       p.wardTime = 5.0;
       if (p.ownedItems.has('w3')) p.ammo = Math.min(p.maxAmmo, p.ammo + 3);
       const dmg = 68 * p.spiritMult * eDmgMult;
-      const pullRadius = 13.0 * eRangeMult;
+      // Melee bruiser rework: tight chain YANK pulls nearby foes straight into melee reach.
+      const pullRadius = 9.0 * eRangeMult;
       this.audio.playAbility('E', [p.x, p.y + 1.4, p.z]);
       this.spawnBurstParticles(p.x, p.y + 1.2, p.z, [0.32, 0.96, 0.88], 28, 9.0, 0.26);
       this.addFloatingText(p.x, p.y + 2.6, p.z, `🛡 ЩИТ +${p.ward}`, '#63ffe1', 1.25);
-      if (this.aftermath) this.aftermath.triggerBlast(p.x, p.z, 9.0, dmg);
+      if (this.aftermath) this.aftermath.triggerBlast(p.x, p.z, 7.0, dmg);
+      // Empower next melee strike (close-range aura window).
+      p.meleeEmpower = Math.max(p.meleeEmpower || 0, 3.0);
+      if (this.visuals) this.visuals.notifyHeavyMelee && this.visuals.notifyHeavyMelee();
 
       for (const c of this.creeps) {
         if (c.team !== -1 || c.hp <= 0) continue;
@@ -1301,8 +1320,8 @@ class DeadlockGame {
         const dist = Math.hypot(dx, dz);
         if (dist < pullRadius) {
           this.addJaggedLightning([p.x, p.y + 1.3, p.z], [c.x, c.y + 1.2, c.z], [0.28, 0.92, 0.94], 0.35);
-          // Pull enemy creeps inward toward Cobb with rusted sea chains!
-          const pull = Math.min(dist - 2.2, 5.2 * eRangeMult);
+          // Pull enemy creeps ALL the way into melee reach (~1.8m) with rusted sea chains!
+          const pull = Math.max(0, dist - 1.8);
           if (pull > 0 && dist > 0.1) {
             c.x = Math.max(-10.5, Math.min(10.5, c.x + (dx / dist) * pull));
             c.z = Math.max(-72, Math.min(72, c.z + (dz / dist) * pull));
@@ -1402,8 +1421,11 @@ class DeadlockGame {
     const p = this.player;
     if (!this.isAbilityUnlocked('R') || p.rCd > 0) return false;
     p.rCd = 16.0 * p.cdMult * (1 - .06*this.progress.ranks[2]);
-    const cx = centerOverride ? centerOverride[0] : p.x + Math.sin(p.yaw) * 8.5;
-    const cz = centerOverride ? centerOverride[1] : p.z + Math.cos(p.yaw) * 8.5;
+    // Cobb's ult is a point-blank ground SLAM centered on his own position (brawling arena),
+    // not a distant ranged storm. Other heroes keep their forward-offset placement.
+    const isCobb = this.selectedHeroId === 'cobb_the_drowning';
+    const cx = centerOverride ? centerOverride[0] : (isCobb ? p.x : p.x + Math.sin(p.yaw) * 8.5);
+    const cz = centerOverride ? centerOverride[1] : (isCobb ? p.z : p.z + Math.cos(p.yaw) * 8.5);
     this.audio.playAbility('R', [cx, 1.5, cz]);
 
     // Synergy v4 ("Второе дыхание"): Ult activation heals +220 HP & refunds 35% of Q & E cooldowns!
@@ -1426,7 +1448,7 @@ class DeadlockGame {
       maxAge = 6.0 + bonusDur;
     } else if (this.selectedHeroId === 'cobb_the_drowning') {
       kind = 'cobb_abyss';
-      radius = 11.5 + bonusR;
+      radius = 8.5 + bonusR;     // tighter brawling arena around Cobb
       maxAge = 5.5 + bonusDur;
     }
 
@@ -1454,6 +1476,18 @@ class DeadlockGame {
       rateMult: hasS4 ? 0.75 : 1.0,
       strikeTimer: 0.05,
     });
+    // Cobb's point-blank slam knocks down all nearby enemies immediately (brawling arena).
+    if (isCobb) {
+      const slamDmg = 70 * p.spiritMult;
+      for (const c of this.creeps) {
+        if (c.team === -1 && c.hp > 0 && Math.hypot(c.x - centerX, c.z - cz) <= radius) {
+          this.damageCreep(c, slamDmg, true, '⚓');
+          if (!c.trip) this.tripCreep(c, true);
+        }
+      }
+      this.spawnBurstParticles(centerX, 0.35, cz, [0.24, 0.82, 1.0], 40, 11.0, 0.32);
+      this.combatFeel?.addShake(0.16);
+    }
     return true;
   }
 
@@ -1571,6 +1605,7 @@ class DeadlockGame {
     const p = this.player;
     p.wardTime = Math.max(0, p.wardTime - dt);
     if (!p.wardTime) p.ward = 0;
+    if (p.meleeEmpower > 0) p.meleeEmpower = Math.max(0, p.meleeEmpower - dt);
     if (p.tempoTimer > 0) p.tempoTimer = Math.max(0, p.tempoTimer - dt);
     if (p.fireCooldown > 0) p.fireCooldown -= dt;
     if (p.qCd > 0) p.qCd = Math.max(0, p.qCd - dt);

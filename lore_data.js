@@ -84,7 +84,7 @@ window.CURSED_APPLE_LORE = {
     },
     {
       id: 'cobb_the_drowning',
-      specialty: 'Q катящаяся волна · E щит 240 + стяжка · R водоворот бездны',
+      specialty: 'Q рывок-удар + рассечение · E соляной щит + стяжка в ближний бой · R удар по земле',
       name: 'Кобб Утопленник',
       role: 'Танк / Авангард',
       faction: 'broken_seal',
@@ -94,9 +94,9 @@ window.CURSED_APPLE_LORE = {
       visorColor: [0.36, 0.96, 0.88],
       stats: { maxHp: 980, bulletDmg: 48, fireRateMult: 0.92, moveSpeed: 8.8, armor: 0.22, lifesteal: 0.06 },
       abilities: {
-        Q: { name: 'ПРИЛИВ ДОЛГА', color: '#38c8ff', desc: 'Катящаяся морская волна-таран' },
-        E: { name: 'СОЛЯНАЯ БРОНЯ', color: '#63ffe1', desc: 'Щит 240 HP и стяжка цепями' },
-        R: { name: 'ПОХОРОНЫ НА ПИРСЕ', color: '#459bff', desc: 'Водоворот бездны и гейзеры теней' },
+        Q: { name: 'ПРИЛИВ ДОЛГА', color: '#38c8ff', desc: 'Рывок вперёд и широкий удар-рассечение по дуге' },
+        E: { name: 'СОЛЯНАЯ БРОНЯ', color: '#63ffe1', desc: 'Соляной щит + стяжка врагов в ближний бой' },
+        R: { name: 'ПОХОРОНЫ НА ПИРСЕ', color: '#459bff', desc: 'Удар по земле: арена ближнего боя, сбивает с ног' },
       },
       quotes: [
         'Двадцать долларов. Я помню.',

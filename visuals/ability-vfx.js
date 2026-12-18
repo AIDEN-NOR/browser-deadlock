@@ -180,6 +180,26 @@
       });
 
       // 8. COBB R — Sculpted Multi-Arm Spiral Abyssal Whirlpool + Rising Sea-Tendrils
+      // COBB Q (melee rework) — ground-hugging cleave arc + spray, matching the 70° sweep
+      m.cobbCleave = this._mk(r, b => {
+        const segs = 10;
+        const R = 4.6;
+        const half = 1.15; // ~66° half-angle
+        for (let i = 0; i < segs; i++) {
+          const a0 = -half + (2 * half) * (i / segs);
+          const a1 = -half + (2 * half) * ((i + 1) / segs);
+          const x0 = Math.sin(a0) * R, z0 = Math.cos(a0) * R;
+          const x1 = Math.sin(a1) * R, z1 = Math.cos(a1) * R;
+          b.quad([x0 * 0.55, 0.02, z0 * 0.55], [x1 * 0.55, 0.02, z1 * 0.55],
+                 [x1, 0.05, z1], [x0, 0.05, z0], [0.25, 0.85, 1.1], { two: true, g: 0.4 });
+          // sea-spray droplets
+          const am = (a0 + a1) / 2;
+          b.ball(Math.sin(am) * R * 0.75, 0.10, Math.cos(am) * R * 0.75, 0.10, 0.05, 0.10, [0.5, 1.0, 1.2], { g: 0.5, seg: 5 });
+        }
+        // anchor impact puff at the apex
+        b.ball(0, 0.08, R * 0.6, 0.16, 0.08, 0.16, [0.7, 1.15, 1.3], { g: 0.6, seg: 6 });
+      });
+
       m.cobbAbyss = this._mk(r, b => {
         // Outer foaming abyssal ring + inner maelstrom rings
         b.ring(0, 0.05, 0, 1.0, 0.028, [0.22, 0.92, 1.35], 'y', { segs: 28, sides: 4, g: 0.9 });
@@ -257,6 +277,16 @@
       }
     }
 
+    // COBB Q melee cleave — expanding arc sweep in the swing direction
+    spawnCobbCleave(x, y, z, yaw, radius) {
+      this.projectiles.push({
+        kind: 'cobb_cleave',
+        x, y, z, yaw, radius,
+        age: 0,
+        maxAge: 0.38,
+      });
+    }
+
     spawnSiphonOrb(fromPos) {
       // Glowing emerald-cyan soul orb physically flying back into Sister Sulfur!
       this.projectiles.push({
@@ -285,6 +315,8 @@
           pr.z += pr.dz * pr.speed * dt;
           pr.vy -= 7.5 * dt;
           pr.y = Math.max(0.25, pr.y + pr.vy * dt);
+        } else if (pr.kind === 'cobb_cleave') {
+          pr.radius += dt * 1.6; // arc grows as the sweep lands
         } else if (pr.kind === 'siphon_orb' && p) {
           const pull = Math.min(1, dt * 8.5);
           pr.x += (p.x - pr.x) * pull;
@@ -324,6 +356,16 @@
           const s = 0.34 * alpha + 0.12;
           r.drawTRS('sphere', [pr.x, pr.y, pr.z], 0, [s, s, s], [0.42, 1.55, 1.35, alpha], 4);
         }
+      }
+
+      // 1b. Cobb Q melee cleave arc
+      for (const pr of this.projectiles) {
+        if (pr.kind !== 'cobb_cleave' || !m.cobbCleave) continue;
+        const t = pr.age / pr.maxAge;
+        const alpha = Math.max(0, 1 - t * t);
+        const sc = Math.max(0.4, pr.radius / 4.6);
+        CursedApple3D.mat4TRS(M4, [pr.x, 0.05, pr.z], 0, pr.yaw, 0, [sc, 1.0, sc]);
+        r.drawBatchMesh(m.cobbCleave, M4, [0.85 * alpha, 1.15 * alpha, 1.25 * alpha, 0.9 * alpha], 9);
       }
 
       // 2. Cobb Q — Sculpted C-Shaped Curling Ocean Wave Crest (replaces flat cyan boxes!)

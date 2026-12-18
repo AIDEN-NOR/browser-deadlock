@@ -453,3 +453,53 @@ test('Dash opens each storefront to navigation, reset restores glass',()=>{
     assert.equal(open(),false);
   }
 });
+
+test('Cobb Q melee lunge closes distance and cleaves/staggers foes in front', () => {
+  const g = match('cobb_the_drowning');
+  const p = g.player;
+  g.progress.gain(35);
+  p.x = 0; p.z = -30; p.yaw = 0;
+  const startZ = p.z;
+  g.creeps = [{ id: 1, x: 0, z: p.z + 5.5, y: 0, hp: 500, maxHp: 500, team: -1, shootCd: 1 }];
+  let dmg = 0; g.damageCreep = (c, d) => { dmg += d; };
+  assert.ok(g.castPyromancy());
+  assert.ok(p.z > startZ + 2.0, 'Cobb lunges forward');           // closes distance
+  assert.ok(dmg > 0, 'cleave damages front enemy');
+  assert.ok(g.creeps[0].trip || g.creeps[0].slowTimer > 0, 'stagger/knockdown applied');
+  assert.ok(p.meleeEmpower > 0, 'next melee empowered');
+});
+
+test('Cobb Q only hits foes inside the front arc (not behind)', () => {
+  const g = match('cobb_the_drowning');
+  const p = g.player; g.progress.gain(35);
+  p.x = 0; p.z = -30; p.yaw = 0;
+  g.creeps = [{ id: 2, x: 0, z: p.z - 3.0, y: 0, hp: 500, maxHp: 500, team: -1, shootCd: 1 }]; // BEHIND
+  let dmg = 0; g.damageCreep = (c, d) => { dmg += d; };
+  g.castPyromancy();
+  assert.equal(dmg, 0, 'enemy behind Cobb is not cleaved');
+});
+
+test('Cobb E pulls nearby foes into melee reach and grants ward', () => {
+  const g = match('cobb_the_drowning');
+  const p = g.player; g.progress.gain(70);
+  p.x = 0; p.z = -30;
+  g.creeps = [{ id: 3, x: 0, z: p.z + 6.0, y: 0, hp: 500, maxHp: 500, team: -1, shootCd: 1 }];
+  g.damageCreep = () => {};
+  assert.ok(g.castChainLightning());
+  assert.ok(p.ward >= 240, 'salt ward applied');
+  const dist = Math.hypot(g.creeps[0].x - p.x, g.creeps[0].z - p.z);
+  assert.ok(dist < 2.4, 'enemy yanked into melee reach, dist='+dist);
+  assert.ok(g.creeps[0].slowTimer > 0, 'yanked enemy slowed');
+});
+
+test('Cobb R slams at his own position (brawling arena) and knocks down nearby foes', () => {
+  const g = match('cobb_the_drowning');
+  const p = g.player; g.progress.gain(176);
+  p.x = 2; p.z = -20; p.yaw = 0;
+  g.creeps = [{ id: 4, x: 2, z: -18, y: 0, hp: 500, maxHp: 500, team: -1, shootCd: 1 }];
+  g.damageCreep = () => {};
+  assert.ok(g.castOccultStorm());
+  const st = g.storms[g.storms.length - 1];
+  assert.ok(Math.abs(st.x - p.x) < 0.01 && Math.abs(st.z - p.z) < 0.01, 'arena centered on Cobb');
+  assert.ok(g.creeps[0].trip, 'nearby enemy knocked down by slam');
+});

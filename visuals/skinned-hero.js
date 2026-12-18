@@ -13,6 +13,11 @@
     cobb_the_drowning: { path: 'assets/heroes/cobb.glb', height: 2.12 },
   };
 
+  const CREEP_GLB_PATHS = {
+    ally: { path: 'assets/creeps/marshal.glb', height: 1.7 },
+    sniper: { path: 'assets/creeps/sentinel.glb', height: 1.8 },
+  };
+
   const HERO_LOOKS = {
     maestro_noir: { palette: [0.19, 0.34, 0.27], accent: [0.72, 0.48, 0.16], seed: 11.0 },
     sister_sulfur: { palette: [0.25, 0.31, 0.17], accent: [0.68, 0.48, 0.08], seed: 23.0 },
@@ -29,6 +34,7 @@
       this.renderer = renderer;
       this.gl = renderer && renderer.gl;
       this.heroes = {};     // heroId -> { status: 'loading'|'ready'|'missing', asset, animator, gpuPrims, ... }
+      this.creeps = {};     // kind -> { status, asset, animator, gpuPrims, ... }
       this._modelMat = new Float32Array(16);
       this.available = false;
 
@@ -294,7 +300,45 @@
       for (const [heroId, cfg] of Object.entries(HERO_GLB_PATHS)) {
         this.loadFromUrl(heroId, cfg.path, cfg.height);
       }
+      for (const [kind, cfg] of Object.entries(CREEP_GLB_PATHS)) {
+        this.loadCreepFromUrl(kind, cfg.path, cfg.height);
+      }
     }
+
+    async loadCreepFromUrl(kind, url, targetHeight = 1.7) {
+      if (!this.available || !window.CursedAppleGLTF) return false;
+      const request = this.creeps[kind] = { status: 'loading' };
+      try {
+        const res = await fetch(url);
+        if (this.creeps[kind] !== request) return false;
+        if (!res.ok) { this.creeps[kind] = { status: 'missing' }; return false; }
+        const buf = await res.arrayBuffer();
+        return await this.loadCreepFromArrayBuffer(kind, buf, targetHeight);
+      } catch (_) { this.creeps[kind] = { status: 'missing' }; return false; }
+    }
+
+    async loadCreepFromArrayBuffer(kind, arrayBuffer, targetHeight = 1.7) {
+      if (!this.available || !window.CursedAppleGLTF) return false;
+      const asset = await window.CursedAppleGLTF.parseGLB(arrayBuffer, targetHeight);
+      const gl = this.gl; const gpuPrims = []; let triangleCount = 0;
+      const mkBuf = (data, target = gl.ARRAY_BUFFER) => { const b=gl.createBuffer(); gl.bindBuffer(target,b); gl.bufferData(target,data,gl.STATIC_DRAW); return b; };
+      for (const prim of asset.primitives) {
+        let tex = this.whiteTex, ownsTex = false;
+        let ibo=null, idxType=gl.UNSIGNED_SHORT, drawCount=prim.vCount;
+        if (prim.indices) {
+          if (prim.indices instanceof Uint32Array && !this.uintExt) { const d=new Uint16Array(prim.indices.length); for(let i=0;i<prim.indices.length;i++)d[i]=Math.min(65535,prim.indices[i]); ibo=mkBuf(d,gl.ELEMENT_ARRAY_BUFFER); }
+          else { ibo=mkBuf(prim.indices,gl.ELEMENT_ARRAY_BUFFER); idxType=prim.indices instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT; }
+          drawCount=prim.indices.length;
+        }
+        triangleCount += Math.floor(drawCount/3);
+        gpuPrims.push({ vboPos:mkBuf(prim.pos), vboNorm:mkBuf(prim.norm), vboUv:mkBuf(prim.uv), vboJoints:prim.joints?mkBuf(prim.joints):null, vboWeights:prim.weights?mkBuf(prim.weights):null, ibo, idxType, drawCount, skinned:prim.skinned, tex, ownsTex, baseColor:prim.baseColorFactor, metallic:prim.metallicFactor, roughness:prim.roughnessFactor, emissive:prim.emissiveFactor, materialClass: prim.metallicFactor>0.4?1:(prim.roughnessFactor>0.72?0.25:0) });
+      }
+      const animator = new window.CursedAppleGLTF.SkeletonAnimator(asset);
+      this.creeps[kind] = { status:'ready', asset, animator, gpuPrims, triangleCount };
+      return true;
+    }
+
+    hasCreep(kind) { return Boolean(this.creeps[kind] && this.creeps[kind].status === 'ready'); }
 
     async loadFromUrl(heroId, url, targetHeight = 1.92) {
       if (!this.available || !window.CursedAppleGLTF) return false;
@@ -401,6 +445,14 @@
         ? new window.CAVisuals.ArmIK(asset, heroId) : null;
       const ability = (typeof window.CAVisuals !== 'undefined' && window.CAVisuals.AbilityController)
         ? new window.CAVisuals.AbilityController(heroId) : null;
+      const combat = (typeof window.CAVisuals !== 'undefined' && window.CAVisuals.CombatPoseController)
+        ? new window.CAVisuals.CombatPoseController(heroId) : null;
+      const WEAPON_KIND = { maestro_noir: 'revolver_brass', sister_sulfur: 'revolver_hypo', cobb_the_drowning: 'revolver_harpoon' };
+      const weaponKind = WEAPON_KIND[heroId] || null;
+      let weaponMesh = null;
+      if (weaponKind && typeof window.CAVisuals !== 'undefined' && window.CAVisuals.MeshBatch && window.CAVisuals.Weapons) {
+        try { const b = new window.CAVisuals.MeshBatch(); window.CAVisuals.Weapons.buildCanonical(b, weaponKind); weaponMesh = b.finish(this.renderer)[0] || null; } catch (_) { weaponMesh = null; }
+      }
       this.heroes[heroId] = {
         status: 'ready',
         asset,
@@ -411,6 +463,9 @@
         armIK,
         ability,
         abilityPending: null,
+        combat,
+        weaponKind, weaponMesh,
+        combatCtl: { prevReload: 0 },
         prevYaw: null,
         prevVy: 0, wasAir: false, pendingLanding: null,
         ikScratch: { worldInv: new Float32Array(16), tmp: new Float32Array(3), worldFootL: [0,0,0], worldFootR: [0,0,0], modelTgt: [0,0,0], legs: [{thigh:'ThighL',shin:'ShinL',foot:'Foot_L',target:[0,0,0],pole:[0,-0.3,1],weight:0},{thigh:'ThighR',shin:'ShinR',foot:'Foot_R',target:[0,0,0],pole:[0,-0.3,1],weight:0}] },
@@ -557,12 +612,37 @@
         abilityRes = entry.ability.update(dt);
         entry._abilityRes = abilityRes;
       }
+
+      // Combat action layer: recoil / reload / melee / cover / death (priority arbitrates).
+      if (entry.combat) {
+        const cIn = {
+          recoil: p.recoil || 0,
+          reloadTimer: p.reloadTimer || 0,
+          reloadDuration: p.reloadDuration || 1.25,
+          meleeSwing: game.combatFeel ? game.combatFeel.meleeSwing : 0,
+          meleeMaxCd: game.combatFeel ? game.combatFeel.meleeMaxCd : 1.25,
+          coverBlend: p.coverBlend || 0,
+          peekBlend: p.peekBlend || 0,
+          peekSide: p.peekSide || game.cover?.peekSide || 1,
+          dead: p.hp <= 0,
+          speed,
+          abilityR: entry._abilityRes && entry._abilityRes.key === 'R',
+        };
+        entry._combatRes = entry.combat.update(dt, cIn);
+      } else {
+        entry._combatRes = null;
+      }
       // Procedural steps replace the baked run cycle, while action clips retain priority.
       animator.evaluate(dt, entry.locomotion && clip === 'run' ? 'idle' : clip);
       // Apply the ability pose on top of the evaluated base (ability overrides aim/arms with priority).
       const _abRes = entry._abilityRes;
       if (_abRes && _abRes.offsets) {
         animator.applyJointOffsets(_abRes.offsets, 1);
+        animator.rebuildSkin();
+      }
+      const _cbRes = entry._combatRes;
+      if (_cbRes && _cbRes.offsets) {
+        animator.applyJointOffsets(_cbRes.offsets, 1);
         animator.rebuildSkin();
       }
       const asset = entry.asset;
@@ -642,19 +722,33 @@
               // rest offset from shoulder to hand gives natural direction bias
               const tgtR = [ shoulderR[0] + aimDir[0]*reach, shoulderR[1] + aimDir[1]*reach - 0.10, shoulderR[2] + aimDir[2]*reach ];
               let tgtL = null;
-              if (heroId === 'sister_sulfur') {
-                const shoulderL = animator.nodeWorldPos('Clavicle_L');
-                if (shoulderL) {
-                  // Support hand crosses toward the weapon, ahead of and inside the left shoulder.
-                  tgtL = [ shoulderL[0] - aimDir[0]*0.0 + (shoulderR[0]-shoulderL[0])*0.45 + aimDir[0]*reach*0.5,
-                           shoulderL[1] + aimDir[1]*reach*0.5 - 0.05,
-                           shoulderL[2] + aimDir[2]*reach*0.5 ];
+              if (heroId === 'sister_sulfur' && entry.weaponMesh) {
+                // Compute the actual foregrip world/model point from the weapon mount built in
+                // _drawWeapon-preview: rebuild mount matrix here in model space.
+                const info = window.CAVisuals.Weapons.CANON[entry.weaponKind];
+                const sockIdx = animator._nameIdx ? animator._nameIdx['Weapon_R'] : undefined;
+                if (info && sockIdx !== undefined) {
+                  animator._invalidateUp(sockIdx); animator._computeWorld(sockIdx);
+                  const sw = animator.worldMat[sockIdx];
+                  const cy = Math.cos(relYaw), sy2 = Math.sin(relYaw);
+                  const fz = [sy2*Math.cos(pitch), Math.sin(pitch), cy*Math.cos(pitch)];
+                  let up = [0,1,0]; const d = fz[0]*up[0]+fz[1]*up[1]+fz[2]*up[2];
+                  let ux = up[0]-fz[0]*d, uy = up[1]-fz[1]*d, uz = up[2]-fz[2]*d;
+                  const ul = Math.hypot(ux,uy,uz)||1; ux/=ul; uy/=ul; uz/=ul;
+                  const rx0=uy*fz[2]-uz*fz[1], ry0=uz*fz[0]-ux*fz[2], rz0=ux*fz[1]-uy*fz[0];
+                  const g = info.foregrip;
+                  // model-space point = socket + R*g
+                  tgtL = [ sw[12] + rx0*g[0]+ux*g[1]+fz[0]*g[2],
+                           sw[13] + ry0*g[0]+uy*g[1]+fz[1]*g[2],
+                           sw[14] + rz0*g[0]+uz*g[1]+fz[2]*g[2] ];
                 }
               }
               const poleR = [ 0.55, -0.35, -0.45 ];
               const poleL = [ -0.55, -0.35, -0.45 ];
-              let armW = (clip === 'melee' || p.reloadTimer > 0) ? 0 : heroId === 'cobb_the_drowning' ? 0.5 : 0.8;
+              let armW = heroId === 'cobb_the_drowning' ? 0.5 : 0.8;
               if (entry._abilityRes && entry._abilityRes.armIKScale !== undefined) armW *= entry._abilityRes.armIKScale;
+              if (entry._combatRes && entry._combatRes.armIKScale !== undefined) armW *= entry._combatRes.armIKScale;
+              if (p.hp <= 0) armW = 0;
               entry.armIK.solve(animator, dt, { right: tgtR, left: tgtL }, armW, { poleR, poleL });
             }
           }
@@ -778,7 +872,130 @@
       gl.activeTexture(gl.TEXTURE0);
       gl.useProgram(renderer.prog);
       renderer.boundMesh = null;
+
+      // ---- Socketed weapon (GPU-skinned geometry has no baked weapon; it must be attached).
+      this._drawWeapon(renderer, game, entry, heroId, animator, asset, p, s, yaw);
+
       return true;
+    }
+
+    // Bind the shared skinned program and draw one primitive set using jointRows.
+    _skinDrawPrims(gpuPrims, jointRows, hasShadow, shadows) {
+      const gl = this.gl, u = this.u, a = this.a;
+      gl.useProgram(this.prog);
+      gl.uniformMatrix4fv(u.uVP, false, this.renderer.vpMat);
+      gl.uniform3fv(u.uCamPos, this.renderer.camPos);
+      gl.uniform3fv(u.uFogNear, this.renderer.fogNearCol);
+      gl.uniform3fv(u.uFogFar, this.renderer.fogFarCol);
+      gl.uniform4fv(u.uLightPos, this.renderer.pointLightsPos);
+      gl.uniform3fv(u.uLightCol, this.renderer.pointLightsCol);
+      gl.uniform1i(u.uLinearScene, 0);
+      gl.uniform4f(u.uHurtTint, 1,1,1,1);
+      gl.uniform1f(u.uHeroSeed, 1.0);
+      if (jointRows) gl.uniform4fv(u.uJointRows, jointRows);
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, hasShadow ? shadows.depth : this.whiteTex);
+      gl.uniform1i(u.uMoonDepth, 3);
+      gl.uniform1f(u.uTexel, hasShadow ? 1.0 / shadows.size : 0.0);
+      if (shadows) gl.uniformMatrix4fv(u.uLightVP, false, shadows.matrix);
+      for (const gp of gpuPrims) {
+        gl.uniform1i(u.uSkinned, gp.skinned ? 1 : 0);
+        gl.uniform4fv(u.uBaseColor, gp.baseColor || [1,1,1,1]);
+        gl.uniform3fv(u.uEmissive, gp.emissive || [0,0,0]);
+        gl.uniform1f(u.uMetallic, gp.metallic); gl.uniform1f(u.uRoughness, gp.roughness);
+        gl.uniform1f(u.uMaterialClass, gp.materialClass || 0);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, gp.tex || this.whiteTex); gl.uniform1i(u.uBaseTex, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gp.vboPos); gl.enableVertexAttribArray(a.pos); gl.vertexAttribPointer(a.pos,3,gl.FLOAT,false,0,0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gp.vboNorm); gl.enableVertexAttribArray(a.norm); gl.vertexAttribPointer(a.norm,3,gl.FLOAT,false,0,0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gp.vboUv); gl.enableVertexAttribArray(a.uv); gl.vertexAttribPointer(a.uv,2,gl.FLOAT,false,0,0);
+        if (gp.skinned && gp.vboJoints && gp.vboWeights) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, gp.vboJoints); gl.enableVertexAttribArray(a.joints); gl.vertexAttribPointer(a.joints,4,gl.FLOAT,false,0,0);
+          gl.bindBuffer(gl.ARRAY_BUFFER, gp.vboWeights); gl.enableVertexAttribArray(a.weights); gl.vertexAttribPointer(a.weights,4,gl.FLOAT,false,0,0);
+        } else { if (a.joints>=0){gl.disableVertexAttribArray(a.joints);gl.vertexAttrib4f(a.joints,0,0,0,0);} if (a.weights>=0){gl.disableVertexAttribArray(a.weights);gl.vertexAttrib4f(a.weights,1,0,0,0);} }
+        if (gp.ibo) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gp.ibo); gl.drawElements(gl.TRIANGLES, gp.drawCount, gp.idxType, 0); }
+        else gl.drawArrays(gl.TRIANGLES, 0, gp.drawCount);
+      }
+      if (a.joints>=0) gl.disableVertexAttribArray(a.joints);
+      if (a.weights>=0) gl.disableVertexAttribArray(a.weights);
+      if (a.uv>=0) gl.disableVertexAttribArray(a.uv);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.useProgram(this.renderer.prog);
+      this.renderer.boundMesh = null;
+    }
+
+    // Draw a skinned creep at world (x,y,z,yaw) using its CreepAnimator offsets. Returns true if drawn.
+    drawSkinnedCreep(renderer, creep, x, y, z, yaw, scale) {
+      const e = this.creeps[creep.kind];
+      if (!e || e.status !== 'ready' || !creep.animato) return false;
+      if (!renderer.vpMat) return false;
+      const animator = e.animator, asset = e.asset;
+      const dt = Math.max(0, Math.min(0.05, creep.dt || 0.016));
+      const offs = creep.animato.update(dt, creep.animInp || {});
+      animator.setLocomotionOffsets(offs, 1);
+      animator.evaluate(dt, 'idle');
+      const s = scale || asset.autoScale;
+      const mm = this._modelMat;
+      CursedApple3D.mat4TRS(mm, [x, y, z], 0, yaw, 0, [s, s, s]);
+      for (let k=0;k<3;k++) mm[12+k] -= mm[k]*asset.bounds.centerX + mm[4+k]*asset.bounds.minY + mm[8+k]*asset.bounds.centerZ;
+      const gl = this.gl;
+      const shadows = renderer.shadows;
+      const hasShadow = Boolean(shadows && shadows.available && shadows.enabled && shadows.depth);
+      gl.useProgram(this.prog);
+      gl.uniformMatrix4fv(this.u.uModel, false, mm);
+      this._skinDrawPrims(e.gpuPrims, animator.jointRows, hasShadow, shadows);
+      return true;
+    }
+
+    // Attach the hero's weapon to the animated Weapon_R / Weapon_L sockets. The canonical weapon
+    // mesh is authored grip-at-origin / barrel-along-+Z; we build a mount matrix whose +Z axis is
+    // the aim direction and whose origin is the animated Weapon_R position, so the barrel aligns
+    // with the aim vector regardless of the hand's residual orientation (fixes Sulfur's weapon).
+    _drawWeapon(renderer, game, entry, heroId, animator, asset, p, s, yaw) {
+      if (!entry.weaponMesh || !window.CAVisuals?.Weapons?.CANON) return;
+      const info = window.CAVisuals.Weapons.CANON[entry.weaponKind];
+      if (!info) return;
+      if (!animator._nameIdx) { const o={}; asset.nodes.forEach((n,i)=>{if(n.name)o[n.name]=i;}); animator._nameIdx=o; }
+      const I = animator._nameIdx;
+      const sockName = 'Weapon_R';
+      const sockIdx = I[sockName];
+      if (sockIdx === undefined) return; // graceful fallback: no socket
+      // Animated socket position (model space).
+      animator._invalidateUp(sockIdx); animator._computeWorld(sockIdx);
+      const sw = animator.worldMat[sockIdx];
+      const mx = sw[12], my = sw[13], mz = sw[14];
+      // Aim direction in model space: character faces +Z at relYaw=0.
+      let relYaw = (p.yaw || 0) - yaw; relYaw = Math.atan2(Math.sin(relYaw), Math.cos(relYaw));
+      const pitch = p.pitch || 0;
+      // camera-relative offset: weapon should point where crosshair aims incl. pitch.
+      const cy = Math.cos(relYaw), sy = Math.sin(relYaw);
+      let fz = [sy * Math.cos(pitch), Math.sin(pitch), cy * Math.cos(pitch)];
+      // Convert model-forward to world-forward; but we build matrix in model space then premultiply model.
+      // Build orthonormal basis with Z=fz (fwd), Y≈up, X=right.
+      let up = [0, 1, 0];
+      // orthogonalize
+      const d = fz[0]*up[0]+fz[1]*up[1]+fz[2]*up[2];
+      let ux = up[0]-fz[0]*d, uy = up[1]-fz[1]*d, uz = up[2]-fz[2]*d;
+      const ul = Math.hypot(ux,uy,uz)||1; ux/=ul; uy/=ul; uz/=ul;
+      const rx0 = uy*fz[2]-uz*fz[1], ry0 = uz*fz[0]-ux*fz[2], rz0 = ux*fz[1]-uy*fz[0];
+      // model-space weapon matrix (grip at socket). Column-major 4x4.
+      const wm = this._wm || (this._wm = new Float32Array(16));
+      wm[0]=rx0; wm[1]=ry0; wm[2]=rz0; wm[3]=0;
+      wm[4]=ux;  wm[5]=uy;  wm[6]=uz;  wm[7]=0;
+      wm[8]=fz[0]; wm[9]=fz[1]; wm[10]=fz[2]; wm[11]=0;
+      wm[12]=mx; wm[13]=my; wm[14]=mz; wm[15]=1;
+      // world = modelMatrix * wm
+      const out = this._wOut || (this._wOut = new Float32Array(16));
+      CursedApple3D.mat4Mul(out, this._modelMat, wm);
+      const gl = this.gl;
+      gl.enable(gl.DEPTH_TEST);
+      renderer.drawBatchMesh(entry.weaponMesh, out, null, 9);
+      // Track resolved muzzle (world) for optional VFX alignment queries.
+      const mz4 = [info.muzzle[0], info.muzzle[1], info.muzzle[2]];
+      const wxp = out[0]*mz4[0]+out[4]*mz4[1]+out[8]*mz4[2]+out[12];
+      const wyp = out[1]*mz4[0]+out[5]*mz4[1]+out[9]*mz4[2]+out[13];
+      const wzp = out[2]*mz4[0]+out[6]*mz4[1]+out[10]*mz4[2]+out[14];
+      entry.muzzleWorld = [wxp, wyp, wzp];
+      entry.foregripWorld = null;
     }
 
     _disposeHero(heroId) {
@@ -789,6 +1006,7 @@
         [gp.vboPos, gp.vboNorm, gp.vboUv, gp.vboJoints, gp.vboWeights, gp.ibo].forEach(b => b && gl.deleteBuffer(b));
         if (gp.ownsTex && gp.tex) gl.deleteTexture(gp.tex);
       }
+      if (e.weaponMesh) this.renderer.deleteBatchMesh(e.weaponMesh);
       delete this.heroes[heroId];
     }
 

@@ -502,17 +502,55 @@
         let st = this.creepMap.get(c.id);
         if (!st) { st = { rig: new V.Rig(), lastX: c.x, lastZ: c.z, lastT: game.time, lastHp: c.hp, lastShoot: c.shootCd, kind, c }; this.creepMap.set(c.id, st); }
         st.c = c;
+        // skinned-creep procedural animator (only for kinds with a loaded GLB: ally/sniper)
+        if (this.skinned && this.skinned.hasCreep && this.skinned.hasCreep(kind)) {
+          if (!this._creepAnim) this._creepAnim = {};
+          if (!this._creepAnim[c.id]) this._creepAnim[c.id] = new V.CreepAnimator(this.skinned.creeps[kind].asset);
+          st.animato = this._creepAnim[c.id];
+        }
         const dt = game.time - st.lastT;
+        let shootEdge = 0;
         if (dt > 0.0001) {
           const vz = dt < 0.2 ? (c.z - st.lastZ) / dt : 0, vx = dt < 0.2 ? (c.x - st.lastX) / dt : 0;
           if (c.hp < st.lastHp - 0.5) st.rig.trigger('hurt', V.clamp((st.lastHp - c.hp) / 120, 0.3, 1));
-          if (c.shootCd > st.lastShoot + 0.3) st.rig.trigger('shoot', 1);
+          if (c.shootCd > st.lastShoot + 0.3) { st.rig.trigger('shoot', 1); shootEdge = 1; }
           st.rig.update(dt, { speed: Math.hypot(vx, vz), vf: vz * (ally ? 1 : -1), vs: vx, vy: 0, shoot: 0, aimPitch: 0.03 });
           st.lastX = c.x; st.lastZ = c.z; st.lastT = game.time; st.lastHp = c.hp; st.lastShoot = c.shootCd;
         } else if (dt < -0.0001) st.lastT = game.time;
         const dist = Math.hypot(c.x - cam[0], c.z - cam[2]);
         if (dist > 140) continue;
-        const model = this.creepModel(kind), yaw = ally ? 0 : PI, h = st.rig.hurt;
+        const yaw = ally ? 0 : PI;
+        const vxt = dt > 0.0001 && dt < 0.2 ? (c.x - (st.animPrevX ?? c.x)) / dt : 0;
+        const vzt = dt > 0.0001 && dt < 0.2 ? (c.z - (st.animPrevZ ?? c.z)) / dt : 0;
+        st.animPrevX = c.x; st.animPrevZ = c.z;
+        // Preferred: GPU-skinned creep GLB with procedural animation (marshal/sentinel).
+        if (r.vpMat && st.animato && this.skinned) {
+          st.animato._shootEdge = shootEdge;
+          const creepDesc = {
+            kind,
+            dt,
+            animato: st.animato,
+            animInp: {
+              speed: Math.hypot(vxt, vzt),
+              shoot: st.animato._shootEdge,
+              hurt: st.rig.hurt || 0,
+              hurtDir: ((c.x - cam[0]) > 0 ? 1 : -1),
+              fall: c.fall || 0,
+              dead: c.hp <= 0,
+            },
+          };
+          const gy = (game.road && game.road.height) ? game.road.height(c.x, c.z) : (c.y || 0);
+          r.drawShadow(c.x, c.z, 0.72, 0.46);
+          if (this.skinned.drawSkinnedCreep(r, creepDesc, c.x, gy + 0.24*Math.abs(c.fall||0), c.z, yaw, null)) {
+            this.teamRing(r, c.x, c.z, this.creepModel(kind).ring, 0.5);
+            if (c.burnTimer > 0) {
+              const fl = 0.48 + Math.sin(game.time * 22 + c.id) * 0.1;
+              r.gl.depthMask(false); r.drawTRS('sphere', [c.x, c.y + 1.3, c.z], 0, [fl, fl*1.6, fl], [1.8,0.6,0.15,0.6], 4); r.gl.depthMask(true);
+            }
+            continue;
+          }
+        }
+        const model = this.creepModel(kind), h = st.rig.hurt;
         const tint = h > 0.02 ? [1 + h * 1.5, 1 - h * 0.6, 1 - h * 0.6, 1] : null;
         r.drawShadow(c.x, c.z, 0.72, 0.46);
         // Pivot around the body centre so a prone unit stays inside its hit volume.
@@ -529,7 +567,11 @@
       }
       // creeps that disappeared this frame collapse as short-lived ghosts
       for (const [id, st] of this.creepMap) {
-        if (!seen.has(id)) { this.ghosts.push({ st, t: 0 }); this.creepMap.delete(id); }
+        if (!seen.has(id)) {
+          this.ghosts.push({ st, t: 0 });
+          this.creepMap.delete(id);
+          if (this._creepAnim) delete this._creepAnim[id];
+        }
       }
       const dtG = game.time - (this._gt || game.time); this._gt = game.time;
       this.ghosts = this.ghosts.filter(g => (g.t += Math.max(0, dtG)) < 0.8);

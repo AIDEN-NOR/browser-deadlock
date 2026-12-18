@@ -678,6 +678,16 @@
 
     // ---- characters
     drawHero(r, x, y, z, yaw) { return this.chars ? this.chars.drawHero(r, this.game, x, y, z, yaw) : false; }
+    _heroEntry() {
+      const hd = this.game?.getHeroData ? this.game.getHeroData() : null;
+      const id = hd ? hd.id : (this.game?.selectedHeroId);
+      const sk = this.chars && this.chars.skinned;
+      return sk && sk.heroes ? sk.heroes[id] : null;
+    }
+    notifyHeavyMelee() { const e = this._heroEntry(); if (e && e.combat) { e.combat.triggerHeavy(); return true; } return false; }
+    notifyShot() { /* recoil is read live from p.recoil each frame */ return true; }
+    notifyReload() { return true; }
+    notifyMelee() { return true; }
     // Called by game only after an ability cast returns success. Queues the pose animation.
     notifyAbility(key) {
       const hd = this.game?.getHeroData ? this.game.getHeroData() : null;
