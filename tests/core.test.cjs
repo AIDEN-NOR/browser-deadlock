@@ -534,3 +534,29 @@ test('Creep shots originate from weapon muzzle rather than chest center', () => 
   c._muzzleWorld = [1.5, 1.3, -8.8];
   assert.deepEqual(g.getCreepMuzzlePos(c, target), [1.5, 1.3, -8.8], 'prefers live renderer muzzleWorld');
 });
+
+test('Creeps physically separate from each other and body-block the hero on the ground', () => {
+  const g = match('maestro_noir');
+  const p = g.player;
+  g.creeps = [
+    { id: 30, x: 0, y: 0, z: -20, hp: 200, maxHp: 200, team: 1, shootCd: 5 },
+    { id: 31, x: 0, y: 0, z: -20, hp: 200, maxHp: 200, team: 1, shootCd: 5 },
+  ];
+  p.x = 5; p.z = -30; p.y = 0;
+  g.resolveUnitCollisions();
+  const creepDist = Math.hypot(g.creeps[1].x - g.creeps[0].x, g.creeps[1].z - g.creeps[0].z);
+  assert.ok(creepDist >= 1.1, 'overlapping creeps separate cleanly: ' + creepDist);
+
+  // Hero trying to run straight into a standing creep is physically blocked & slowed
+  g.creeps = [{ id: 32, x: 0, y: 0, z: -20, hp: 200, maxHp: 200, team: 1, shootCd: 5 }];
+  p.x = 0; p.z = -20.4; p.y = 0; p.vx = 0; p.vz = 9.0; p.dashTimer = 0;
+  g.resolveUnitCollisions();
+  const pd = Math.hypot(p.x - g.creeps[0].x, p.z - g.creeps[0].z);
+  assert.ok(pd >= 1.1, 'hero cannot clip through standing creep: ' + pd);
+  assert.ok(p.vz < 3.0, 'hero inward velocity damped by creep body-block: ' + p.vz);
+
+  // Hero jumping over a creep (y > 1.25) clears the collision cleanly
+  p.x = 0; p.z = -20.2; p.y = 1.6; p.vz = 9.0;
+  g.resolveUnitCollisions();
+  assert.equal(p.vz, 9.0, 'jumping hero clears creep body-block');
+});

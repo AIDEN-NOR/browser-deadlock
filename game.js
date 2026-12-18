@@ -2101,6 +2101,105 @@ class DeadlockGame {
 
     // Prune dead creeps
     this.creeps = this.creeps.filter(c => c.hp > 0);
+    // Physical unit separation & Dota-style body-blocking (creeps have weight and solid volume).
+    this.resolveUnitCollisions();
+  }
+
+  resolveUnitCollisions() {
+    const creeps = this.creeps;
+    const n = creeps.length;
+    if (n === 0) return;
+    const CREEP_R = 0.56;
+    const CREEP_MIN = CREEP_R * 2.08; // ~1.16m clear spacing between creeps
+    const p = this.player;
+    const PLAYER_R = this.selectedHeroId === 'cobb_the_drowning' ? 0.66 : 0.58;
+    const playerSolid = p && p.hp > 0 && !p.onZipline && !p.onLadder && (p.y || 0) < 1.25 && (p.dashTimer || 0) <= 0;
+    const pillars = this.pillars || [];
+
+    for (let iter = 0; iter < 2; iter++) {
+      // 1. Creep <-> Creep separation so units never stack inside each other
+      for (let i = 0; i < n; i++) {
+        const a = creeps[i];
+        if (a.hp <= 0) continue;
+        const aDown = Math.abs(a.fall || 0) > 0.35;
+        for (let j = i + 1; j < n; j++) {
+          const b = creeps[j];
+          if (b.hp <= 0) continue;
+          const bDown = Math.abs(b.fall || 0) > 0.35;
+          if (aDown && bDown) continue;
+          const minD = (aDown || bDown) ? CREEP_MIN * 0.65 : CREEP_MIN;
+          let dx = b.x - a.x, dz = b.z - a.z;
+          let d = Math.hypot(dx, dz);
+          if (d < minD) {
+            if (d < 1e-4) {
+              // Deterministic lateral spread when perfectly aligned along Z
+              dx = ((a.id || i) % 2 === 0) ? 1 : -1;
+              dz = 0.15;
+              d = Math.hypot(dx, dz);
+            }
+            const nx = dx / d, nz = dz / d;
+            const overlap = minD - d;
+            const wA = aDown ? 0.15 : (bDown ? 0.85 : 0.5);
+            const wB = 1 - wA;
+            // Bias slightly laterally when same-team creeps march in a column so they fan out cleanly
+            const latBoost = (a.team === b.team && Math.abs(nx) < 0.25) ? 0.22 : 0;
+            const latSign = ((a.id || i) < (b.id || j)) ? -1 : 1;
+            a.x = Math.max(-10.5, Math.min(10.5, a.x - nx * overlap * wA + latSign * overlap * latBoost));
+            a.z = Math.max(-72, Math.min(72, a.z - nz * overlap * wA));
+            b.x = Math.max(-10.5, Math.min(10.5, b.x + nx * overlap * wB - latSign * overlap * latBoost));
+            b.z = Math.max(-72, Math.min(72, b.z + nz * overlap * wB));
+          }
+        }
+      }
+
+      // 2. Creep <-> Stone Pillars (so creeps smoothly steer around columns)
+      for (let i = 0; i < n; i++) {
+        const c = creeps[i];
+        if (c.hp <= 0) continue;
+        for (let k = 0; k < pillars.length; k++) {
+          const pil = pillars[k];
+          const minD = (pil.r || 1.2) + CREEP_R;
+          const dx = c.x - pil.x, dz = c.z - pil.z;
+          const d = Math.hypot(dx, dz);
+          if (d < minD && d > 1e-4) {
+            const push = minD - d;
+            c.x = Math.max(-10.5, Math.min(10.5, c.x + (dx / d) * push));
+            c.z = Math.max(-72, Math.min(72, c.z + (dz / d) * push));
+          }
+        }
+      }
+
+      // 3. Player <-> Creep body-blocking (creeps have real weight; hero must path around or jump/dash)
+      if (playerSolid) {
+        const minPD = PLAYER_R + CREEP_R;
+        for (let i = 0; i < n; i++) {
+          const c = creeps[i];
+          if (c.hp <= 0 || Math.abs(c.fall || 0) > 0.35) continue;
+          let dx = p.x - c.x, dz = p.z - c.z;
+          let d = Math.hypot(dx, dz);
+          if (d < minPD) {
+            if (d < 1e-4) {
+              dx = ((c.id || i) % 2 === 0) ? 1 : -1;
+              dz = 0;
+              d = 1;
+            }
+            const nx = dx / d, nz = dz / d;
+            const overlap = minPD - d;
+            // Hero feels the creep's weight (78% push on hero, 22% yield on creep -> enables Dota-style creep blocking)
+            p.x = Math.max(-11.2, Math.min(11.2, p.x + nx * overlap * 0.78));
+            p.z = Math.max(-88, Math.min(76, p.z + nz * overlap * 0.78));
+            c.x = Math.max(-10.5, Math.min(10.5, c.x - nx * overlap * 0.22));
+            c.z = Math.max(-72, Math.min(72, c.z - nz * overlap * 0.22));
+            // Cancel inward velocity component so the hero slides tangentially instead of jittering
+            const vn = (p.vx || 0) * nx + (p.vz || 0) * nz;
+            if (vn < 0) {
+              p.vx -= vn * nx * 0.85;
+              p.vz -= vn * nz * 0.85;
+            }
+          }
+        }
+      }
+    }
   }
 
   hasLineOfSightToPlayer(gx, gz) {
