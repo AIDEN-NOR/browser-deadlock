@@ -539,6 +539,7 @@
           }
           const creepDesc = {
             kind,
+            ref: c,
             dt: stepDt,
             step: needStep,
             hurt: st.rig.hurt || 0,

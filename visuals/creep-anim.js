@@ -58,18 +58,19 @@
         o.ArmR[2] -= (0.06 + 0.025 * br) * idleW;
       }
 
-      // attack windup & strike driven by shoot pulse
+      // attack aim & recoil driven by shoot pulse (raises weapon arm along line of fire)
       if (inp.shoot && !this._lastShoot) this.attack = 1;
       this._lastShoot = inp.shoot ? 1 : 0;
-      this.attack = Math.max(0, this.attack - dt / 0.34);
+      this.attack = Math.max(0, this.attack - dt / 0.42);
       if (this.attack > 0 && standing > 0.2) {
         const ap = 1 - this.attack; // 0..1
-        const wind = ap<0.35 ? Math.sin(ap/0.35*PI*0.5) : 0;
-        const strike = ap>=0.35 && ap<0.75 ? Math.sin((ap-0.35)/0.4*PI) : 0;
-        o.ArmR[0] -= (0.55*wind + 1.05*strike) * standing;
-        o.ArmL[0] -= (0.3*wind + 0.6*strike) * standing;
-        o.Spine[1] += (0.2*wind - 0.3*strike) * standing;
-        o.Head[0] += 0.1*wind * standing;
+        const kick = ap < 0.28 ? Math.sin((ap / 0.28) * PI) : 0;
+        const hold = ap < 0.75 ? 1 : clamp((1 - ap) / 0.25, 0, 1);
+        o.ArmR[0] = (-1.18 * hold - 0.24 * kick) * standing;
+        o.ArmL[0] = (-0.75 * hold - 0.10 * kick) * standing;
+        o.Spine[0] -= 0.08 * kick * standing;
+        o.Spine[1] += (0.14 * hold - 0.12 * kick) * standing;
+        o.Head[0] += 0.06 * kick * standing;
       }
 
       // directional hit-flinch (brief)

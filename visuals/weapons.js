@@ -103,6 +103,22 @@
       for (let k=0;k<4;k++) b.ring(0, 0.0, 0.14 + k*0.11, 0.055, 0.013, [0.35,0.28,0.22], 'z', { segs: 8, sides: 4, m: MAT.rust }); // rusted chain wraps
       b.ball(0, 0.0, 0.62, 0.042, 0.042, 0.042, [0.28, 1.35, 1.4], { seg: 5, g: 0.95 }); // abyssal rune core
     },
+    // Allied marshal creep — brass carbine with glowing teal sight-lantern (barrel along +Z)
+    carbine_ally(b) {
+      b.box(0, 0.0, 0.08, 0.06, 0.08, 0.28, [0.55, 0.4, 0.16], { m: MAT.brass });
+      b.tube([0, 0.02, 0.20], [0, 0.02, 0.74], 0.026, 0.022, GM, { sides: 8, m: MAT.metal });
+      b.box(0, -0.04, -0.06, 0.05, 0.09, 0.22, [0.2, 0.12, 0.07], { rot: [0.18, 0, 0], m: MAT.wood });
+      b.ball(0, 0.08, 0.20, 0.03, 0.03, 0.04, [0.3, 1.4, 1.25], { seg: 5, g: 0.95 });
+      b.ring(0, 0.02, 0.50, 0.03, 0.008, BR, 'z', { segs: 8, sides: 4, m: MAT.brass });
+    },
+    // Enemy sentinel sniper creep — long noir rifle with glowing crimson scope (barrel along +Z)
+    rifle_sniper(b) {
+      b.box(0, 0.0, 0.08, 0.05, 0.07, 0.30, [0.06, 0.05, 0.07], { m: MAT.metal });
+      b.tube([0, 0.02, 0.22], [0, 0.02, 1.04], 0.022, 0.017, [0.08, 0.07, 0.09], { sides: 6, m: MAT.metal });
+      b.tube([0, 0.08, 0.16], [0, 0.08, 0.48], 0.028, 0.028, [0.1, 0.09, 0.11], { sides: 8, m: MAT.metal });
+      b.ball(0, 0.08, 0.49, 0.028, 0.028, 0.015, [1.9, 0.2, 0.15], { seg: 6, g: 0.95 });
+      b.box(0, -0.04, -0.08, 0.045, 0.09, 0.24, [0.1, 0.05, 0.05], { rot: [0.18, 0, 0], m: MAT.wood });
+    },
   };
 
   // Socket-frame metadata for the skinned mount: muzzle tip (+Z), support-grip point (left hand).
@@ -110,6 +126,8 @@
     revolver_brass: { muzzle: [0, 0, 0.42], foregrip: [-0.02, -0.06, 0.05], reach: 0.62 },
     revolver_hypo:  { muzzle: [0, 0, 0.80], foregrip: [0, -0.09, 0.30], reach: 0.95 },
     revolver_harpoon:{ muzzle: [0, 0, 0.92], foregrip: [0, -0.06, 0.18], reach: 1.05 },
+    carbine_ally:   { muzzle: [0, 0.02, 0.76], foregrip: [0, -0.04, 0.34], reach: 0.85 },
+    rifle_sniper:   { muzzle: [0, 0.02, 1.06], foregrip: [0, -0.04, 0.42], reach: 1.15 },
   };
 
   V.Weapons = {

@@ -746,6 +746,25 @@ class DeadlockGame {
     return this.selectedHeroId === 'cobb_the_drowning';
   }
 
+  getCreepMuzzlePos(c, target = null) {
+    if (c && c._muzzleWorld && c._muzzleWorld.every(Number.isFinite)) {
+      return c._muzzleWorld;
+    }
+    const baseYaw = c.team === 1 ? 0 : Math.PI;
+    let fx = Math.sin(baseYaw), fz = Math.cos(baseYaw);
+    if (target) {
+      const dx = target.x - c.x, dz = target.z - c.z;
+      const dl = Math.hypot(dx, dz);
+      if (dl > 0.1) { fx = dx / dl; fz = dz / dl; }
+    }
+    const rx = fz, rz = -fx;
+    return [
+      c.x + rx * 0.28 + fx * 0.85,
+      (c.y || 0) + 1.32,
+      c.z + rz * 0.28 + fz * 0.85,
+    ];
+  }
+
   startReload() {
     if (this.isMeleeHero()) return;
     const p = this.player;
@@ -2014,7 +2033,7 @@ class DeadlockGame {
         for (const orb of this.soulOrbs) {
           if (orb.alive && orb.allowEnemyDeny && orb.age >= orb.denyDelay) {
             if (Math.hypot(orb.x - c.x, orb.z - c.z) < 26) {
-              this.denySoulOrb(orb, [c.x, c.y + 1.4, c.z]);
+              this.denySoulOrb(orb, this.getCreepMuzzlePos(c, orb));
               c.shootCd = 0.9;
               deniedOrb = true;
               break;
@@ -2049,7 +2068,7 @@ class DeadlockGame {
         c.shootCd -= dt;
         if (c.shootCd <= 0) {
           c.shootCd = 1.05 + Math.random() * 0.45;
-          const p1 = [c.x, c.y + 1.35, c.z];
+          const p1 = this.getCreepMuzzlePos(c, bestTarget);
           const p2 = [bestTarget.x, (bestTarget.y || 0) + 1.3, bestTarget.z];
           this.bullets.push({
             p1, p2,
@@ -2352,7 +2371,13 @@ class DeadlockGame {
     // Collect dynamic point lights
     r.clearLights();
     const muzzle = this.getMuzzlePos();
-    r.addPointLight(muzzle[0], muzzle[1], muzzle[2], 9.0 + this.player.recoil * 5.0, 1.0, 0.58, 0.18);
+    if (this.isMeleeHero()) {
+      if ((this.player.meleeEmpower || 0) > 0 || (this.combatFeel && this.combatFeel.meleeSwing > 0)) {
+        r.addPointLight(muzzle[0], muzzle[1], muzzle[2], 8.5, 0.25, 0.92, 0.98);
+      }
+    } else {
+      r.addPointLight(muzzle[0], muzzle[1], muzzle[2], 9.0 + this.player.recoil * 5.0, 1.0, 0.58, 0.18);
+    }
 
     if (this.player.onZipline) {
       r.addPointLight(0, 8.5, this.player.z, 15.0, 1.0, 0.78, 0.25);

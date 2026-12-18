@@ -523,3 +523,14 @@ test('Cobb LMB swings melee weapon instead of shooting bullets or spending ammo'
   g.startReload();
   assert.equal(p.reloadTimer, 0, 'Cobb does not reload');
 });
+
+test('Creep shots originate from weapon muzzle rather than chest center', () => {
+  const g = match('maestro_noir');
+  const c = { id: 20, x: 0, y: 0, z: -10, hp: 200, maxHp: 200, team: 1, shootCd: 0 };
+  const target = { id: 21, x: 0, y: 0, z: 0, hp: 200, maxHp: 200, team: -1, shootCd: 5 };
+  const m = g.getCreepMuzzlePos(c, target);
+  assert.ok(m[2] > c.z + 0.5, 'muzzle is forward of creep chest: ' + m[2]);
+  assert.ok(Math.abs(m[0] - c.x) > 0.15, 'muzzle is offset to right weapon hand: ' + m[0]);
+  c._muzzleWorld = [1.5, 1.3, -8.8];
+  assert.deepEqual(g.getCreepMuzzlePos(c, target), [1.5, 1.3, -8.8], 'prefers live renderer muzzleWorld');
+});

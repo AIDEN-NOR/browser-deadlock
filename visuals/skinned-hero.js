@@ -334,7 +334,13 @@
         gpuPrims.push({ vboPos:mkBuf(prim.pos), vboNorm:mkBuf(prim.norm), vboUv:mkBuf(prim.uv), vboJoints:prim.joints?mkBuf(prim.joints):null, vboWeights:prim.weights?mkBuf(prim.weights):null, ibo, idxType, drawCount, skinned:prim.skinned, tex, ownsTex, baseColor:prim.baseColorFactor, metallic:prim.metallicFactor, roughness:prim.roughnessFactor, emissive:prim.emissiveFactor, materialClass: prim.metallicFactor>0.4?1:(prim.roughnessFactor>0.72?0.25:0) });
       }
       const animator = new window.CursedAppleGLTF.SkeletonAnimator(asset);
-      this.creeps[kind] = { status:'ready', asset, animator, gpuPrims, triangleCount };
+      const CREEP_WEAPON = { ally: 'carbine_ally', sniper: 'rifle_sniper' };
+      const weaponKind = CREEP_WEAPON[kind] || null;
+      let weaponMesh = null;
+      if (weaponKind && typeof window.CAVisuals !== 'undefined' && window.CAVisuals.MeshBatch && window.CAVisuals.Weapons) {
+        try { const b = new window.CAVisuals.MeshBatch(); window.CAVisuals.Weapons.buildCanonical(b, weaponKind); weaponMesh = b.finish(this.renderer)[0] || null; } catch (_) { weaponMesh = null; }
+      }
+      this.creeps[kind] = { status:'ready', asset, animator, gpuPrims, triangleCount, weaponKind, weaponMesh };
       return true;
     }
 
@@ -745,7 +751,8 @@
               }
               const poleR = [ 0.55, -0.35, -0.45 ];
               const poleL = [ -0.55, -0.35, -0.45 ];
-              let armW = heroId === 'cobb_the_drowning' ? 0.5 : 0.8;
+              // Cobb is a melee brawler — don't pull his arm into a pistol-aiming IK pose.
+              let armW = heroId === 'cobb_the_drowning' ? 0 : 0.8;
               if (entry._abilityRes && entry._abilityRes.armIKScale !== undefined) armW *= entry._abilityRes.armIKScale;
               if (entry._combatRes && entry._combatRes.armIKScale !== undefined) armW *= entry._combatRes.armIKScale;
               if (p.hp <= 0) armW = 0;
@@ -943,6 +950,34 @@
       gl.useProgram(this.prog);
       gl.uniformMatrix4fv(this.u.uModel, false, mm);
       this._skinDrawPrims(e.gpuPrims, animator.jointRows, hasShadow, shadows, creep.hurt || 0);
+      // Attach creep's 3D weapon to its animated right arm (ArmR) and record live world muzzle!
+      if (e.weaponMesh && window.CAVisuals?.Weapons?.CANON?.[e.weaponKind]) {
+        if (!animator._nameIdx) { const o={}; asset.nodes.forEach((n,i)=>{if(n.name)o[n.name]=i;}); animator._nameIdx=o; }
+        const armIdx = animator._nameIdx['ArmR'];
+        if (armIdx !== undefined) {
+          animator._invalidateUp(armIdx); animator._computeWorld(armIdx);
+          const aw = animator.worldMat[armIdx];
+          // Hand lies ~0.52m down the ArmR bone (-Y in bind pose, rotated forward when aiming)
+          const hx = aw[12] - aw[4] * 0.52, hy = aw[13] - aw[5] * 0.52, hz = aw[14] - aw[6] * 0.52;
+          const wm = this._wm || (this._wm = new Float32Array(16));
+          wm[0]=1; wm[1]=0; wm[2]=0; wm[3]=0;
+          wm[4]=0; wm[5]=1; wm[6]=0; wm[7]=0;
+          wm[8]=0; wm[9]=0; wm[10]=1; wm[11]=0;
+          wm[12]=hx; wm[13]=hy; wm[14]=hz; wm[15]=1;
+          const out = this._wOut || (this._wOut = new Float32Array(16));
+          CursedApple3D.mat4Mul(out, mm, wm);
+          gl.enable(gl.DEPTH_TEST);
+          renderer.drawBatchMesh(e.weaponMesh, out, null, 9);
+          if (creep.ref) {
+            const mz = window.CAVisuals.Weapons.CANON[e.weaponKind].muzzle;
+            creep.ref._muzzleWorld = [
+              out[0]*mz[0] + out[4]*mz[1] + out[8]*mz[2] + out[12],
+              out[1]*mz[0] + out[5]*mz[1] + out[9]*mz[2] + out[13],
+              out[2]*mz[0] + out[6]*mz[1] + out[10]*mz[2] + out[14],
+            ];
+          }
+        }
+      }
       return true;
     }
 
@@ -979,13 +1014,9 @@
       const rx0 = uy*fz[2]-uz*fz[1], ry0 = uz*fz[0]-ux*fz[2], rz0 = ux*fz[1]-uy*fz[0];
       // model-space weapon matrix (grip at socket). Column-major 4x4.
       const wm = this._wm || (this._wm = new Float32Array(16));
-      const cobbSwinging = heroId === 'cobb_the_drowning' && (
-        (game.combatFeel && game.combatFeel.meleeSwing > 0) ||
-        (entry.combat && entry.combat.heavy > 0) ||
-        Boolean(entry._abilityRes && entry._abilityRes.offsets)
-      );
-      if (cobbSwinging) {
-        // Follow the animated Weapon_R bone orientation so Cobb's anchor-axe physically arcs with his swing!
+      if (heroId === 'cobb_the_drowning') {
+        // Cobb is a melee brawler: his anchor-axe ALWAYS follows the animated Weapon_R bone,
+        // never locking horizontally to the crosshair like a firearm.
         const lx = Math.hypot(sw[0], sw[1], sw[2]) || 1;
         const ly = Math.hypot(sw[4], sw[5], sw[6]) || 1;
         const lz = Math.hypot(sw[8], sw[9], sw[10]) || 1;
