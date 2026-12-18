@@ -198,6 +198,7 @@
       const out = this.out; for (const k in out) delete out[k];
       const joints = new Set([...Object.keys(k0.pose), ...Object.keys(k1.pose)]);
       for (const j of joints) {
+        if (this.heroId === 'maestro_noir' && j.startsWith('Coat_')) continue;
         const p0 = k0.pose[j] || [0,0,0], p1 = k1.pose[j] || [0,0,0];
         eulerToQuat(this.qa, p0[0],p0[1],p0[2]);
         eulerToQuat(this.qb, p1[0],p1[1],p1[2]);
