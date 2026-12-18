@@ -22,6 +22,7 @@
 
       <div class="loreSelectWrap">
         <div class="heroCards" id="heroCards"></div>
+        <label class="outfitPicker">Облик героя <select id="outfit"></select></label>
         <div class="districtBar" id="districtBar"></div>
         <div class="districtDesc" id="districtDesc"></div>
       </div>
@@ -49,6 +50,7 @@
   <dialog id="options">
     <form method="dialog">
       <strong>Настройки · P</strong>
+      <label>Облик героя <select id="outfitSettings"></select></label>
       <label>Чувствительность мыши <input id="aim" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
       <label>Погода
         <select id="weather">
@@ -253,8 +255,34 @@
       const districtBarEl = document.getElementById('districtBar');
       const districtDescEl = document.getElementById('districtDesc');
 
+      const skins = game.visuals?.chars?.skinned;
+      const selectors = [document.querySelector('#outfit'),document.querySelector('#outfitSettings')];
+      const choices = {maestro_noir:'Стрелок',sister_sulfur:'Разведчица',cobb_the_drowning:'Щитоносец',
+        sentinel:'Рыцарь',marshal:'Маршал',classic:'Классический'};
+      function showOutfits() {
+        for (const select of selectors) {
+          if (!skins?.available) { select.parentElement.hidden=true; continue; }
+          const id=game.selectedHeroId;
+          select.replaceChildren(...[id,...Object.keys(choices).filter(k=>k!==id)]
+            .map(k=>new Option(choices[k],k)));
+          select.value=skins.outfits[id] || id;
+          select.onchange=()=>{
+            skins.outfits[id]=select.value;
+            try {localStorage.setItem('cursedApple.skin.'+id,select.value)} catch {}
+            showOutfits();
+            game.render();
+          };
+        }
+      }
+      if (skins?.available) for (const h of lore.heroes) {
+        try {
+          const key=localStorage.getItem('cursedApple.skin.'+h.id);
+          if (Object.hasOwn(choices,key)) skins.outfits[h.id]=key;
+        } catch {}
+      }
       if (lore && heroCardsEl && districtBarEl) {
         const renderSelectors = () => {
+          showOutfits();
           heroCardsEl.innerHTML = '';
           lore.heroes.forEach(h => {
             const fac = lore.factions[h.faction];
@@ -330,7 +358,11 @@
           const sk = game.visuals && game.visuals.chars && game.visuals.chars.skinned;
           if (!file || !sk) return;
           try {
-            await sk.loadFromFile(game.selectedHeroId, file);
+            const id = game.selectedHeroId;
+            if (await sk.loadFromFile(id,file)) {
+              sk.outfits[id]=id;
+              showOutfits();
+            }
             game.render();
           } catch (err) {
             console.error('GLB load failed:', err);

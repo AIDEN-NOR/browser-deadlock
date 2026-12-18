@@ -709,3 +709,7 @@ html, body {
 #options::backdrop { background: #05050bbb; }
 #options form { display: grid; gap: 24px; }
 #options input { accent-color: #efbd68; vertical-align: middle; }
+
+.outfitPicker { display:flex; align-items:center; justify-content:center; gap:14px; color:#e4c185; font: bold 15px Georgia,serif; }
+.outfitPicker[hidden] {display:none}
+.outfitPicker select { background:#151926; color:#ffedc5; padding:7px 16px; border:1px solid #ac8b55; border-radius:4px; font: inherit; cursor:pointer; }

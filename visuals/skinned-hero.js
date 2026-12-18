@@ -11,6 +11,8 @@
   const HERO_GLB_PATHS = {
     maestro_noir: { path: 'assets/heroes/maestro.glb', height: 1.94 },
     sister_sulfur: { path: 'assets/heroes/sulfur.glb', height: 1.88 },
+    sentinel: { path: 'assets/heroes/sentinel.glb', height: 1.98 },
+    marshal: { path: 'assets/heroes/marshal.glb', height: 2.04 },
     cobb_the_drowning: { path: 'assets/heroes/cobb.glb', height: 2.12 },
   };
 
@@ -29,6 +31,7 @@
       if (!this.gl) return;
       this.uintExt = this.gl.getExtension('OES_element_index_uint');
       this._initGL();
+      this.outfits = Object.create(null);
       this._prefetchAll();
     }
 
@@ -79,14 +82,14 @@
             accumulateBone(aJoints.w, aWeights.w, r0, r1, r2);
 
             localPos = vec4(dot(r0, localPos), dot(r1, localPos), dot(r2, localPos), 1.0);
-            localNorm = normalize(vec3(dot(r0.xyz, aNorm), dot(r1.xyz, aNorm), dot(r2.xyz, aNorm)));
+            localNorm = vec3(dot(r0.xyz, aNorm), dot(r1.xyz, aNorm), dot(r2.xyz, aNorm));
           }
 
           vec4 wp = uModel * localPos;
           vWorldPos = wp.xyz;
           mat3 basis = mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz);
           vec3 sc = vec3(dot(basis[0], basis[0]), dot(basis[1], basis[1]), dot(basis[2], basis[2]));
-          vNorm = normalize(basis * (localNorm / max(sc, vec3(0.000001))));
+          vNorm = basis * (localNorm / max(sc, vec3(0.000001)));
           vUv = aUv;
           gl_Position = uVP * wp;
         }
@@ -146,7 +149,7 @@
           float k = (rough + 1.0) * (rough + 1.0) * 0.125;
           float G = (nl / (nl * (1.0 - k) + k)) * (nv / (nv * (1.0 - k) + k));
           vec3 f0 = mix(vec3(0.04), albedo, metal);
-          vec3 F = f0 + (1.0 - f0) * pow(1.0 - max(dot(v, h), 0.0), 5.0);
+          vec3 F = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(v, h), 0.0, 1.0), 5.0);
           vec3 kd = (1.0 - F) * (1.0 - metal);
           return (kd * albedo / 3.141593 + D * G * F / (4.0 * nl * nv + 0.001)) * nl;
         }
@@ -157,18 +160,18 @@
           float alpha = texCol.a * uBaseColor.a;
           if (alpha < 0.1) discard;
 
-          vec3 N = normalize(vNorm);
+          vec3 N = vNorm * inversesqrt(max(dot(vNorm, vNorm), 1e-8));
           vec3 V = normalize(uCamPos - vWorldPos);
           float rough = clamp(uRoughness, 0.08, 0.96);
           float metal = clamp(uMetallic, 0.0, 1.0);
 
           // Moonlight + hemisphere ambient + noir rim light
           vec3 Ldir = normalize(vec3(-0.42, 0.82, -0.38));
-          vec3 hemi = mix(vec3(0.04, 0.032, 0.03), vec3(0.07, 0.08, 0.13), N.y * 0.5 + 0.5);
+          vec3 hemi = mix(vec3(0.10, 0.085, 0.09), vec3(0.19, 0.22, 0.30), N.y * 0.5 + 0.5);
           vec3 lit = albedo * hemi * (1.0 - metal * 0.65);
-          lit += ggxBrdf(N, V, Ldir, albedo, metal, rough) * vec3(0.55, 0.62, 0.82) * moonVis(N);
+          lit += ggxBrdf(N, V, Ldir, albedo, metal, rough) * vec3(1.35, 1.42, 1.72) * moonVis(N);
 
-          float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+          float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0);
           lit += vec3(0.12, 0.16, 0.28) * rim;
 
           // 8 Dynamic Point Lights
@@ -265,14 +268,16 @@
 
     async loadFromUrl(heroId, url, targetHeight = 1.92) {
       if (!this.available || !window.CursedAppleGLTF) return false;
-      this.heroes[heroId] = { status: 'loading' };
+      const request = this.heroes[heroId] = { status: 'loading' };
       try {
         const res = await fetch(url);
+        if (this.heroes[heroId] !== request) return false;
         if (!res.ok) {
           this.heroes[heroId] = { status: 'missing' };
           return false;
         }
         const buf = await res.arrayBuffer();
+        if (this.heroes[heroId] !== request) return false;
         return await this.loadFromArrayBuffer(heroId, buf, targetHeight);
       } catch (_) {
         this.heroes[heroId] = { status: 'missing' };
@@ -376,31 +381,48 @@
     }
 
     drawHero(renderer, game, heroId, x, y, z, yaw) {
-      const entry = this.heroes[heroId];
+      const entry = this.heroes[this.outfits[heroId] || heroId];
       if (!this.available || !entry || entry.status !== 'ready') return false;
 
       const p = game.player;
       const dt = Math.max(0, Math.min(0.05, game.time - entry.lastT));
-      let speed = 0;
-      if (dt > 0.0001) {
+      let speed = dt ? 0 : (entry.speed || 0);
+      if (dt > 0.0001 && entry.lastT > 0) {
         speed = Math.hypot(x - entry.lastX, z - entry.lastZ) / dt;
         if (p.hp < entry.lastHp - 2) entry.hurt = 1.0;
         entry.hurt = Math.max(0, entry.hurt - dt * 3.5);
-        entry.lastX = x;
-        entry.lastZ = z;
-        entry.lastHp = p.hp;
       }
+      entry.lastX = x; entry.lastZ = z; entry.lastHp = p.hp;
+      entry.speed = speed;
       entry.lastT = game.time;
 
       // Choose clip based on live player state
       let clip = 'idle';
       if (p.dashTimer > 0) clip = 'dash';
       else if (game.combatFeel && game.combatFeel.meleeSwing > 0) clip = 'melee';
-      else if (y > 0.12 && !p.onZipline) clip = 'jump';
+      else if ((Math.abs(p.vy) > .1 || p.onLadder) && !p.onZipline) clip = 'jump';
       else if (p.recoil > 0.3) clip = 'shoot';
       else if (speed > 0.8) clip = 'run';
 
-      entry.animator.evaluate(dt, clip);
+      // Blend the outgoing pose into the next clip, including interrupted attacks.
+      const animator = entry.animator;
+      if (entry.clip !== clip) {
+        if (entry.clip) {
+          entry.previousPose = new Float32Array(animator.jointRows);
+          entry.transition = 0;
+        }
+        entry.clip = clip;
+        animator.time = 0;
+      }
+      animator.evaluate(dt, clip);
+      if (entry.previousPose) {
+        entry.transition = Math.min(1,entry.transition + dt*9);
+        const t = entry.transition;
+        for (let i=0;i<animator.jointRows.length;i++) {
+          animator.jointRows[i] = entry.previousPose[i]*(1-t)+animator.jointRows[i]*t;
+        }
+        if (t===1) entry.previousPose = null;
+      }
 
       const asset = entry.asset;
       const s = asset.autoScale;
@@ -412,11 +434,15 @@
 
       CursedApple3D.mat4TRS(
         this._modelMat,
-        [x - asset.bounds.centerX * s, y + asset.yOffset + bob, z - asset.bounds.centerZ * s],
+        [x, y + bob, z],
         lean, yaw, 0,
         [s, s, s]
       );
 
+      const m = this._modelMat;
+      for (let k=0;k<3;k++) {
+        m[12+k] -= m[k]*asset.bounds.centerX + m[4+k]*asset.bounds.minY + m[8+k]*asset.bounds.centerZ;
+      }
       const gl = this.gl;
       const linearScene = Boolean(game.postProcess && game.postProcess.capturing);
       const shadows = renderer.shadows;
