@@ -113,12 +113,6 @@ class Progression {
     const panel=(x,y,w,h,col)=>g.drawPanel(ctx,x,y,w,h,'rgba(9,15,28,.96)',col);
     const xp=p.level===25?'МАКС.':p.xp+' / '+Progression.cost(p.level);
     if (!this.open) {
-      panel(34,90,320,78,p.points?gold:mint);
-      label('УР. '+p.level+'    ·    '+xp+'    ·    [T] Таланты +'+p.points,194,116,17,p.points?gold:mint);
-      ctx.fillStyle='#384255';
-      ctx.fillRect(50,140,288,9);
-      ctx.fillStyle=mint;
-      ctx.fillRect(50,140,288*(p.level===25?1:p.xp/Progression.cost(p.level)),9);
       if(this.flash>g.time) g.drawPill(ctx,960,730,this.notice,gold);
     } else {
       ctx.fillStyle='rgba(4,8,17,.82)';

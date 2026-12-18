@@ -2645,36 +2645,6 @@ class DeadlockGame {
   }
 
   // Complete crisp 2D Canvas HUD (captures 100% cleanly into 1080p MP4!)
-  drawLaneMap(ctx) {
-    ctx.save();
-    ctx.translate(1810, 205);
-    this.drawPanel(ctx, -66, -124, 132, 248, 'rgba(9,14,24,.87)', '#ad9360');
-    const mark = (unit, color, size) => {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(unit.x * 4, -unit.z * 1.28, size, 0, Math.PI * 2);
-      ctx.fill();
-    };
-    for (const [i, site] of this.outposts.entries()) {
-      ctx.strokeStyle = i < this.front ? '#56e5cd' : i === this.front ? '#ffd166' : '#928ca6';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(site.x*4-8, -site.z*1.28-8, 16, 16);
-    }
-    for (const pillar of this.pillars) mark(pillar, '#786957', 4);
-    for (const c of this.creeps) if (c.hp > 0) mark(c, c.team === 1 ? '#56e5cd' : '#ff766b', 4);
-    if (this.guardian.alive) mark(this.guardian, '#fbae49', 8);
-    const p = this.player;
-    ctx.translate(p.x * 4, -p.z * 1.28);
-    ctx.rotate(p.yaw);
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.moveTo(0,-11);
-    ctx.lineTo(-7,7);
-    ctx.lineTo(7,7);
-    ctx.fill();
-    ctx.restore();
-  }
-
   renderHud2D() {
     const ctx = this.ctx;
     const W = this.width, H = this.height;
@@ -2807,30 +2777,18 @@ class DeadlockGame {
 
       // Sky-Zipline prompt
       if (!p.onZipline && Math.abs(p.x) < 4.5 && p.z >= -85 && p.z <= 65) {
-        this.drawPill(ctx, 960, 890, '⚡ [F] НЕБЕСНЫЙ ЗИПЛАЙН', '#ffd166');
+        this.drawPill(ctx, 960, 814, '⚡ [F] НЕБЕСНЫЙ ЗИПЛАЙН', '#ffd166');
       } else if (p.onZipline) {
-        this.drawPill(ctx, 960, 890, '⚡ ПОЛЁТ ПО ЗИПЛАЙНУ — [SPACE] УДАР СВЕРХУ', '#ffe699');
+        this.drawPill(ctx, 960, 814, '⚡ ПОЛЁТ ПО ЗИПЛАЙНУ — [SPACE] УДАР СВЕРХУ', '#ffe699');
       }
     }
 
     // 5. Top Match Header (Art-Deco Factions & District) & Boss "Счётчик" Bar
     const heroData = this.getHeroData();
     const distData = this.getDistrictData();
-    this.drawPanel(ctx, 960 - 245, 16, 490, 48, 'rgba(11, 14, 22, 0.90)', '#d9a84e');
-    ctx.font = '800 12px "Georgia", serif';
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#53e2c6';
-    ctx.fillText('БАРХАТНЫЙ ОРДЕН', 960 - 224, 45);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#ff6d4d';
-    ctx.fillText('СЛОМАННАЯ ПЕЧАТЬ', 960 + 224, 45);
-    ctx.textAlign = 'center';
-    ctx.font = '900 22px "Georgia", serif';
-    ctx.fillStyle = '#f5e4bc';
-    const mm = String(Math.floor(this.matchTime / 60)).padStart(2, '0');
-    const ss = String(Math.floor(this.matchTime % 60)).padStart(2, '0');
-    ctx.fillText(`${mm}:${ss}`, 960, 48);
-
+    BattleHUD.draw(ctx,this,heroData,distData);
+    ctx.save();
+    ctx.translate(0,28);
     const site = this.objective;
     if (site) {
       const { present, enemies, allies } = this.occupation(site);
@@ -2840,11 +2798,17 @@ class DeadlockGame {
         (behind ? 'Развернись' : 'Войди в круг') + ' · ' + distance + ' м') :
         enemies ? 'Очисти круг · врагов ' + enemies : allies ? 'Захват ×1,5' : 'Удерживай круг';
       const tint = enemies && present ? '#ff906b' : '#ffd166';
-      this.drawPanel(ctx, 650, 72, 620, 66, 'rgba(12,14,22,0.94)', tint);
+      const ribbon=ctx.createLinearGradient(592,0,1328,0);
+      ribbon.addColorStop(0,'#090e1800');
+      ribbon.addColorStop(.12,'#090e18e6');
+      ribbon.addColorStop(.88,'#090e18e6');
+      ribbon.addColorStop(1,'#090e1800');
+      ctx.fillStyle=ribbon;
+      ctx.fillRect(592,70,736,56);
       ctx.font = '800 18px "Segoe UI", sans-serif';
       ctx.textAlign = 'left';
       ctx.fillStyle = '#fff2d6';
-      ctx.fillText(`${this.front+1}/2  ·  ${site.name}`, 666, 100);
+      ctx.fillText(`${this.front+1}/${this.outposts.length}  ·  ${site.name}`, 666, 100);
       ctx.textAlign = 'right';
       ctx.fillStyle = tint;
       ctx.fillText(tip + '  ·  ' + Math.floor(100*site.held/site.duration) + '%', 1254, 100);
@@ -2877,126 +2841,7 @@ class DeadlockGame {
       ctx.fillRect(960 - 250 + 500 * 0.66, 104, 2, 13);
 
     }
-    // Top-Left District & Hero Art-Deco Plate
-    if (distData && heroData && !this.directorActive) {
-      this.drawPanel(ctx, 34, 18, 320, 62, 'rgba(11, 14, 22, 0.86)', '#c9a054');
-      ctx.textAlign = 'left';
-      ctx.font = '700 11px "Georgia", serif';
-      ctx.fillStyle = '#c9a86a';
-      ctx.fillText(`РАЙОН · ${distData.name.toUpperCase()} (1949)`, 52, 40);
-      ctx.font = '900 16px "Georgia", serif';
-      ctx.fillStyle = '#f5e8cc';
-      ctx.fillText(`${heroData.name} — ${heroData.role}`, 52, 64);
-    }
-
-    // 6. Bottom-Left Player Souls, HP & Stamina Card (Art-Deco)
-    this.drawPanel(ctx, 34, 906, 384, 142, 'rgba(11, 14, 22, 0.92)', '#d9a84e');
-    ctx.textAlign = 'left';
-    ctx.font = '900 28px "Georgia", serif';
-    ctx.fillStyle = '#f2c15c';
-    ctx.fillText(`${p.souls} ДУШ`, 56, 948);
-    ctx.textAlign = 'right';
-    ctx.font = '700 12px "Georgia", serif';
-    ctx.fillStyle = '#7de6d4';
-    ctx.fillText('[B] ЛАВКА · [M] ЭФИР', 398, 944);
-
-    ctx.textAlign = 'left';
-    ctx.font = '800 13px "Georgia", serif';
-    ctx.fillStyle = '#8ef2d2';
-    ctx.fillText(`ЖИВУЧЕСТЬ: ${Math.round(p.hp)} / ${p.maxHp}`, 56, 978);
-    ctx.fillStyle = 'rgba(255,255,255,0.10)';
-    ctx.fillRect(56, 988, 340, 15);
-    ctx.fillStyle = '#34c9a8';
-    ctx.fillRect(56, 988, 340 * Math.max(0, p.hp / p.maxHp), 15);
-
-    const pipW = (340 - (p.maxStamina - 1) * 8) / p.maxStamina;
-    for (let i = 0; i < p.maxStamina; i++) {
-      const fill = Math.max(0, Math.min(1, p.stamina - i));
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.fillRect(56 + i * (pipW + 8), 1016, pipW, 9);
-      ctx.fillStyle = '#e8b95b';
-      ctx.fillRect(56 + i * (pipW + 8), 1016, pipW * fill, 9);
-    }
-
-    // 7. Bottom-Right Hero Abilities (Q, E, R) & Revolver Ammo (Art-Deco Vector Icons)
-    const abQ = heroData ? heroData.abilities.Q : { name: 'ПИРО-ЗАЛП', color: '#ff7e38' };
-    const abE = heroData ? heroData.abilities.E : { name: 'ЦЕПЬ МОЛНИЙ', color: '#a86bff' };
-    const abR = heroData ? heroData.abilities.R : { name: 'ШТОРМ', color: '#ffd166' };
-    const cards = [
-      { key: 'Q', title: abQ.name, cd: p.qCd, col: abQ.color, icon: `${this.selectedHeroId}_Q` },
-      { key: 'E', title: abE.name, cd: p.eCd, col: abE.color, icon: `${this.selectedHeroId}_E` },
-      { key: 'R', title: abR.name, cd: p.rCd, col: abR.color, icon: `${this.selectedHeroId}_R` },
-    ];
-    cards.forEach((ab, idx) => {
-      const cx0 = 1354 + idx * 126;
-      const cy0 = 930;
-      const unlocked = this.isAbilityUnlocked(ab.key);
-      this.drawPanel(ctx, cx0, cy0, 114, 118, unlocked ? 'rgba(13, 15, 24, 0.93)' : 'rgba(10, 11, 16, 0.88)', unlocked ? ab.col : 'rgba(130, 134, 150, 0.45)');
-      ctx.textAlign = 'center';
-      ctx.font = '800 12px "Georgia", serif';
-      ctx.fillStyle = unlocked ? '#f2e0b8' : '#7b8090';
-      ctx.fillText(`[${ab.key}]`, cx0 + 57, cy0 + 21);
-
-      if (unlocked) {
-        // Unique illustrated 1949 Art-Deco ability icon per hero & slot
-        this.drawAbilityIcon(ctx, cx0 + 57, cy0 + 58, ab.icon, ab.col);
-      } else {
-        // Locked ability overlay: crisp Art-Deco padlock + unlock progress bar
-        ctx.save();
-        ctx.globalAlpha = 0.26;
-        this.drawAbilityIcon(ctx, cx0 + 57, cy0 + 54, ab.icon, '#8a90a2');
-        ctx.restore();
-
-        ctx.save();
-        ctx.translate(cx0 + 57, cy0 + 52);
-        ctx.strokeStyle = '#d9b061';
-        ctx.fillStyle = 'rgba(16, 17, 26, 0.92)';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(0, -6, 6.5, Math.PI, 0);
-        ctx.stroke();
-        ctx.fillRect(-9, -5, 18, 14);
-        ctx.strokeRect(-9, -5, 18, 14);
-        ctx.fillStyle = '#ffd166';
-        ctx.beginPath();
-        ctx.arc(0, 1.5, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        const reqLevel = ab.key === 'E' ? 2 : 5;
-        const prog = (p.level-1 + p.xp/Progression.cost(p.level))/(reqLevel-1);
-        ctx.fillStyle = 'rgba(255,255,255,0.12)';
-        ctx.fillRect(cx0 + 14, cy0 + 76, 86, 5);
-        ctx.fillStyle = '#e8b95b';
-        ctx.fillRect(cx0 + 14, cy0 + 76, 86 * prog, 5);
-
-        ctx.font = '800 9px "Segoe UI", sans-serif';
-        ctx.fillStyle = '#d9b872';
-        ctx.fillText(`УРОВЕНЬ ${reqLevel}`, cx0 + 57, cy0 + 91);
-      }
-
-      ctx.font = '700 10px "Georgia", serif';
-      ctx.fillStyle = unlocked ? '#dfd2b8' : '#7b8090';
-      const shortTitle = ab.title.length > 15 ? ab.title.slice(0, 14) + '…' : ab.title;
-      ctx.fillText(shortTitle, cx0 + 57, cy0 + 107);
-
-      if (unlocked && ab.cd > 0.05) {
-        ctx.fillStyle = 'rgba(7, 8, 14, 0.82)';
-        ctx.fillRect(cx0 + 2, cy0 + 2, 110, 114);
-        ctx.font = '900 26px "Georgia", serif';
-        ctx.fillStyle = '#f5c462';
-        ctx.fillText(ab.cd.toFixed(1), cx0 + 57, cy0 + 66);
-      }
-    });
-
-    this.drawPanel(ctx, 1742, 944, 144, 104, 'rgba(13, 15, 24, 0.93)', '#d9a84e');
-    ctx.textAlign = 'center';
-    ctx.font = '900 32px "Georgia", serif';
-    ctx.fillStyle = p.reloadTimer > 0 ? '#73e6ff' : '#f2c15c';
-    ctx.fillText(p.reloadTimer > 0 ? '···' : `${p.ammo}/${p.maxAmmo}`, 1814, 996);
-    ctx.font = '700 11px "Georgia", serif';
-    ctx.fillStyle = '#cbbba2';
-    ctx.fillText(p.reloadTimer > 0 ? 'ПЕРЕЗАРЯДКА' : 'РЕВОЛЬВЕР', 1814, 1026);
+    ctx.restore();
 
     // 7b. Live Noir Narrative Subtitle Box
     if (this.activeNarrative && !this.shopOpen && !this.victory) {
@@ -3007,7 +2852,7 @@ class DeadlockGame {
       ctx.save();
       ctx.globalAlpha = alpha;
       const nw = 760, nh = 74;
-      const nx = 960 - nw * 0.5, ny = 142;
+      const nx = 960 - nw * 0.5, ny = 176;
       this.drawPanel(ctx, nx, ny, nw, nh, 'rgba(10, 12, 20, 0.90)', n.color);
       ctx.textAlign = 'center';
       ctx.font = '800 12px "Georgia", serif';
@@ -3078,9 +2923,8 @@ class DeadlockGame {
     }
 
     if (!this.directorActive && !this.shopOpen && !this.victory) {
-      if (this.showMap) this.drawLaneMap(ctx);
       this.progress.draw(ctx);
-      if (p.ward > 0) this.drawPill(ctx, 960, 820, `ЩИТ ${Math.ceil(p.ward)} · ${p.wardTime.toFixed(1)} с`, '#63ffe1');
+      if (p.ward > 0) this.drawPill(ctx, 960, 773, `ЩИТ ${Math.ceil(p.ward)} · ${p.wardTime.toFixed(1)} с`, '#63ffe1');
     }
     // 8. Curiosity Shop Modal (3 Color Branches!)
     if (this.shopOpen) {

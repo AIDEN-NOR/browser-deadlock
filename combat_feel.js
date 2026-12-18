@@ -324,31 +324,6 @@ class CursedAppleCombatFeel {
       ctx.fillRect(0, 0, 1920, 1080);
     }
 
-    // 3. Compact Melee cooldown badge next to Q/E/R cards
-    const bx = 1236, by = 928, bw = 104, bh = 108;
-    const ready = this.meleeCd <= 0;
-    ctx.save();
-    ctx.fillStyle = 'rgba(12, 13, 22, 0.84)';
-    ctx.strokeStyle = ready ? '#5ef2c8' : 'rgba(140, 150, 175, 0.35)';
-    ctx.lineWidth = ready ? 2.5 : 1.5;
-    ctx.beginPath();
-    ctx.roundRect(bx, by, bw, bh, 12);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.textAlign = 'center';
-    ctx.font = '800 15px "Segoe UI", sans-serif';
-    ctx.fillStyle = ready ? '#5ef2c8' : '#8a92a8';
-    ctx.fillText('[ПКМ / X]', bx + bw * 0.5, by + 26);
-
-    ctx.font = '900 26px "Segoe UI", sans-serif';
-    ctx.fillStyle = ready ? '#ffffff' : '#ffb84d';
-    ctx.fillText(ready ? 'УДАР' : this.meleeCd.toFixed(1), bx + bw * 0.5, by + 64);
-
-    ctx.font = '700 12px "Segoe UI", sans-serif';
-    ctx.fillStyle = '#c8d0e0';
-    ctx.fillText('БЛИЖНИЙ БОЙ', bx + bw * 0.5, by + 92);
-    ctx.restore();
   }
 }
 
