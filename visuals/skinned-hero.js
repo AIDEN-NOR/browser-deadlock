@@ -13,6 +13,13 @@
     cobb_the_drowning: { path: 'assets/heroes/cobb.glb', height: 2.12 },
   };
 
+  const HERO_LOOKS = {
+    maestro_noir: { palette: [0.19, 0.34, 0.27], accent: [0.72, 0.48, 0.16], seed: 11.0 },
+    sister_sulfur: { palette: [0.25, 0.31, 0.17], accent: [0.68, 0.48, 0.08], seed: 23.0 },
+    cobb_the_drowning: { palette: [0.20, 0.27, 0.34], accent: [0.12, 0.58, 0.61], seed: 37.0 },
+  };
+  const DEFAULT_LOOK = { palette: [0.5, 0.5, 0.5], accent: [0.4, 0.4, 0.4], seed: 1.0 };
+
   function isPOT(v) {
     return v > 0 && (v & (v - 1)) === 0;
   }
@@ -56,6 +63,7 @@
         varying vec3 vWorldPos;
         varying vec3 vNorm;
         varying vec2 vUv;
+        varying vec3 vLocalPos;
 
         void accumulateBone(float idx, float w, inout vec4 r0, inout vec4 r1, inout vec4 r2) {
           int b = int(idx) * 3;
@@ -87,6 +95,7 @@
           vec3 sc = vec3(dot(basis[0], basis[0]), dot(basis[1], basis[1]), dot(basis[2], basis[2]));
           vNorm = basis * (localNorm / max(sc, vec3(0.000001)));
           vUv = aUv;
+          vLocalPos = aPos; // Bind pose keeps surface detail attached during animation.
           gl_Position = uVP * wp;
         }
       `;
@@ -101,6 +110,7 @@
         varying vec3 vWorldPos;
         varying vec3 vNorm;
         varying vec2 vUv;
+        varying vec3 vLocalPos;
 
         uniform sampler2D uBaseTex;
         uniform sampler2D uMoonDepth;
@@ -112,6 +122,10 @@
         uniform float uMetallic;
         uniform float uRoughness;
         uniform vec3 uHurtTint;
+        uniform vec3 uHeroPalette;
+        uniform vec3 uHeroAccent;
+        uniform float uHeroSeed;
+        uniform float uMaterialClass;
 
         uniform vec3 uCamPos;
         uniform vec3 uFogNear;
@@ -134,6 +148,12 @@
           return mix(step(q.z - 0.0004, d), 1.0, smoothstep(0.41, 0.5, edge));
         }
 
+        float hash31(vec3 p) {
+          p = fract(p * 0.1031);
+          p += dot(p, p.yzx + 33.33);
+          return fract((p.x + p.y) * p.z);
+        }
+
         vec3 ggxBrdf(vec3 n, vec3 v, vec3 l, vec3 albedo, float metal, float rough) {
           float nl = max(dot(n, l), 0.0);
           float nv = max(dot(n, v), 0.001);
@@ -152,14 +172,24 @@
 
         void main() {
           vec4 texCol = texture2D(uBaseTex, vUv);
-          vec3 albedo = linearRGB(texCol.rgb * uBaseColor.rgb) * uHurtTint;
+          vec3 source = texCol.rgb * uBaseColor.rgb;
+          float classId = clamp(uMaterialClass, 0.0, 1.0);
+          // Object-space detail keeps untextured GLBs readable without per-frame texture work.
+          float broad = hash31(floor(vLocalPos * vec3(18.0, 26.0, 18.0) + uHeroSeed));
+          float fine = hash31(floor(vLocalPos * vec3(72.0, 96.0, 72.0) + uHeroSeed * 1.7));
+          float wear = mix(0.92, 1.08, broad) * mix(0.97, 1.03, fine);
+          vec3 palette = mix(vec3(1.0), uHeroPalette, 0.30);
+          vec3 accent = mix(vec3(1.0), uHeroAccent, smoothstep(0.66, 0.96, broad) * (0.18 + classId * 0.15));
+          vec3 albedo = linearRGB(source * palette * accent * wear) * uHurtTint;
+          if (classId > 0.5) albedo *= mix(vec3(0.94), vec3(1.04, 1.02, 0.96), fine);
           float alpha = texCol.a * uBaseColor.a;
           if (alpha < 0.1) discard;
 
           vec3 N = vNorm * inversesqrt(max(dot(vNorm, vNorm), 1e-8));
           vec3 V = normalize(uCamPos - vWorldPos);
-          float rough = clamp(uRoughness, 0.08, 0.96);
+          float rough = clamp(uRoughness + (broad - 0.5) * (classId > 0.5 ? 0.12 : 0.08), 0.12, 0.96);
           float metal = clamp(uMetallic, 0.0, 1.0);
+          if (classId > 0.5) metal = min(1.0, metal + 0.08);
 
           // Moonlight + hemisphere ambient + noir rim light
           vec3 Ldir = normalize(vec3(-0.42, 0.82, -0.38));
@@ -243,6 +273,10 @@
         uMetallic: gl.getUniformLocation(p, 'uMetallic'),
         uRoughness: gl.getUniformLocation(p, 'uRoughness'),
         uHurtTint: gl.getUniformLocation(p, 'uHurtTint'),
+        uHeroPalette: gl.getUniformLocation(p, 'uHeroPalette'),
+        uHeroAccent: gl.getUniformLocation(p, 'uHeroAccent'),
+        uHeroSeed: gl.getUniformLocation(p, 'uHeroSeed'),
+        uMaterialClass: gl.getUniformLocation(p, 'uMaterialClass'),
         uCamPos: gl.getUniformLocation(p, 'uCamPos'),
         uFogNear: gl.getUniformLocation(p, 'uFogNear'),
         uFogFar: gl.getUniformLocation(p, 'uFogFar'),
@@ -287,6 +321,8 @@
       const asset = await window.CursedAppleGLTF.parseGLB(arrayBuffer, targetHeight);
       const gl = this.gl;
       const gpuPrims = [];
+      let triangleCount = 0;
+      let textureBytes = 0;
 
       const mkBuf = (data, target = gl.ARRAY_BUFFER) => {
         const b = gl.createBuffer();
@@ -305,6 +341,7 @@
           gl.bindTexture(gl.TEXTURE_2D, tex);
           gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          textureBytes += img.width * img.height * 4;
           if (isPOT(img.width) && isPOT(img.height)) {
             gl.generateMipmap(gl.TEXTURE_2D);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -331,6 +368,7 @@
           }
           drawCount = prim.indices.length;
         }
+        triangleCount += Math.floor(drawCount / 3);
 
         gpuPrims.push({
           vboPos: mkBuf(prim.pos),
@@ -348,6 +386,7 @@
           metallic: prim.metallicFactor,
           roughness: prim.roughnessFactor,
           emissive: prim.emissiveFactor,
+          materialClass: prim.metallicFactor > 0.4 ? 1 : (prim.roughnessFactor > 0.72 ? 0.25 : 0),
         });
       }
 
@@ -362,6 +401,8 @@
         lastZ: 0,
         lastHp: 9999,
         hurt: 0,
+        triangleCount,
+        textureBytes,
       };
       return true;
     }
@@ -450,7 +491,11 @@
       gl.uniform1i(u.uLinearScene, linearScene ? 1 : 0);
 
       const h = entry.hurt;
+      const heroLook = HERO_LOOKS[heroId] || DEFAULT_LOOK;
       gl.uniform3f(u.uHurtTint, 1 + h * 1.3, 1 - h * 0.55, 1 - h * 0.55);
+      gl.uniform3fv(u.uHeroPalette, heroLook.palette);
+      gl.uniform3fv(u.uHeroAccent, heroLook.accent);
+      gl.uniform1f(u.uHeroSeed, heroLook.seed);
 
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, hasShadow ? shadows.depth : this.whiteTex);
@@ -469,6 +514,7 @@
         gl.uniform3fv(u.uEmissive, gp.emissive);
         gl.uniform1f(u.uMetallic, gp.metallic);
         gl.uniform1f(u.uRoughness, gp.roughness);
+        gl.uniform1f(u.uMaterialClass, gp.materialClass);
 
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, gp.tex);

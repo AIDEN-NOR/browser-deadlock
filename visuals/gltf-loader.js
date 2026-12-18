@@ -271,6 +271,12 @@
         let norm;
         if (attrs.NORMAL !== undefined) {
           norm = toFloatArray(readAccessor(gltf, binView, attrs.NORMAL), false, 5126);
+          // Normalize imported normals once so bad source magnitudes cannot cause black facets.
+          for (let i = 0; i < vCount; i++) {
+            const o = i * 3, l = Math.hypot(norm[o], norm[o + 1], norm[o + 2]);
+            if (l > 0.0001) { norm[o] /= l; norm[o + 1] /= l; norm[o + 2] /= l; }
+            else { norm[o] = 0; norm[o + 1] = 1; norm[o + 2] = 0; }
+          }
         } else {
           norm = new Float32Array(vCount * 3);
           for (let i = 0; i < vCount; i++) norm[i * 3 + 1] = 1;
