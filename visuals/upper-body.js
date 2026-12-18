@@ -10,7 +10,7 @@
 
   // Character personality: how the aim is distributed and how reactive each feels.
   const PROFILE = {
-    maestro_noir:      { aimRate: 14, headLead: 1.25, shoulderLimit: 62, headLimit: 40, hit: 1.0, weapon: 1.0, cloth: 1.0, recover: 15 },
+    maestro_noir:      { aimRate: 14, headLead: 1.25, shoulderLimit: 62, headLimit: 40, hit: 1.0, weapon: 1.0, cloth: 0, recover: 15 },
     sister_sulfur:     { aimRate: 16, headLead: 1.15, shoulderLimit: 52, headLimit: 38, hit: 0.8, weapon: 0.55, cloth: 0.7, recover: 18 },
     cobb_the_drowning: { aimRate: 9,  headLead: 0.85, shoulderLimit: 44, headLimit: 32, hit: 1.35, weapon: 1.4, cloth: 0.55, recover: 8 },
   };

@@ -124,10 +124,12 @@
       set('Neck', -this.lean * 0.3, this.turn * 0.5, 0);
       // Head stabilization: counter the torso so the gaze stays level.
       set('Head', -this.lean * 0.5, this.turn * 0.4 - pelvisYaw * 0.3, sway * 0.4);
-      set('Coat_1', 0, 0, -this.lean * 0.22);
-      set('Coat_2', 0, 0, -this.lean * 0.45 - sway);
-      set('Coat_3', 0, 0, -this.lean * 0.68 - sway * 1.2);
-      set('Coat_4', 0, 0, -this.lean * 0.92 - sway * 1.5);
+      if (this.style !== STYLE.maestro_noir) {
+        set('Coat_1', 0, 0, -this.lean * 0.22);
+        set('Coat_2', 0, 0, -this.lean * 0.45 - sway);
+        set('Coat_3', 0, 0, -this.lean * 0.68 - sway * 1.2);
+        set('Coat_4', 0, 0, -this.lean * 0.92 - sway * 1.5);
+      }
 
       // ---- arms: counter-swing (left leg forward -> right arm forward), softened by aim.
       const aimW = clamp(inp.aimWeight || 0, 0, 1);
