@@ -724,18 +724,21 @@
             const handR0 = animator.nodeWorldPos('Hand_R');
             if (shoulderR && handR0) {
               const armLen = 0.55; // model-space (upper+lower ~0.55m in bind units)
-              const reach = armLen * 0.92;
-              // rest offset from shoulder to hand gives natural direction bias
-              const tgtR = [ shoulderR[0] + aimDir[0]*reach, shoulderR[1] + aimDir[1]*reach - 0.10, shoulderR[2] + aimDir[2]*reach ];
+              // Two-handed rifle hold (Sister Sulfur) tucks the trigger hand closer to the chest
+              // so the left support hand can actually reach the foregrip without overstretching.
+              const reach = heroId === 'sister_sulfur' ? 0.24 : armLen * 0.92;
+              const rxAim = Math.cos(relYaw), rzAim = -Math.sin(relYaw);
+              const tuck = heroId === 'sister_sulfur' ? -0.09 : 0;
+              const tgtR = [
+                shoulderR[0] + rxAim * tuck + aimDir[0] * reach,
+                shoulderR[1] + aimDir[1] * reach - 0.12,
+                shoulderR[2] + rzAim * tuck + aimDir[2] * reach,
+              ];
               let tgtL = null;
               if (heroId === 'sister_sulfur' && entry.weaponMesh) {
-                // Compute the actual foregrip world/model point from the weapon mount built in
-                // _drawWeapon-preview: rebuild mount matrix here in model space.
+                // Compute foregrip target from the aimed right-hand position (tgtR), NOT pre-IK Weapon_R!
                 const info = window.CAVisuals.Weapons.CANON[entry.weaponKind];
-                const sockIdx = animator._nameIdx ? animator._nameIdx['Weapon_R'] : undefined;
-                if (info && sockIdx !== undefined) {
-                  animator._invalidateUp(sockIdx); animator._computeWorld(sockIdx);
-                  const sw = animator.worldMat[sockIdx];
+                if (info) {
                   const cy = Math.cos(relYaw), sy2 = Math.sin(relYaw);
                   const fz = [sy2*Math.cos(pitch), Math.sin(pitch), cy*Math.cos(pitch)];
                   let up = [0,1,0]; const d = fz[0]*up[0]+fz[1]*up[1]+fz[2]*up[2];
@@ -743,10 +746,9 @@
                   const ul = Math.hypot(ux,uy,uz)||1; ux/=ul; uy/=ul; uz/=ul;
                   const rx0=uy*fz[2]-uz*fz[1], ry0=uz*fz[0]-ux*fz[2], rz0=ux*fz[1]-uy*fz[0];
                   const g = info.foregrip;
-                  // model-space point = socket + R*g
-                  tgtL = [ sw[12] + rx0*g[0]+ux*g[1]+fz[0]*g[2],
-                           sw[13] + ry0*g[0]+uy*g[1]+fz[1]*g[2],
-                           sw[14] + rz0*g[0]+uz*g[1]+fz[2]*g[2] ];
+                  tgtL = [ tgtR[0] + rx0*g[0]+ux*g[1]+fz[0]*g[2],
+                           tgtR[1] + ry0*g[0]+uy*g[1]+fz[1]*g[2],
+                           tgtR[2] + rz0*g[0]+uz*g[1]+fz[2]*g[2] ];
                 }
               }
               const poleR = [ 0.55, -0.35, -0.45 ];
@@ -991,10 +993,10 @@
       if (!info) return;
       if (!animator._nameIdx) { const o={}; asset.nodes.forEach((n,i)=>{if(n.name)o[n.name]=i;}); animator._nameIdx=o; }
       const I = animator._nameIdx;
-      const sockName = 'Weapon_R';
-      const sockIdx = I[sockName];
+      // Attach directly to Hand_R (actual palm) rather than Weapon_R (which sits +0.21m up toward the elbow in the GLB).
+      const sockIdx = I['Hand_R'] !== undefined ? I['Hand_R'] : I['Weapon_R'];
       if (sockIdx === undefined) return; // graceful fallback: no socket
-      // Animated socket position (model space).
+      // Animated palm position (model space).
       animator._invalidateUp(sockIdx); animator._computeWorld(sockIdx);
       const sw = animator.worldMat[sockIdx];
       const mx = sw[12], my = sw[13], mz = sw[14];

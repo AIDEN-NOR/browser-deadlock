@@ -86,8 +86,8 @@
       b.tube([0, 0.0, 0.14], [0, 0.0, 0.62], 0.030, 0.026, [0.45, 0.9, 0.85], { sides: 10, g: 0.35, m: MAT.glass }); // glass barrel +Z
       b.tube([0, 0.0, 0.16], [0, 0.0, 0.58], 0.016, 0.016, [0.2, 1.5, 0.85], { sides: 6, g: 0.95 }); // serum core
       b.tube([0, 0.0, 0.62], [0, 0.0, 0.78], 0.010, 0.004, [0.9,0.9,0.95], { sides: 4, m: MAT.metal }); // needle
-      b.box(0, -0.02, 0.30, 0.09, 0.03, 0.16, [0.85,0.84,0.8], { m: MAT.metal }); // foregrip rail (support point)
-      b.tube([0, -0.05, 0.30], [0, -0.09, 0.30], 0.028, 0.028, [0.88,0.85,0.74], { sides: 8, m: MAT.leather }); // vertical foregrip
+      b.box(0, -0.02, 0.26, 0.08, 0.03, 0.14, [0.85,0.84,0.8], { m: MAT.metal }); // foregrip rail (support point)
+      b.tube([0, -0.04, 0.26], [0, -0.08, 0.26], 0.026, 0.026, [0.88,0.85,0.74], { sides: 8, m: MAT.leather }); // vertical foregrip
       b.box(0, -0.10, -0.03, 0.04, 0.11, 0.06, [0.88,0.85,0.74], { rot: [0.5,0,0], m: MAT.leather }); // pistol grip
       b.tube([0, 0.02, 0.10], [0, 0.02, 0.22], 0.035, 0.03, BR, { sides: 8, m: MAT.brass }); // brass band
       b.ball(0, 0.0, 0.78, 0.018, 0.018, 0.02, [0.6,1.6,0.7], { seg: 4, g: 0.7 }); // needle tip glow
@@ -124,7 +124,7 @@
   // Socket-frame metadata for the skinned mount: muzzle tip (+Z), support-grip point (left hand).
   const CANON = {
     revolver_brass: { muzzle: [0, 0, 0.42], foregrip: [-0.02, -0.06, 0.05], reach: 0.62 },
-    revolver_hypo:  { muzzle: [0, 0, 0.80], foregrip: [0, -0.09, 0.30], reach: 0.95 },
+    revolver_hypo:  { muzzle: [0, 0, 0.80], foregrip: [0, -0.06, 0.26], reach: 0.95 },
     revolver_harpoon:{ muzzle: [0, 0, 0.92], foregrip: [0, -0.06, 0.18], reach: 1.05 },
     carbine_ally:   { muzzle: [0, 0.02, 0.76], foregrip: [0, -0.04, 0.34], reach: 0.85 },
     rifle_sniper:   { muzzle: [0, 0.02, 1.06], foregrip: [0, -0.04, 0.42], reach: 1.15 },
