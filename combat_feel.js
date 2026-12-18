@@ -22,6 +22,16 @@ class CursedAppleCombatFeel {
     this.meleeSwing = 0;
     this.lastPlayerHp = game.player ? game.player.hp : 750;
 
+    // Typed hitmarker state (driven by game.notifyHit). Types: normal|crit|kill|melee|empowered
+    this.hitMarker = { type: 'normal', t: 0, max: 0.14 };
+    // Melee combo counter + window
+    this.comboStep = 0;      // 0 none, 1..3
+    this.comboTimer = 0;     // seconds remaining in window
+    this.comboWindow = 1.1;
+    // Empowered strike consumption flash
+    this.empowerFlash = 0;
+    this._prevEmpower = 0;
+
     // 3D shockwave rings expanding on melee strike / crit / slam
     this.shockwaves = [];
 
@@ -59,6 +69,26 @@ class CursedAppleCombatFeel {
     this.meleeSwing = 0;
     this.shockwaves.length = 0;
     this.lastPlayerHp = this.game.player ? this.game.player.hp : 750;
+    this.hitMarker.type = 'normal'; this.hitMarker.t = 0;
+    this.comboStep = 0; this.comboTimer = 0; this.empowerFlash = 0; this._prevEmpower = 0;
+  }
+
+  // Called by game.notifyHit(type). Drives typed reticle feedback.
+  notifyHit(type) {
+    const g = this.game;
+    const map = { normal: 0.14, crit: 0.20, kill: 0.30, melee: 0.18, empowered: 0.26 };
+    const max = map[type] || 0.14;
+    // don't downgrade a stronger active marker within its early window
+    if (this.hitMarker.t > 0 && this.hitMarker.max > max && this.hitMarker.t > this.hitMarker.max * 0.5) {
+      // keep stronger
+    } else {
+      this.hitMarker.type = type; this.hitMarker.max = max;
+    }
+    this.hitMarker.t = Math.max(this.hitMarker.t, max);
+    // legacy fields kept in sync (used elsewhere / fallback)
+    if (g) { g.hitmarkerTimer = max; g.hitmarkerCrit = (type !== 'normal'); }
+    if (type === 'kill') { this.addShake(0.12); }
+    if (type === 'empowered' || type === 'melee') { this.addShake(0.10); }
   }
 
   addShake(amount) {
@@ -145,8 +175,12 @@ class CursedAppleCombatFeel {
 
     this.meleeCd = this.meleeMaxCd * (p.cdMult || 1);
     this.meleeSwing = 0.26;
+    // Combo step advances within the window.
+    this.comboStep = (this.comboTimer > 0) ? (this.comboStep % 3) + 1 : 1;
+    this.comboTimer = this.comboWindow;
+    const wasEmpowered = p.meleeEmpower > 0;
     // Cobb's empowered strikes play the heavy melee pose; others use the light chain.
-    if (p.meleeEmpower > 0 && g.visuals?.notifyHeavyMelee) g.visuals.notifyHeavyMelee();
+    if (wasEmpowered && g.visuals?.notifyHeavyMelee) g.visuals.notifyHeavyMelee();
     const fx = Math.sin(p.yaw);
     const fz = Math.cos(p.yaw);
 
@@ -204,9 +238,14 @@ class CursedAppleCombatFeel {
       g.damageGuardian(meleeDmg);
     }
 
+    // Slash ribbon tied to this swing (wide sea-teal if empowered).
+    if (g.combatVfx) {
+      const sx = p.x + fx * 1.6, sz = p.z + fz * 1.6;
+      g.combatVfx.slash(sx, p.y + 1.0, sz, p.yaw, g.selectedHeroId, wasEmpowered);
+    }
+    if (wasEmpowered) { this.empowerFlash = 0.4; if (g.notifyHit) g.notifyHit('empowered'); }
+    else if (hitAny && g.notifyHit) g.notifyHit('melee');
     if (hitAny) {
-      g.hitmarkerTimer = 0.2;
-      g.hitmarkerCrit = true;
       this.addShake(0.28);
     }
     return true;
@@ -219,6 +258,16 @@ class CursedAppleCombatFeel {
     this.damageFlash = Math.max(0, this.damageFlash - dt * 1.6);
     this.meleeCd = Math.max(0, this.meleeCd - dt);
     this.meleeSwing = Math.max(0, this.meleeSwing - dt);
+    // Typed hitmarker + combo + empower decay (all dt-driven, no stuck states).
+    if (this.hitMarker.t > 0) this.hitMarker.t = Math.max(0, this.hitMarker.t - dt);
+    if (this.comboTimer > 0) { this.comboTimer = Math.max(0, this.comboTimer - dt); if (this.comboTimer === 0) this.comboStep = 0; }
+    this.empowerFlash = Math.max(0, this.empowerFlash - dt);
+    // Detect empower consumption (drop to 0 while previously active) -> flash.
+    if (this.game.player) {
+      const emp = this.game.player.meleeEmpower || 0;
+      if (this._prevEmpower > 0 && emp <= 0) this.empowerFlash = Math.max(this.empowerFlash, 0.35);
+      this._prevEmpower = emp;
+    }
 
     // Detect player HP loss for subtle red vignette flash
     if (this.game.player) {
@@ -270,6 +319,20 @@ class CursedAppleCombatFeel {
   render3D(r) {
     const camX = r.camPos[0];
     const camZ = r.camPos[2];
+    // Cobb empowered strike aura — glowing sea-teal sparks around the weapon socket / muzzle.
+    const p = this.game.player;
+    if (p && (p.meleeEmpower || 0) > 0 && this.game.selectedHeroId === 'cobb_the_drowning') {
+      const mw = this.game.visuals?.getMuzzleWorld?.(0.4) || [p.x, p.y + 1.4, p.z];
+      const pulse = 0.9 + 0.35 * Math.sin(this.shakeTime * 3.0);
+      const s = 0.22 * pulse;
+      r.drawTRS('sphere', mw, this.shakeTime, [s, s, s], [0.35, 1.0, 0.92, 0.85], 4);
+      for (let i = 0; i < 6; i++) {
+        const a = this.shakeTime * 2.4 + i * (Math.PI * 2 / 6);
+        const rad = 0.34;
+        r.drawTRS('box', [mw[0] + Math.cos(a) * rad, mw[1] + Math.sin(a * 1.3) * 0.2, mw[2] + Math.sin(a) * rad],
+          a, [0.05, 0.05, 0.16], [0.4, 1.0, 0.9, 0.7], 4);
+      }
+    }
 
     // 1. Expanding 3D Shockwave Rings
     for (const sw of this.shockwaves) {
@@ -319,7 +382,7 @@ class CursedAppleCombatFeel {
       ctx.fillRect(0, 0, 1920, 1080);
     }
 
-    // 2. Subtle red damage edge vignette
+    // 2. Subtle red damage edge vignette (directional-ish arc when hp drops)
     if (this.damageFlash > 0) {
       const a = Math.min(0.35, this.damageFlash * 0.55);
       const grad = ctx.createRadialGradient(960, 540, 320, 960, 540, 1080);
@@ -327,8 +390,112 @@ class CursedAppleCombatFeel {
       grad.addColorStop(1, `rgba(220, 30, 30, ${a.toFixed(3)})`);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 1920, 1080);
+      // incoming-hit arc at the top of the reticle
+      ctx.save(); ctx.globalAlpha = Math.min(1, this.damageFlash * 2.2);
+      ctx.strokeStyle = 'rgba(255,70,55,0.9)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(960, 540, 56, -2.5, -0.64); ctx.stroke();
+      ctx.restore();
     }
 
+    // 3. Typed reticle hitmarker (normal/crit/kill/melee/empowered)
+    this._drawHitmarker(ctx, 960, 540);
+  }
+
+  _drawHitmarker(ctx, cx, cy) {
+    const hm = this.hitMarker;
+    if (!hm || hm.t <= 0) return;
+    const life = Math.max(0, hm.t / hm.max);           // 1 -> 0
+    const a = Math.min(1, life * 1.6);
+    const grow = (1 - life) * 8;
+    ctx.save();
+    ctx.lineCap = 'round';
+    if (hm.type === 'crit' || hm.type === 'kill') {
+      // amber-crimson double chevron flash
+      const col = hm.type === 'kill' ? '#ff5a3c' : '#ffb24d';
+      ctx.strokeStyle = col; ctx.globalAlpha = a;
+      ctx.lineWidth = 3.2;
+      for (const dir of [-1, 1]) {
+        const off = 10 + grow;
+        ctx.beginPath();
+        ctx.moveTo(cx - 12 - grow, cy - dir * (8 + grow));
+        ctx.lineTo(cx, cy - dir * (16 + grow));
+        ctx.lineTo(cx + 12 + grow, cy - dir * (8 + grow));
+        ctx.stroke();
+      }
+      if (hm.type === 'kill') {
+        ctx.fillStyle = 'rgba(255,90,60,' + (a * 0.9).toFixed(3) + ')';
+        ctx.beginPath(); ctx.arc(cx, cy, 5 + grow * 0.4, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (hm.type === 'melee' || hm.type === 'empowered') {
+      // heavy arc slash around the reticle
+      const col = hm.type === 'empowered' ? '#5cffe0' : '#ffcf7a';
+      ctx.strokeStyle = col; ctx.globalAlpha = a; ctx.lineWidth = 4.5 + (hm.type === 'empowered' ? 2 : 0);
+      const r = 30 + grow;
+      ctx.beginPath(); ctx.arc(cx, cy, r, -2.3, 0.5); ctx.stroke();
+      ctx.globalAlpha = a * 0.6; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(cx, cy, r + 6, -2.0, 0.2); ctx.stroke();
+    } else {
+      // normal: tight ivory/gold expanding X ticks
+      ctx.strokeStyle = '#fff2d6'; ctx.globalAlpha = a; ctx.lineWidth = 2.6;
+      for (const [sx, sy] of [[1,1],[1,-1],[-1,1],[-1,-1]]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + sx * (6 + grow), cy + sy * (6 + grow));
+        ctx.lineTo(cx + sx * (15 + grow), cy + sy * (15 + grow));
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(255,210,120,0.8)'; ctx.lineWidth = 1.4;
+      for (const [sx, sy] of [[1,1],[1,-1],[-1,1],[-1,-1]]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + sx * (16 + grow), cy + sy * (16 + grow));
+        ctx.lineTo(cx + sx * (20 + grow), cy + sy * (20 + grow));
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // Art-Deco combo badge + empowered status pill drawn in HUD logical space.
+  renderHudBadges(ctx, g) {
+    const p = g.player; if (!p) return;
+    // Melee combo badge (below reticle)
+    if (this.comboStep > 0 && this.comboTimer > 0) {
+      const frac = this.comboTimer / this.comboWindow;
+      const x = 960, y = 618;
+      ctx.save(); ctx.translate(x, y);
+      const col = this.comboStep >= 3 ? '#ffcf5a' : '#cfe8ff';
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = 'rgba(8,14,26,0.72)';
+      ctx.beginPath(); ctx.moveTo(-46,-16); ctx.lineTo(38,-16); ctx.lineTo(46,0); ctx.lineTo(38,16); ctx.lineTo(-46,16); ctx.lineTo(-54,0); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = col; ctx.font = '800 22px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('×' + this.comboStep, -18, 1);
+      ctx.font = '800 13px Arial'; ctx.fillStyle = '#eaf3ff';
+      ctx.fillText('СЕРИЯ', 16, 1);
+      // window bar
+      ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(-44, 20, 88, 4);
+      ctx.fillStyle = col; ctx.fillRect(-44, 20, 88 * Math.max(0, frac), 4);
+      ctx.restore();
+    }
+    // Empowered strike pill (only while active or flashing) next to shield area
+    const emp = p.meleeEmpower || 0;
+    const showFlash = this.empowerFlash > 0;
+    if (emp > 0 || showFlash) {
+      const x = 960, y = 868;
+      const pulse = 0.75 + 0.25 * Math.sin(this.shakeTime * 5.5);
+      ctx.save(); ctx.translate(x, y);
+      const col = showFlash && emp <= 0 ? '#ffffff' : '#5cffe0';
+      ctx.globalAlpha = emp > 0 ? pulse : Math.min(1, this.empowerFlash * 3);
+      ctx.fillStyle = 'rgba(6,26,24,0.78)';
+      const w = 250, h = 34;
+      ctx.beginPath(); ctx.moveTo(-w/2,-h/2); ctx.lineTo(w/2-12,-h/2); ctx.lineTo(w/2,-h/2+12); ctx.lineTo(w/2,h/2); ctx.lineTo(-w/2,h/2); ctx.lineTo(-w/2+12,h/2); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = col; ctx.font = '800 18px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const label = showFlash && emp <= 0 ? '⚡ УСИЛЕННЫЙ УДАР!' : ('⚡ УСИЛЕННЫЙ УДАР · ' + emp.toFixed(1) + ' с');
+      ctx.fillText(label, 0, 0);
+      // shrinking gauge
+      if (emp > 0) { ctx.fillStyle = 'rgba(92,255,224,0.9)'; ctx.fillRect(-w/2+6, h/2-4, (w-12) * Math.min(1, emp/3), 2.5); }
+      ctx.restore();
+    }
   }
 }
 

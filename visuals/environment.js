@@ -685,6 +685,18 @@
       return sk && sk.heroes ? sk.heroes[id] : null;
     }
     notifyHeavyMelee() { const e = this._heroEntry(); if (e && e.combat) { e.combat.triggerHeavy(); return true; } return false; }
+    // Live animated weapon barrel tip for the active hero (world space), or null when unavailable.
+    getMuzzleWorld(maxAge) {
+      const e = this._heroEntry();
+      if (!e || !e.muzzleWorld) return null;
+      const m = e.muzzleWorld;
+      if (!(Number.isFinite(m[0]) && Number.isFinite(m[1]) && Number.isFinite(m[2]))) return null;
+      if (maxAge !== undefined && e.muzzleWorldTime !== undefined) {
+        const age = (this.game?.time ?? 0) - e.muzzleWorldTime;
+        if (age > maxAge) return null;
+      }
+      return [m[0], m[1], m[2]];
+    }
     notifyShot() { /* recoil is read live from p.recoil each frame */ return true; }
     notifyReload() { return true; }
     notifyMelee() { return true; }

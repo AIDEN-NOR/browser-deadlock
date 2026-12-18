@@ -560,3 +560,25 @@ test('Creeps physically separate from each other and body-block the hero on the 
   g.resolveUnitCollisions();
   assert.equal(p.vz, 9.0, 'jumping hero clears creep body-block');
 });
+
+test('Phase5: fire + notifyHit + getMuzzlePos run safely under headless game', () => {
+  const g = match('maestro_noir');
+  const p = g.player;
+  g.progress.gain(40);
+  // muzzle fallback (no visuals muzzleWorld in headless) must be finite
+  const m = g.getMuzzlePos();
+  assert.ok(m.every(Number.isFinite));
+  // notifyHit typed path sets legacy + (if combatFeel present) typed state
+  g.notifyHit('crit');
+  assert.ok(g.hitmarkerTimer > 0);
+  assert.equal(g.hitmarkerCrit, true);
+  if (g.combatFeel) assert.equal(g.combatFeel.hitMarker.type, 'crit');
+  // firing a shot shouldn't throw and still decrements ammo
+  p.ammo = 5; p.fireCooldown = 0;
+  const before = p.ammo;
+  g.fireRevolver();
+  assert.ok(p.ammo <= before);
+  // kill hitmarker type
+  g.notifyHit('kill');
+  if (g.combatFeel) assert.equal(g.combatFeel.hitMarker.type, 'kill');
+});

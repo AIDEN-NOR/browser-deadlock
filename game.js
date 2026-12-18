@@ -58,6 +58,8 @@ class DeadlockGame {
     this.combatFeel = typeof CursedAppleCombatFeel === 'function'
       ? new CursedAppleCombatFeel(this)
       : null;
+    this.combatVfx = (typeof window !== 'undefined' && window.CAVisuals && window.CAVisuals.CombatVFX)
+      ? new window.CAVisuals.CombatVFX() : null;
     this.aftermath = typeof CombatAftermath === 'function'
       ? new CombatAftermath(this)
       : null;
@@ -320,6 +322,10 @@ class DeadlockGame {
   }
 
   resetMatch() {
+    if (this.combatVfx) this.combatVfx.reset();
+    if (this.combatFeel) this.combatFeel.reset();
+    this._muzzleLight = null;
+
     this.visuals?.chars?.reset();
     this.time = 0;
     this.matchTime = 0;
@@ -731,6 +737,8 @@ class DeadlockGame {
   }
 
   getMuzzlePos() {
+    const m = this.visuals?.getMuzzleWorld ? this.visuals.getMuzzleWorld(0.25) : null;
+    if (m && m.every(Number.isFinite)) return m;
     const p = this.player;
     const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
     const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
@@ -740,6 +748,13 @@ class DeadlockGame {
       p.y + 1.48 + crouchOffset,
       p.z + rz * 0.42 + fz * 0.95,
     ];
+  }
+
+  // Central hitmarker dispatcher: 'normal' | 'crit' | 'kill' | 'melee' | 'empowered'
+  notifyHit(type) {
+    if (this.combatFeel && this.combatFeel.notifyHit) { this.combatFeel.notifyHit(type); return; }
+    this.hitmarkerTimer = type === 'kill' ? 0.26 : type === 'crit' ? 0.2 : 0.14;
+    this.hitmarkerCrit = type !== 'normal';
   }
 
   isMeleeHero() {
@@ -786,6 +801,8 @@ class DeadlockGame {
 
     if (this.combatFeel) {
       this.combatFeel.meleeSwing = 0.26;
+      this.combatFeel.comboStep = (this.combatFeel.comboTimer > 0) ? (this.combatFeel.comboStep % 3) + 1 : 1;
+      this.combatFeel.comboTimer = this.combatFeel.comboWindow || 1.1;
       if (this.combatFeel.playMeleeSfx) this.combatFeel.playMeleeSfx();
       if (empowered && this.combatFeel.addShake) this.combatFeel.addShake(0.10);
     }
@@ -808,6 +825,9 @@ class DeadlockGame {
     this.spawnBurstParticles(p.x + fx * 1.8, p.y + 1.25, p.z + fz * 1.8, empowered ? [0.35, 1.0, 0.95] : [0.55, 0.88, 0.95], empowered ? 22 : 12, empowered ? 8.5 : 5.5, 0.22);
     if (this.abilityVfx?.spawnCobbCleave) {
       this.abilityVfx.spawnCobbCleave(p.x, p.y, p.z, swingYaw, range * (empowered ? 0.95 : 0.72));
+    }
+    if (this.combatVfx) {
+      this.combatVfx.slash(p.x + fx * 1.6, p.y + 1.0, p.z + fz * 1.6, swingYaw, this.selectedHeroId, empowered);
     }
 
     let hitCount = 0;
@@ -854,6 +874,10 @@ class DeadlockGame {
       }
     }
 
+    if (hitCount > 0) {
+      this.notifyHit(empowered ? 'empowered' : 'melee');
+      if (this.combatVfx) this.combatVfx.spark(p.x + fx * 2.2, p.y + 1.1, p.z + fz * 2.2, empowered ? [0.35, 1.0, 0.92] : [0.45, 0.9, 0.95], empowered ? 12 : 7);
+    }
     if (hitCount > 0 && p.lifesteal > 0) {
       p.hp = Math.min(p.maxHp, p.hp + Math.round(dmg * hitCount * p.lifesteal));
     }
@@ -956,20 +980,29 @@ class DeadlockGame {
       ray.oz + ray.dz * bestT,
     ];
 
-    this.bullets.push({
-      p1: muzzle,
-      p2: hitPoint,
-      color: [1.0, 0.66, 0.22],
-      age: 0,
-      maxAge: 0.11,
-      thickness: 0.09,
-    });
+    if (this.combatVfx) {
+      const heroId = this.selectedHeroId;
+      const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
+      this.combatVfx.fire(heroId, muzzle, hitPoint, { right: [rx, 0, rz], thickness: 0.09, flash: 0.32 });
+    } else {
+      this.bullets.push({
+        p1: muzzle,
+        p2: hitPoint,
+        color: [1.0, 0.66, 0.22],
+        age: 0,
+        maxAge: 0.11,
+        thickness: 0.09,
+      });
+    }
     this.spawnBurstParticles(muzzle[0], muzzle[1], muzzle[2], [1.0, 0.68, 0.25], 5, 3.5, 0.12);
+    const MUZ = { maestro_noir: [1.0,0.78,0.30], sister_sulfur:[0.35,1.0,0.65], cobb_the_drowning:[0.30,0.92,0.96] }[this.selectedHeroId] || [1.0,0.7,0.25];
+    this._muzzleLight = { x: muzzle[0], y: muzzle[1], z: muzzle[2], col: MUZ, age: 0.09 };
 
     if (hitKind === 'orb') {
       this.secureSoulOrb(hitObj);
       this.hitmarkerTimer = 0.18;
       this.hitmarkerCrit = true;
+      this.notifyHit('crit');
     } else if (hitKind === 'creep') {
       const isHeadshot = this.combatFeel ? this.combatFeel.checkHeadshot(ray, 'creep', hitObj) : false;
       const w4Boost = (p.ownedItems.has('w4') && this.storms.length > 0) ? 1.25 : 1.0;
@@ -978,6 +1011,8 @@ class DeadlockGame {
       this.spawnBurstParticles(hitPoint[0], hitPoint[1], hitPoint[2], isHeadshot ? [1.0, 0.85, 0.28] : [1.0, 0.55, 0.2], isHeadshot ? 14 : 8, 5.5, 0.15);
       this.hitmarkerTimer = isHeadshot ? 0.2 : 0.14;
       this.hitmarkerCrit = isHeadshot;
+      this.notifyHit(isHeadshot ? 'crit' : 'normal');
+      if (this.combatVfx) this.combatVfx.spark(hitPoint[0], hitPoint[1], hitPoint[2], isHeadshot ? [1.0,0.85,0.28] : [1.0,0.55,0.2], isHeadshot ? 12 : 7);
       if (isHeadshot && this.combatFeel) this.combatFeel.onCritHit(hitPoint[0], hitPoint[1], hitPoint[2]);
     } else if (hitKind === 'guardian') {
       const isHeadshot = this.combatFeel ? this.combatFeel.checkHeadshot(ray, 'guardian', hitObj) : false;
@@ -988,6 +1023,8 @@ class DeadlockGame {
         this.guardian.shielded ? [0.35, 0.9, 1.0] : (isHeadshot ? [1.0, 0.88, 0.3] : [1.0, 0.68, 0.22]), isHeadshot ? 16 : 10, 6.0, 0.18);
       this.hitmarkerTimer = isHeadshot ? 0.2 : 0.14;
       this.hitmarkerCrit = !this.guardian.shielded;
+      this.notifyHit(isHeadshot ? 'crit' : 'normal');
+      if (this.combatVfx) this.combatVfx.spark(hitPoint[0], hitPoint[1], hitPoint[2], this.guardian.shielded ? [0.35,0.9,1.0] : [1.0,0.85,0.3], isHeadshot ? 14 : 8);
       if (isHeadshot && this.combatFeel) this.combatFeel.onCritHit(hitPoint[0], hitPoint[1], hitPoint[2]);
     } else if (hitKind === 'glass' && glassHit && this.interiors && this.interiors.glass) {
       const shattered = this.interiors.glass.hitByBullet(glassHit.pane, glassHit.point, [ray.dx, ray.dy, ray.dz]);
@@ -1082,6 +1119,7 @@ class DeadlockGame {
         orb.maxAge = 2.5;
       }
       if (creep.team === -1 && fromPlayer) {
+        this.notifyHit('kill');
         this.progress.gain(creep.sharpshooter ? 25 : 20);
         this.player.creepsKilled++;
         this.player.souls += 35;
@@ -1643,6 +1681,8 @@ class DeadlockGame {
     if (this.interiors) this.interiors.update(dt);
     if (this.cover) this.cover.update(dt);
     if (this.abilityVfx) this.abilityVfx.update(dt);
+    if (this.combatVfx) this.combatVfx.update(dt);
+    if (this._muzzleLight) { this._muzzleLight.age -= dt; if (this._muzzleLight.age <= 0) this._muzzleLight = null; }
 
     // Narrative subtitle timer
     if (this.activeNarrative) {
@@ -2475,7 +2515,9 @@ class DeadlockGame {
         r.addPointLight(muzzle[0], muzzle[1], muzzle[2], 8.5, 0.25, 0.92, 0.98);
       }
     } else {
-      r.addPointLight(muzzle[0], muzzle[1], muzzle[2], 9.0 + this.player.recoil * 5.0, 1.0, 0.58, 0.18);
+      const muzCol = { maestro_noir: [1.0,0.78,0.30], sister_sulfur: [0.35,1.0,0.65], cobb_the_drowning: [0.30,0.92,0.96] }[this.selectedHeroId] || [1.0,0.7,0.25];
+      const flashBoost = this._muzzleLight ? 9.0 : 0;
+      r.addPointLight(muzzle[0], muzzle[1], muzzle[2], 9.0 + this.player.recoil * 5.0 + flashBoost, muzCol[0], muzCol[1], muzCol[2]);
     }
 
     if (this.player.onZipline) {
@@ -2552,6 +2594,7 @@ class DeadlockGame {
     this.renderEffects3D(r);
     if (this.aftermath) this.aftermath.render(r);
     if (this.combatFeel) this.combatFeel.render3D(r);
+    if (this.combatVfx) this.combatVfx.render(r);
     if (this.atmosphere) this.atmosphere.render(r);
     if (this.postProcess) this.postProcess.render(this.time);
     this.renderHud2D();
@@ -3198,6 +3241,7 @@ class DeadlockGame {
     // 9. Director Chapter Lower-Third / Code Inspector / WebAudio Scope / Outro Card
     this.renderDirectorOverlays2D(ctx);
     if (this.combatFeel && !this.shopOpen) this.combatFeel.renderHudOverlay(ctx);
+    if (this.combatFeel && !this.shopOpen && this.combatFeel.renderHudBadges) this.combatFeel.renderHudBadges(ctx, this);
     if (this.cover) this.cover.renderHudPrompt(ctx);
 
     ctx.restore();

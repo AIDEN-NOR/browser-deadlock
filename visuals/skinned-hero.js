@@ -1044,6 +1044,7 @@
       const wyp = out[1]*mz4[0]+out[5]*mz4[1]+out[9]*mz4[2]+out[13];
       const wzp = out[2]*mz4[0]+out[6]*mz4[1]+out[10]*mz4[2]+out[14];
       entry.muzzleWorld = [wxp, wyp, wzp];
+      entry.muzzleWorldTime = game.time;
       entry.foregripWorld = null;
     }
 
