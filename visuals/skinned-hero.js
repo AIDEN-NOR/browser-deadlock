@@ -792,10 +792,11 @@
       // Ground contact shadow
       renderer.drawShadow(x, z, p.onZipline ? 0.65 : 0.95, p.onZipline ? 0.28 : 0.56);
 
-      // Final model matrix (with pelvis drop applied once) unless already built above.
+      // Final model matrix (with pelvis drop + ability center-of-gravity rootY applied).
+      const abilityRootY = (entry._abilityRes && Number.isFinite(entry._abilityRes.rootY)) ? entry._abilityRes.rootY : 0;
       CursedApple3D.mat4TRS(
         this._modelMat,
-        [x, y + bob - pelvisDrop, z],
+        [x, y + bob - pelvisDrop + abilityRootY, z],
         lean, yaw, 0,
         [s, s, s]
       );
@@ -892,8 +893,86 @@
 
       // ---- Socketed weapon (GPU-skinned geometry has no baked weapon; it must be attached).
       this._drawWeapon(renderer, game, entry, heroId, animator, asset, p, s, yaw);
+      // ---- Ability cast juice: hand charge glow, live 3D swing trail, and impact burst.
+      this._drawAbilityJuice(renderer, game, entry, heroId, animator, asset);
 
       return true;
+    }
+
+    _drawAbilityJuice(renderer, game, entry, heroId, animator, asset) {
+      const ab = entry._abilityRes;
+      if (!ab) {
+        if (entry._abTrail) entry._abTrail.length = 0;
+        entry.abilityState = null;
+        return;
+      }
+      if (!animator._nameIdx) { const o={}; asset.nodes.forEach((n,i)=>{if(n.name)o[n.name]=i;}); animator._nameIdx=o; }
+      const I = animator._nameIdx;
+      const m = this._modelMat;
+      const nodeWorld = (name) => {
+        const idx = I[name]; if (idx === undefined) return null;
+        animator._invalidateUp(idx); animator._computeWorld(idx);
+        const w = animator.worldMat[idx];
+        const lx = w[12], ly = w[13], lz = w[14];
+        return [
+          m[0]*lx + m[4]*ly + m[8]*lz + m[12],
+          m[1]*lx + m[5]*ly + m[9]*lz + m[13],
+          m[2]*lx + m[6]*ly + m[10]*lz + m[14],
+        ];
+      };
+      const handR = nodeWorld('Hand_R');
+      const handL = ab.dualHand ? nodeWorld('Hand_L') : null;
+      const col = ab.color || [1.0, 0.72, 0.24];
+      const glow = ab.glow || 0;
+      const tip = (heroId === 'cobb_the_drowning' && entry.muzzleWorld && entry.muzzleWorld.every(Number.isFinite))
+        ? entry.muzzleWorld : handR;
+
+      if (handR && handR.every(Number.isFinite)) {
+        entry.abilityState = {
+          key: ab.key, u: ab.u, color: col, glow, camBoost: ab.camBoost || 0,
+          handWorld: handR, time: game.time,
+        };
+        const gl = this.gl;
+        gl.enable(gl.DEPTH_TEST);
+        // 1. Hand charge orb + orbiting energy shards
+        const pulse = 0.85 + 0.3 * Math.sin(game.time * 28);
+        const rSize = (ab.key === 'R' ? 0.22 : 0.15) * glow * pulse;
+        const drawGlow = (pt) => {
+          if (!pt) return;
+          renderer.drawTRS('sphere', pt, game.time * 4, [rSize, rSize, rSize], [col[0]*1.5, col[1]*1.5, col[2]*1.5, 0.85 * glow], 4);
+          for (let k = 0; k < 3; k++) {
+            const ang = game.time * 11 + k * (Math.PI * 2 / 3);
+            const rad = rSize * 1.55;
+            renderer.drawTRS('box', [pt[0] + Math.cos(ang)*rad, pt[1] + Math.sin(ang*1.4)*rad*0.45, pt[2] + Math.sin(ang)*rad],
+              ang, [0.04, 0.04, 0.11], [col[0]*1.7, col[1]*1.7, col[2]*1.7, 0.75 * glow], 4);
+          }
+        };
+        drawGlow(handR);
+        if (handL) drawGlow(handL);
+
+        // 2. Live 3D motion trail ribbon following the casting hand / Cobb's anchor tip
+        if (!entry._abTrail) entry._abTrail = [];
+        const trail = entry._abTrail;
+        if (ab.trail && tip && tip.every(Number.isFinite)) {
+          trail.push([tip[0], tip[1], tip[2]]);
+          if (trail.length > 10) trail.shift();
+        } else if (trail.length > 0) {
+          trail.shift();
+        }
+        if (trail.length >= 2 && typeof renderer.drawBeam === 'function') {
+          const baseThick = ab.key === 'R' ? 0.16 : (heroId === 'cobb_the_drowning' ? 0.14 : 0.10);
+          for (let i = 1; i < trail.length; i++) {
+            const frac = i / (trail.length - 1);
+            renderer.drawBeam(trail[i - 1], trail[i], baseThick * frac, [col[0]*1.5, col[1]*1.5, col[2]*1.5, 0.8 * frac * glow], 4);
+          }
+        }
+
+        // 3. Peak impact cue: micro camera shake + burst sparks at the casting hand/weapon
+        if (ab.impact) {
+          if (game.combatFeel?.addShake) game.combatFeel.addShake(ab.key === 'R' ? 0.16 : 0.07);
+          if (game.combatVfx?.spark && tip) game.combatVfx.spark(tip[0], tip[1], tip[2], col, ab.key === 'R' ? 12 : 7);
+        }
+      }
     }
 
     // Bind the shared skinned program and draw one primitive set using jointRows.

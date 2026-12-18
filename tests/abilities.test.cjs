@@ -136,3 +136,29 @@ test('frame-rate independence: same pose at equal elapsed time', () => {
   const a=run(30),b=run(60),c=run(120);
   assert.ok(Math.abs(a-b)<0.06 && Math.abs(b-c)<0.06, `30=${a} 60=${b} 120=${c}`);
 });
+
+test('all ability joint names (including coat inertia) exist in hero GLBs and cues fire cleanly', async () => {
+  for (const [sn, hid] of [['maestro','maestro_noir'],['sulfur','sister_sulfur'],['cobb','cobb_the_drowning']]) {
+    const asset = await assetFor(sn);
+    const names = new Set(asset.nodes.map(n => n.name).filter(Boolean));
+    for (const k of ['Q','E','R']) {
+      for (const tr of W.CAVisuals.ABILITY_DEFS[hid][k].tracks) {
+        for (const j of Object.keys(tr.pose)) assert.ok(names.has(j), `${hid}:${k} unknown joint ${j}`);
+      }
+      const ab = new W.CAVisuals.AbilityController(hid);
+      ab.trigger(k);
+      let impacts = 0, trailFrames = 0, maxAbsRootY = 0;
+      for (let i = 0; i < 120; i++) {
+        const r = ab.update(1/60);
+        if (!r) break;
+        assert.ok(Number.isFinite(r.rootY) && Math.abs(r.rootY) <= 0.45, `${hid}:${k} bounded rootY ${r.rootY}`);
+        maxAbsRootY = Math.max(maxAbsRootY, Math.abs(r.rootY));
+        if (r.impact) impacts++;
+        if (r.trail) trailFrames++;
+      }
+      assert.equal(impacts, 1, `${hid}:${k} fires impact cue exactly once`);
+      assert.ok(trailFrames >= 4, `${hid}:${k} activates 3D trail window`);
+      if (k === 'R') assert.ok(maxAbsRootY >= 0.08, `${hid}:R has center-of-gravity rootY motion`);
+    }
+  }
+});

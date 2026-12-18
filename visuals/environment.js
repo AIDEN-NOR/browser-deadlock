@@ -699,6 +699,14 @@
       }
       return [m[0], m[1], m[2]];
     }
+    // Live active ability visual state (color, glow, camBoost, handWorld) for lighting & camera punch.
+    getAbilityState(maxAge = 0.25) {
+      const e = this._heroEntry();
+      if (!e || !e.abilityState) return null;
+      const st = e.abilityState;
+      if (maxAge !== undefined && st.time !== undefined && ((this.game?.time ?? 0) - st.time) > maxAge) return null;
+      return st;
+    }
     notifyShot() { /* recoil is read live from p.recoil each frame */ return true; }
     notifyReload() { return true; }
     notifyMelee() { return true; }

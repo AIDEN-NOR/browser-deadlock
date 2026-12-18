@@ -2527,9 +2527,11 @@ class DeadlockGame {
     const rightZ = Math.sin(p.yaw);
 
     const crouch = p.slideTimer > 0 ? -0.55 : 0;
-    const zipBack = p.onZipline ? 5.2 : 3.85;
+    const abSt = this.visuals?.getAbilityState ? this.visuals.getAbilityState(0.25) : null;
+    const abPullback = abSt ? (abSt.camBoost || 0) * 0.72 : 0;
+    const zipBack = (p.onZipline ? 5.2 : 3.85) + abPullback;
     const shoulder = p.onZipline ? 1.55 : 1.08;
-    const camY = p.onZipline ? (p.y + 1.45) : Math.max(0.75, p.y + 2.18 + crouch - Math.sin(p.pitch) * 1.4);
+    const camY = p.onZipline ? (p.y + 1.45) : Math.max(0.75, p.y + 2.18 + crouch + abPullback * 0.18 - Math.sin(p.pitch) * 1.4);
 
     const eye = [
       p.x + rightX * shoulder - fx * zipBack,
@@ -2567,6 +2569,11 @@ class DeadlockGame {
 
     if (this.player.onZipline) {
       r.addPointLight(0, 8.5, this.player.z, 15.0, 1.0, 0.78, 0.25);
+    }
+    const abLight = this.visuals?.getAbilityState ? this.visuals.getAbilityState(0.25) : null;
+    if (abLight && abLight.handWorld && abLight.glow > 0.05) {
+      const hw = abLight.handWorld, c = abLight.color || [1, 0.72, 0.24];
+      r.addPointLight(hw[0], hw[1], hw[2], (abLight.key === 'R' ? 14.0 : 9.5) * abLight.glow, c[0], c[1], c[2]);
     }
     if (this.storms.length > 0) {
       const st = this.storms[0];
