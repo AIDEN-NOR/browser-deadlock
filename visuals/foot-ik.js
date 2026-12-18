@@ -235,7 +235,7 @@
       const gL = this.sampler.sample(this._footL[0], this._footL[2], inp.groundY);
       const gR = this.sampler.sample(this._footR[0], this._footR[2], inp.groundY);
       // reachability: hip-to-target distance vs leg length heuristic
-      const hipY = inp.hips[1];
+      const hipY = inp.hips ? inp.hips[1] : 0.9;
       const legLen = inp.legLen || 0.86;
       const reachL = (hipY - gL.y) < legLen * 1.18 && (hipY - gL.y) > 0.05;
       const reachR = (hipY - gR.y) < legLen * 1.18 && (hipY - gR.y) > 0.05;

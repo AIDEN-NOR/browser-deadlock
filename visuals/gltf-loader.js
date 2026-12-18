@@ -450,6 +450,11 @@
       this._locoOffsets = offsets || null;
       this._locoWeight = Math.max(0, Math.min(1, weight === undefined ? 1 : weight));
     }
+    // Upper-body additive layer, applied after locomotion in evaluate().
+    setUpperBodyOffsets(offsets, weight) {
+      this._ubOffsets = offsets || null;
+      this._ubWeight = Math.max(0, Math.min(1, weight === undefined ? 1 : weight));
+    }
 
     // Build a unit quaternion from small Euler offsets (x swing, y turn, z lean).
     _offsetQuat(out, rx, ry, rz) {
@@ -507,6 +512,21 @@
           this._offsetQuat(this._locoQ, off[0]*w, off[1]*w, off[2]*w);
           quatMul(this._locoQ, this._locoQ, q); // offset * pose (local space)
           this.localR[i].set(this._locoQ);
+        }
+      }
+      // Upper-body additive layer (aim/head/hit/weapon/cloth), applied on top.
+      const ub = this._ubOffsets;
+      if (ub) {
+        const w = this._ubWeight;
+        if (!this._ubQ) this._ubQ = new Float32Array(4);
+        if (!this._ubPose) this._ubPose = new Float32Array(4);
+        for (let i = 0; i < nodes.length; i++) {
+          const nm = nodes[i].name; const off = nm ? ub[nm] : null;
+          if (!off || !(off[0]||off[1]||off[2])) continue;
+          const q = this._ubPose; q.set(this.localR[i]);
+          this._offsetQuat(this._ubQ, off[0]*w, off[1]*w, off[2]*w);
+          quatMul(this._ubQ, this._ubQ, q);
+          this.localR[i].set(this._ubQ);
         }
       }
       for (let i = 0; i < nodes.length; i++) {
@@ -587,6 +607,84 @@
         this._dir(k.curLo, k.foot, k.knee);
         this._applyBoneDelta(si, k.curLo, k.lo, w, k);
         this._invalidateUp(fi);
+        touched = true;
+      }
+      if (touched) this._rebuildJointRows();
+    }
+
+    // Compose additional additive Euler joint offsets (map: name->[rx,ry,rz]) onto the
+    // current local pose. Used by upper-body aim, hit reactions, weapon and cloth layers.
+    // Does not rebuild skin matrices; call rebuildSkin() once at the end of the pipeline.
+    applyJointOffsets(map, weight) {
+      if (!map) return;
+      const asset = this.asset; if (!asset) return;
+      if (!this._nameIdx) { this._nameIdx = Object.create(null); for (let i=0;i<asset.nodes.length;i++) if (asset.nodes[i].name) this._nameIdx[asset.nodes[i].name]=i; }
+      const w = weight === undefined ? 1 : weight;
+      if (!this._offQ) { this._offQ = new Float32Array(4); this._offPose = new Float32Array(4); }
+      for (const name in map) {
+        const idx = this._nameIdx[name]; if (idx === undefined) continue;
+        const off = map[name]; if (!off) continue;
+        if (!(off[0]||off[1]||off[2])) continue;
+        this._offPose.set(this.localR[idx]);
+        this._offsetQuat(this._offQ, off[0]*w, off[1]*w, off[2]*w);
+        quatMul(this._offQ, this._offQ, this._offPose);
+        this.localR[idx].set(this._offQ);
+        mat4FromTRS(this.localMat[idx], this.localT[idx], this.localR[idx], this.localS[idx]);
+        this._invalidateUp(idx);
+      }
+    }
+
+    // Rebuild GPU skin matrices for all bound joints from current world transforms.
+    rebuildSkin() { this._rebuildJointRows(); }
+
+    // Current world-space (model-space) position of a named node, as a fresh [x,y,z].
+    nodeWorldPos(name) {
+      if (!this._nameIdx) { this._nameIdx = Object.create(null); for (let i=0;i<this.asset.nodes.length;i++) if (this.asset.nodes[i].name) this._nameIdx[this.asset.nodes[i].name]=i; }
+      const idx = this._nameIdx[name]; if (idx === undefined) return null;
+      this._invalidateUp(idx); const m = this._computeWorld(idx);
+      return [m[12],m[13],m[14]];
+    }
+
+    // Analytical two-bone arm IK (Arm->Forearm->Hand). Same math as applyLegIK but
+    // keeps wrist orientation stable by leaving the hand's local rotation to the base pose.
+    applyArmIK(arms) {
+      const asset = this.asset;
+      if (!asset || !asset.skin || !arms || !arms.length) return;
+      const FIK = (typeof window !== 'undefined' && window.CAVisuals && window.CAVisuals.FootIK) || null;
+      if (!FIK || !FIK.solveTwoBone) return;
+      if (!this._nameIdx) { this._nameIdx = Object.create(null); for (let i=0;i<asset.nodes.length;i++) if (asset.nodes[i].name) this._nameIdx[asset.nodes[i].name]=i; }
+      if (!this._aik) this._aik = {
+        qRw: new Float32Array(4), qRp: new Float32Array(4), qD: new Float32Array(4),
+        qConj: new Float32Array(4), qNew: new Float32Array(4),
+        up: new Float32Array(3), lo: new Float32Array(3), curUp: new Float32Array(3), curLo: new Float32Array(3),
+        shoulder: [0,0,0], elbow: [0,0,0], hand: [0,0,0],
+      };
+      const k = this._aik, I = this._nameIdx;
+      let touched = false;
+      for (let ai = 0; ai < arms.length; ai++) {
+        const arm = arms[ai]; const w = arm.weight === undefined ? 1 : arm.weight;
+        if (!(w > 0.0001)) continue;
+        const ui = I[arm.thigh], fi = I[arm.shin], hi = I[arm.foot];
+        if (ui === undefined || fi === undefined || hi === undefined) continue;
+        this._invalidateUp(ui); this._invalidateUp(fi); this._invalidateUp(hi);
+        this._computeWorld(ui); this._computeWorld(fi); this._computeWorld(hi);
+        const wU = this.worldMat[ui], wF = this.worldMat[fi], wH = this.worldMat[hi];
+        k.shoulder[0]=wU[12]; k.shoulder[1]=wU[13]; k.shoulder[2]=wU[14];
+        k.elbow[0]=wF[12]; k.elbow[1]=wF[13]; k.elbow[2]=wF[14];
+        k.hand[0]=wH[12]; k.hand[1]=wH[13]; k.hand[2]=wH[14];
+        const upperLen = Math.hypot(k.elbow[0]-k.shoulder[0],k.elbow[1]-k.shoulder[1],k.elbow[2]-k.shoulder[2]);
+        const lowerLen = Math.hypot(k.hand[0]-k.elbow[0],k.hand[1]-k.elbow[1],k.hand[2]-k.elbow[2]);
+        if (upperLen < 1e-4 || lowerLen < 1e-4) continue;
+        const res = FIK.solveTwoBone(k.shoulder, arm.target, upperLen, lowerLen, arm.pole, k.up, k.lo);
+        this._dir(k.curUp, k.elbow, k.shoulder);
+        this._applyBoneDelta(ui, k.curUp, k.up, w, k);
+        this._invalidateUp(fi); this._invalidateUp(hi); this._computeWorld(fi); this._computeWorld(hi);
+        const wF2 = this.worldMat[fi], wH2 = this.worldMat[hi];
+        k.elbow[0]=wF2[12]; k.elbow[1]=wF2[13]; k.elbow[2]=wF2[14];
+        k.hand[0]=wH2[12]; k.hand[1]=wH2[13]; k.hand[2]=wH2[14];
+        this._dir(k.curLo, k.hand, k.elbow);
+        this._applyBoneDelta(fi, k.curLo, k.lo, w, k);
+        this._invalidateUp(hi);
         touched = true;
       }
       if (touched) this._rebuildJointRows();

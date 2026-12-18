@@ -395,12 +395,19 @@
         ? new window.CAVisuals.LocomotionController(heroId) : null;
       const footIK = (typeof window.CAVisuals !== 'undefined' && window.CAVisuals.FootIKSolver)
         ? new window.CAVisuals.FootIKSolver(heroId) : null;
+      const upperBody = (typeof window.CAVisuals !== 'undefined' && window.CAVisuals.UpperBodyController)
+        ? new window.CAVisuals.UpperBodyController(heroId) : null;
+      const armIK = (typeof window.CAVisuals !== 'undefined' && window.CAVisuals.ArmIK && asset && asset.nodes)
+        ? new window.CAVisuals.ArmIK(asset, heroId) : null;
       this.heroes[heroId] = {
         status: 'ready',
         asset,
         animator,
         locomotion,
         footIK,
+        upperBody,
+        armIK,
+        prevYaw: null,
         prevVy: 0, wasAir: false, pendingLanding: null,
         ikScratch: { worldInv: new Float32Array(16), tmp: new Float32Array(3), worldFootL: [0,0,0], worldFootR: [0,0,0], modelTgt: [0,0,0], legs: [{thigh:'ThighL',shin:'ShinL',foot:'Foot_L',target:[0,0,0],pole:[0,-0.3,1],weight:0},{thigh:'ThighR',shin:'ShinR',foot:'Foot_R',target:[0,0,0],pole:[0,-0.3,1],weight:0}] },
         gpuPrims,
@@ -428,10 +435,27 @@
       const dt = Math.max(0, Math.min(0.05, elapsed));
       const tracked = entry.lastT > 0 && elapsed > 0 && elapsed < 0.25 &&
         Math.hypot(x-entry.lastX,z-entry.lastZ) < 2;
+      // Keep camera and shot direction authoritative. Only the rendered hips trail a turn.
+      const turn = a => Math.atan2(Math.sin(a), Math.cos(a));
+      const freeAim = entry.upperBody && !p.onZipline && !p.onLadder;
+      if (!freeAim || entry.bodyYaw == null || (elapsed !== 0 && !tracked)) {
+        entry.bodyYaw = yaw;
+        entry.prevYaw = null;
+        entry.upperBody?.reset();
+      } else if (tracked) {
+        const lag = turn(yaw - entry.bodyYaw) * Math.exp(-12 * elapsed);
+        entry.bodyYaw = yaw - Math.max(-0.55, Math.min(0.55, lag));
+      }
+      yaw = entry.bodyYaw;
       let speed = dt ? 0 : (entry.speed || 0);
       if (tracked) {
         speed = Math.hypot(x - entry.lastX, z - entry.lastZ) / elapsed;
         if (p.hp < entry.lastHp - 2) entry.hurt = 1.0;
+        if (freeAim && p.hp < entry.lastHp) {
+          const source = game.guardian?.laserTarget?.isPlayer ? game.guardian : null;
+          const direction = source ? Math.atan2(source.x-x, source.z-z) - yaw : 0;
+          entry.upperBody.triggerHit(Math.min(1, (entry.lastHp-p.hp)/35), direction, 0.75);
+        }
         entry.hurt = Math.max(0, entry.hurt - dt * 3.5);
       }
       const prevX = entry.lastX, prevZ = entry.lastZ;
@@ -495,6 +519,24 @@
         };
         const w = actionPose ? 0.5 : 1;
         const offs = entry.locomotion.update(dt, locoIn);
+        // Upper-body layer: aim/head/hit/weapon/cloth add on top of locomotion offsets.
+        if (entry.upperBody) {
+          const relYaw = (() => { let d = (p.yaw || 0) - yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); return d; })();
+          const accelF = entry.locomotion.accelF;
+          const ub = entry.upperBody.update(dt, {
+            relYaw: relYaw,
+            pitch: p.pitch || 0,
+            speed: speed,
+            vf: locoIn.vf, vs: locoIn.vs,
+            accelF,
+            yawRate: (entry.prevYaw !== null) ? turn(p.yaw - entry.prevYaw) / Math.max(dt, 1e-3) : 0,
+            land: entry.locomotion.landK || 0,
+            wind: game.atmosphere?.wind?.x || 0,
+            time: game.time,
+          });
+          animator.setUpperBodyOffsets(ub, actionPose ? 0.7 : 1);
+        }
+        entry.prevYaw = p.yaw;
         animator.setLocomotionOffsets(offs, w);
         entry.pendingLanding = null;
       } else {
@@ -512,6 +554,7 @@
       let pelvisDrop = 0;
       if (entry.footIK && (p.onZipline || p.onLadder || (dt && !tracked))) {
         entry.footIK.resetContacts();
+        if (entry.armIK) { entry.armIK.wL = entry.armIK.wR = 0; }
       }
       if (entry.footIK && asset.skin && !p.onZipline && !p.onLadder) {
         const sk = entry.ikScratch, FIK = window.CAVisuals.FootIK;
@@ -563,6 +606,35 @@
               leg.target[0]=sk.tmp[0]; leg.target[1]=sk.tmp[1]; leg.target[2]=sk.tmp[2];
             }
             if (anyW > 0.005) { animator.applyLegIK(res.ikLegs); }
+          }
+          // ---- Arm IK: main hand toward aim direction, support hand to weapon grip (2h).
+          if (entry.armIK) {
+            let relYaw = (p.yaw || 0) - yaw; relYaw = Math.atan2(Math.sin(relYaw), Math.cos(relYaw));
+            // Model-space aim direction (character faces +Z at relYaw=0).
+            const pitch = p.pitch || 0;
+            const aimDir = [ Math.sin(relYaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(relYaw) * Math.cos(pitch) ];
+            const shoulderR = animator.nodeWorldPos('Clavicle_R');   // model space
+            const handR0 = animator.nodeWorldPos('Hand_R');
+            if (shoulderR && handR0) {
+              const armLen = 0.55; // model-space (upper+lower ~0.55m in bind units)
+              const reach = armLen * 0.92;
+              // rest offset from shoulder to hand gives natural direction bias
+              const tgtR = [ shoulderR[0] + aimDir[0]*reach, shoulderR[1] + aimDir[1]*reach - 0.10, shoulderR[2] + aimDir[2]*reach ];
+              let tgtL = null;
+              if (heroId === 'sister_sulfur') {
+                const shoulderL = animator.nodeWorldPos('Clavicle_L');
+                if (shoulderL) {
+                  // Support hand crosses toward the weapon, ahead of and inside the left shoulder.
+                  tgtL = [ shoulderL[0] - aimDir[0]*0.0 + (shoulderR[0]-shoulderL[0])*0.45 + aimDir[0]*reach*0.5,
+                           shoulderL[1] + aimDir[1]*reach*0.5 - 0.05,
+                           shoulderL[2] + aimDir[2]*reach*0.5 ];
+                }
+              }
+              const poleR = [ 0.55, -0.35, -0.45 ];
+              const poleL = [ -0.55, -0.35, -0.45 ];
+              const armW = (clip === 'melee' || p.reloadTimer > 0) ? 0 : heroId === 'cobb_the_drowning' ? 0.5 : 0.8;
+              entry.armIK.solve(animator, dt, { right: tgtR, left: tgtL }, armW, { poleR, poleL });
+            }
           }
           entry._ikDebug = res;
           if (window.CAVisuals.__ikDebug) entry._ikDebugInfo = {
