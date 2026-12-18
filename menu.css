@@ -1,0 +1,132 @@
+/* menu.css — 1930s Noir Art-Deco main menu. Pure CSS, no external fonts/CDN.
+   Asymmetric shell: left rail + right inspector + bottom roster, leaving the center-right of the
+   3D viewport visible so the live hero showcase is never obscured. */
+:root{
+  --gold:#e8b95b; --gold-hi:#ffe3a0; --brass:#c99a4b; --ink:#0a0e16;
+  --teal:#5ef2d0; --crimson:#ff6a4c; --ivory:#fff4db; --panel:rgba(11,16,26,0.82);
+  --line:rgba(232,185,91,0.34);
+}
+#menuRoot{position:absolute;inset:0;z-index:45;display:none;font-family:"Georgia","Times New Roman",serif;color:var(--ivory);pointer-events:none}
+#menuRoot.active{display:block}
+#menuRoot .m-panel{pointer-events:auto}
+
+/* decorative full-frame corner ornaments (inline SVG via background) */
+#menuRoot::before{content:"";position:absolute;inset:14px;border:1px solid var(--line);pointer-events:none;
+  -webkit-mask:linear-gradient(#000,#000);opacity:.5}
+
+/* ---- Masthead top-left ---- */
+.m-mast{position:absolute;left:44px;top:30px;pointer-events:none;max-width:520px}
+.m-mast .m-title{font-size:44px;font-weight:900;letter-spacing:7px;line-height:1;
+  background:linear-gradient(180deg,#fff3cf,#e8b95b 55%,#8a5e22);-webkit-background-clip:text;background-clip:text;color:transparent;
+  text-shadow:0 0 24px rgba(232,185,91,.25)}
+.m-mast .m-rule{height:2px;margin:10px 0;background:linear-gradient(90deg,var(--gold),transparent);width:320px}
+.m-mast .m-rule:after{content:"◆";position:absolute;margin-top:-12px;margin-left:150px;color:var(--gold);font-size:13px}
+.m-mast .m-sub{font-size:11px;letter-spacing:3px;color:var(--brass);text-transform:uppercase}
+.m-mast .m-district{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:6px 14px;
+  border:1px solid var(--line);border-radius:2px;font-size:12px;letter-spacing:2px;color:var(--gold-hi);
+  background:rgba(232,185,91,.06);text-transform:uppercase}
+
+/* ---- Left navigation rail ---- */
+.m-rail{position:absolute;left:44px;top:196px;width:230px;display:flex;flex-direction:column;gap:10px}
+.m-cta{position:relative;padding:18px 22px;border:1px solid var(--gold);color:#120d05;font-weight:900;letter-spacing:3px;
+  font-size:22px;text-align:center;cursor:pointer;pointer-events:auto;border-radius:3px;
+  background:linear-gradient(135deg,#ffd98a,#e8a63a 60%,#c97a25);box-shadow:0 0 26px rgba(232,166,58,.35),inset 0 0 0 1px rgba(255,255,255,.25)}
+.m-cta:hover{filter:brightness(1.08)}
+.m-cta:after{content:"▶";position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:13px;opacity:.6}
+.m-tab{padding:12px 18px;border:1px solid var(--line);color:var(--gold-hi);cursor:pointer;pointer-events:auto;
+  background:var(--panel);letter-spacing:2px;font-size:14px;text-transform:uppercase;border-radius:2px;transition:.15s}
+.m-tab:hover{border-color:var(--gold);background:rgba(232,185,91,.08)}
+.m-tab.active{background:linear-gradient(90deg,rgba(232,185,91,.22),rgba(232,185,91,.04));border-color:var(--gold);color:#fff}
+.m-tab .m-key{float:right;opacity:.5;font-size:11px}
+
+/* ---- Right hero inspector ---- */
+.m-inspector{position:absolute;right:34px;top:26px;bottom:26px;width:360px;overflow:auto;pointer-events:auto;
+  background:linear-gradient(180deg,rgba(9,13,22,.92),rgba(9,13,22,.78));border:1px solid var(--line);border-radius:4px;
+  padding:22px 22px 26px;backdrop-filter:blur(2px)}
+.m-inspector::-webkit-scrollbar{width:6px}.m-inspector::-webkit-scrollbar-thumb{background:var(--brass);border-radius:3px}
+.m-hero-name{font-size:28px;font-weight:900;letter-spacing:2px;color:#fff3cf}
+.m-hero-fac{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--teal);margin:4px 0 12px}
+.m-hero-bio{font-size:13px;line-height:1.55;color:#cbbfa8;margin-bottom:12px}
+.m-hero-quote{font-style:italic;font-size:13px;color:var(--gold-hi);border-left:2px solid var(--gold);padding-left:10px;margin-bottom:16px}
+.m-stats{display:flex;flex-direction:column;gap:9px;margin-bottom:18px}
+.m-stat{font-size:11px;letter-spacing:1.5px;color:var(--brass);text-transform:uppercase}
+.m-stat .bar{height:8px;margin-top:4px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden;position:relative}
+.m-stat .bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#e8a63a,#ffd98a)}
+.m-abilities{display:flex;flex-direction:column;gap:10px}
+.m-ab{display:flex;gap:12px;align-items:flex-start;border:1px solid rgba(255,255,255,.08);border-radius:6px;padding:10px 12px;background:rgba(255,255,255,.02)}
+.m-ab .k{flex:0 0 34px;height:34px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:16px;border-radius:6px;color:#0a0a0a}
+.m-ab .txt{flex:1;min-width:0}
+.m-ab .nm{font-size:13px;font-weight:800;letter-spacing:1px;color:#fff}
+.m-ab .ds{font-size:11px;color:#b9ad98;line-height:1.4;margin-top:2px}
+.m-ab .pv{flex:0 0 auto;pointer-events:auto;cursor:pointer;border:1px solid var(--line);background:rgba(232,185,91,.08);
+  color:var(--gold-hi);border-radius:4px;padding:6px 8px;font-size:12px}
+.m-ab .pv:hover{background:rgba(232,185,91,.2)}
+
+/* ---- Bottom hero roster strip ---- */
+.m-roster{position:absolute;left:44px;bottom:22px;right:410px;display:flex;gap:14px;pointer-events:auto}
+.m-card{flex:1;max-width:300px;cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:12px 14px;
+  background:linear-gradient(180deg,rgba(10,14,22,.86),rgba(10,14,22,.66));transition:.16s}
+.m-card:hover{border-color:var(--gold);transform:translateY(-2px)}
+.m-card.selected{border-color:var(--gold);box-shadow:0 0 20px rgba(232,185,91,.28);background:linear-gradient(180deg,rgba(232,185,91,.14),rgba(10,14,22,.7))}
+.m-card .cn{font-size:16px;font-weight:900;letter-spacing:1px;color:#fff3cf}
+.m-card .cm{font-size:10.5px;letter-spacing:1.5px;text-transform:uppercase;color:var(--teal);margin:3px 0}
+.m-card .ct{font-size:11px;color:#c9bda6}
+.m-card .cstyle{display:inline-block;margin-top:7px;font-size:10px;letter-spacing:1.5px;color:var(--gold-hi);
+  border:1px solid var(--line);border-radius:10px;padding:2px 8px}
+
+/* ---- Generic centered content panel for districts / controls / settings ---- */
+.m-view{position:absolute;left:44px;top:196px;bottom:22px;right:410px;overflow:auto;pointer-events:auto;display:none;
+  padding-right:8px}
+.m-view.active{display:block}
+.m-view-h{font-size:22px;font-weight:900;letter-spacing:3px;color:var(--gold-hi);margin-bottom:14px}
+.m-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.m-dcard{border:1px solid var(--line);border-radius:6px;padding:16px;background:var(--panel);cursor:pointer;transition:.15s}
+.m-dcard:hover{border-color:var(--gold)}
+.m-dcard.selected{border-color:var(--gold);box-shadow:0 0 18px rgba(232,185,91,.25)}
+.m-dcard .dn{font-size:18px;font-weight:900;color:#fff3cf}
+.m-dcard .dd{font-size:12px;line-height:1.55;color:#c3b79f;margin-top:8px}
+
+/* keycap grid */
+.m-keygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.m-kg{border:1px solid var(--line);border-radius:6px;padding:12px 14px;background:var(--panel);display:flex;gap:12px;align-items:center}
+.m-cap{flex:0 0 auto;min-width:52px;text-align:center;font-weight:900;font-size:13px;color:#0a0a0a;padding:7px 9px;border-radius:8px;
+  background:linear-gradient(180deg,#ffe9b6,#d9a94f);box-shadow:inset 0 -2px 0 rgba(0,0,0,.25)}
+.m-kg .kd{font-size:12.5px;color:#d8ccb4;line-height:1.4}
+
+/* settings rows */
+.m-setrow{display:flex;align-items:center;justify-content:space-between;gap:16px;border:1px solid var(--line);border-radius:6px;
+  padding:14px 16px;margin-bottom:12px;background:var(--panel)}
+.m-setrow label{font-size:13px;letter-spacing:1px;color:var(--gold-hi)}
+.m-setrow .val{color:var(--teal);font-weight:800;min-width:44px;text-align:right}
+.m-setrow input[type=range]{width:220px;accent-color:var(--gold)}
+.m-setrow select{background:#0e1522;color:var(--ivory);border:1px solid var(--line);border-radius:4px;padding:6px 10px;font-size:13px}
+.m-setrow input[type=checkbox]{width:18px;height:18px;accent-color:var(--gold)}
+
+/* ---- Pause overlay ---- */
+#pauseMenu{position:absolute;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 40%,rgba(12,16,26,.72),rgba(4,5,10,.94));font-family:"Georgia",serif;color:var(--ivory)}
+#pauseMenu.active{display:flex}
+#pauseMenu .pm-box{width:520px;max-width:92vw;background:linear-gradient(180deg,rgba(12,16,26,.96),rgba(9,12,20,.9));
+  border:1px solid var(--gold);border-radius:6px;padding:34px 40px;box-shadow:0 0 60px rgba(232,185,91,.18)}
+#pauseMenu .pm-title{font-size:30px;font-weight:900;letter-spacing:6px;text-align:center;color:#fff3cf}
+#pauseMenu .pm-rule{height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent);margin:16px 0 26px}
+#pauseMenu .pm-btn{display:block;width:100%;margin-bottom:12px;padding:14px;border:1px solid var(--line);border-radius:4px;
+  background:rgba(232,185,91,.06);color:var(--gold-hi);font-family:inherit;font-size:16px;letter-spacing:3px;cursor:pointer;text-align:center}
+#pauseMenu .pm-btn:hover{background:rgba(232,185,91,.16);border-color:var(--gold)}
+#pauseMenu .pm-btn.primary{background:linear-gradient(135deg,#ffd98a,#e8a63a);color:#120d05;font-weight:900;border-color:var(--gold)}
+
+/* Responsive: below 1180px, stack inspector under roster area, keep center clear-ish */
+@media (max-width:1180px){
+  .m-inspector{width:300px}
+  .m-roster{right:340px}
+  .m-view{right:340px}
+  .m-mast .m-title{font-size:34px;letter-spacing:4px}
+}
+@media (max-width:860px){
+  .m-inspector{display:none}
+  .m-roster{right:22px}
+  .m-view{right:22px}
+  .m-rail{width:180px}
+  .m-mast{max-width:60vw}
+  .m-mast .m-title{font-size:26px;letter-spacing:2px}
+}

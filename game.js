@@ -51,6 +51,10 @@ class DeadlockGame {
     ]);
     this.sensitivity = 1;
     this.showMap = true;
+    // Main-menu showcase mode: when true, render() uses a cinematic camera and update() is
+    // cosmetic-only (no combat/creeps/damage). Managed by menu.js.
+    this.menuMode = false;
+    this.menuCam = { yaw: 0.62, yawTarget: 0.62, distance: 4.6, height: 1.42, drift: Math.random()*6.28 };
     this.visuals = window.CAVisuals?.Manager ? new window.CAVisuals.Manager(this) : null;
     this.buildWorldGeometry();
     this.applyDistrictAtmosphere();
@@ -1659,6 +1663,25 @@ class DeadlockGame {
     this.lightningBolts.push({ pts, color, age: 0, maxAge });
   }
 
+  // Cosmetic-only tick used while the main menu is open: advances visual timers, weather and
+  // hero idle animations (via render each frame) without running combat, creep waves or damage.
+  menuUpdate(dt) {
+    dt = Math.min(Math.max(dt, 0), 0.05);
+    this.time += dt;
+    if (this.menuCam) {
+      const mc = this.menuCam;
+      mc.drift += dt;
+      // Gentle autonomous sway + user drag target eased in.
+      mc.yawTarget += Math.sin(mc.drift * 0.22) * dt * 0.10;
+      mc.yaw += (mc.yawTarget - mc.yaw) * Math.min(1, dt * 5.0);
+    }
+    if (this.atmosphere) this.atmosphere.update(dt);
+    if (this.combatFeel) this.combatFeel.update(dt);
+    if (this.combatVfx) this.combatVfx.update(dt);
+    if (this.abilityVfx) this.abilityVfx.update(dt);
+    if (this.road && this.road.pos && this.visuals) this.visuals.refreshMarkings?.(null);
+  }
+
   update(dt) {
     if (this.progress.open) return;
     dt = Math.min(dt, 0.05);
@@ -2473,6 +2496,25 @@ class DeadlockGame {
 
   getCameraPose() {
     if (this.cameraOverride) return this.cameraOverride;
+    if (this.menuMode) {
+      // Cinematic front-3/4 showcase framing the hero, gently orbiting; hero stays off-center
+      // (right of frame) so left/rail UI never covers the model.
+      const p = this.player;
+      const mc = this.menuCam || (this.menuCam = { yaw: 0.62, yawTarget: 0.62, distance: 4.6, height: 1.42, drift: 0 });
+      const eyeY = p.y + mc.height + Math.sin(this.time * 0.9) * 0.05;
+      const eye = [
+        p.x - Math.sin(mc.yaw) * mc.distance,
+        eyeY,
+        p.z - Math.cos(mc.yaw) * mc.distance,
+      ];
+      // Aim slightly right/down-center so the hero sits in the right half of frame.
+      const target = [
+        p.x + Math.sin(mc.yaw + Math.PI) * 0.55,
+        p.y + 1.02,
+        p.z + Math.cos(mc.yaw + Math.PI) * 0.55,
+      ];
+      return { eye, target };
+    }
     const p = this.player;
     const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
     const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw); // Right vector when facing +Z (yaw=0): rx=+1? Wait: facing +Z -> right is -X!
@@ -2556,7 +2598,7 @@ class DeadlockGame {
     r.drawSkyDome();
     this.renderWorld3D(r);
     if (this.interiors) this.interiors.render(r);
-    if (!this.directorActive) this.renderOutposts(r);
+    if (!this.directorActive && !this.menuMode) this.renderOutposts(r);
     const coverCrouch = (this.player.coverBlend || 0) * (1 - (this.player.peekBlend || 0)) * 0.34;
     this.renderHero3D(r, this.player.x, this.player.y + this.road.height(this.player.x,this.player.z)*Math.max(0,1-this.player.y) - coverCrouch, this.player.z, this.player.yaw, 1.0);
     if (this.afterimages.length > 0) {
@@ -2589,15 +2631,17 @@ class DeadlockGame {
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(true);
     }
-    this.renderCreeps3D(r);
-    if (!window.CityArt?.guardian?.(r, this)) this.renderGuardian3D(r);
+    if (!this.menuMode) {
+      this.renderCreeps3D(r);
+      if (!window.CityArt?.guardian?.(r, this)) this.renderGuardian3D(r);
+    }
     this.renderEffects3D(r);
     if (this.aftermath) this.aftermath.render(r);
     if (this.combatFeel) this.combatFeel.render3D(r);
     if (this.combatVfx) this.combatVfx.render(r);
     if (this.atmosphere) this.atmosphere.render(r);
     if (this.postProcess) this.postProcess.render(this.time);
-    this.renderHud2D();
+    if (!this.menuMode) this.renderHud2D();
   }
 
   renderOutposts(r) {

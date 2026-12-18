@@ -685,6 +685,8 @@
       return sk && sk.heroes ? sk.heroes[id] : null;
     }
     notifyHeavyMelee() { const e = this._heroEntry(); if (e && e.combat) { e.combat.triggerHeavy(); return true; } return false; }
+    // Menu showcase: subtle stance flourish on hero switch (tiny heavy-melee-ish settle).
+    menuFlourish() { const e = this._heroEntry(); if (e && e.combat && e.combat.triggerHeavy) { e.combat.triggerHeavy(); return true; } return false; }
     // Live animated weapon barrel tip for the active hero (world space), or null when unavailable.
     getMuzzleWorld(maxAge) {
       const e = this._heroEntry();

@@ -4,45 +4,28 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DEADLOCK В БРАУЗЕРЕ — Чистый WebGL + JS (ЭЙДЕН НОР)</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="menu.css?v=6" />
 </head>
 <body>
   <div id="app">
     <canvas id="glCanvas" width="1920" height="1080"></canvas>
     <canvas id="hudCanvas" width="1920" height="1080"></canvas>
 
-    <!-- Playable Art-Deco 1949 Start Screen (hidden automatically in ?render=1 or ?director=1 mode) -->
-    <div id="startOverlay">
-      <div class="noirYearTag">НЬЮ-ЙОРК · 1949 · СДЕЛКА 1609 ГОДА</div>
-      <div class="heroTitle" style="font-family: Georgia, serif;">CURSED APPLE</div>
-      <div class="heroSub">
-        Четыре века вечные фонари сдерживали Тёмную Сторону. Теперь фонари гаснут, а в электросети проснулся <b>Счётчик</b>.<br/>
-        Захвати два рубежа по очереди. Проведи союзников к Счётчику и уничтожь его.
-      </div>
+    <!-- Live 3D Art-Deco Main Menu (hidden automatically in ?render=1 or ?director=1 mode) -->
+    <div id="menuRoot"></div>
+  </div>
 
-      <div class="loreSelectWrap">
-        <div class="heroCards" id="heroCards"></div>
-        <div class="districtBar" id="districtBar"></div>
-        <div class="districtDesc" id="districtDesc"></div>
-      </div>
-
-      <div class="controlsGrid">
-        <div><b>WASD</b> — Движение</div>
-        <div><b>ЛКМ / V</b> — Огонь / Перезарядка</div>
-        <div><b>ПКМ / X</b> — Ближний бой (души)</div>
-        <div><b>SPACE / F</b> — Прыжок / Зиплайн</div>
-        <div><b>SHIFT / C / G</b> — Рывок / Подкат / Укрытие</div>
-        <div><b>B / M</b> — Дерево талантов / Эфир</div>
-        <div><b>Q (1)</b> — Умение I</div>
-        <div><b>E (2)</b> — Умение II</div>
-        <div><b>R (3)</b> — Ультимейт</div>
-      </div>
-
-      <div class="startActions">
-        <button class="playBtn" id="playBtn">НАЧАТЬ КОНТРАКТ</button>
-        <button id="optionsBtn" class="protoLink">Настройки [P]</button>
-        <a class="protoLink" href="sprint-1/index.html">Прототип Three.js (sprint-1) →</a>
-      </div>
+  <!-- In-match pause menu -->
+  <div id="pauseMenu">
+    <div class="pm-box">
+      <div class="pm-title">ПАУЗА</div>
+      <div class="pm-rule"></div>
+      <button class="pm-btn primary" data-act="resume">ПРОДОЛЖИТЬ</button>
+      <button class="pm-btn" data-act="restart">НАЧАТЬ ЗАНОВО</button>
+      <button class="pm-btn" data-act="menu">ГЛАВНОЕ МЕНЮ</button>
+      <div class="pm-rule"></div>
+      <div style="font-size:12px;color:#c3b79f;letter-spacing:1px;text-align:center">Настройки доступны в главном меню → НАСТРОЙКИ</div>
     </div>
   </div>
 
@@ -86,7 +69,7 @@
   <script src="visuals/destructible-glass.js"></script>
   <script src="visuals/interiors.js"></script>
   <script src="visuals/cover-system.js"></script>
-  <script src="visuals/environment.js"></script>
+  <script src="visuals/environment.js?v=6"></script>
   <script src="visuals/ability-vfx.js"></script>
   <script src="visuals/talent-tree.js"></script>
   <script src="visuals/animations.js"></script>
@@ -124,8 +107,9 @@
   <script src="visuals/road-damage.js"></script>
   <script src="progression.js"></script>
   <script src="hud.js?v=4b"></script>
-  <script src="game.js?v=5"></script>
+  <script src="game.js?v=6"></script>
   <script src="director.js"></script>
+  <script src="menu.js?v=6"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const isRenderMode = Boolean(window.FORCE_RENDER_MODE) || params.get('render') === '1';
@@ -133,15 +117,18 @@
 
     const glCanvas = document.getElementById('glCanvas');
     const hudCanvas = document.getElementById('hudCanvas');
-    const startOverlay = document.getElementById('startOverlay');
-    const playBtn = document.getElementById('playBtn');
+    const menuRoot = document.getElementById('menuRoot');
+    const pauseMenu = document.getElementById('pauseMenu');
 
     const audio = new DeadlockAudio();
     const game = new DeadlockGame(glCanvas, hudCanvas, audio);
     window.deadlockGame = game;
 
     if (isRenderMode || isDirectorDemo) {
-      startOverlay.style.display = 'none';
+      // Deterministic render / director modes: hide the menu entirely, keep menuMode = false.
+      if (menuRoot) menuRoot.style.display = 'none';
+      if (pauseMenu) pauseMenu.style.display = 'none';
+      game.menuMode = false;
       game.directorActive = true;
       game.resize(1920, 1080);
       const director = new DeadlockDirector(game);
@@ -157,210 +144,65 @@
         };
         requestAnimationFrame(loop);
       } else {
-        // Deterministic frame-by-frame render API for 1080p MP4 export!
         const compCanvas = document.createElement('canvas');
-        compCanvas.width = 1920;
-        compCanvas.height = 1080;
+        compCanvas.width = 1920; compCanvas.height = 1080;
         const compCtx = compCanvas.getContext('2d');
-
         window.stepAndCaptureFrame = (dt) => {
           director.step(dt);
           compCtx.drawImage(glCanvas, 0, 0);
           compCtx.drawImage(hudCanvas, 0, 0);
           return compCanvas.toDataURL('image/jpeg', 0.88);
         };
-
         window.renderYouTubeThumbnail = () => {
-          game.resetMatch();
-          game.directorActive = true;
+          game.resetMatch(); game.directorActive = true;
           const p = game.player;
           p.x = 0; p.y = 6.1; p.z = 48; p.yaw = 0; p.onZipline = true;
           game.renderer.wireframeWaveZ = 53;
-          game.guardian.alive = true;
-          game.guardian.shielded = false;
+          game.guardian.alive = true; game.guardian.shielded = false;
           game.guardian.laserTarget = { isPlayer: false, pos: [-2.8, 1.3, 62] };
-          game.spawnCreepWave(60, 1, 3);
-          game.spawnCreepWave(64, -1, 4);
-          const o1 = game.spawnSoulOrb(-1.8, 4.8, 57, 75, false);
-          const o2 = game.spawnSoulOrb(2.2, 5.5, 59, 75, false);
+          game.spawnCreepWave(60, 1, 3); game.spawnCreepWave(64, -1, 4);
+          game.spawnSoulOrb(-1.8, 4.8, 57, 75, false); game.spawnSoulOrb(2.2, 5.5, 59, 75, false);
           game.addJaggedLightning([0.5, 7.3, 49], [2.2, 5.5, 59], [0.76, 0.48, 1.0], 1.0);
           game.bullets.push({ p1: [0.5, 7.3, 49], p2: [-1.8, 5.8, 57], color: [1.0, 0.68, 0.2], age: 0, maxAge: 1, thickness: 0.22 });
           game.cameraOverride = { eye: [2.8, 7.4, 42.2], target: [-0.4, 5.0, 76] };
           game.render();
-
           compCtx.drawImage(glCanvas, 0, 0);
-          // High-contrast YouTube Thumbnail Vignette & Bold Typography
-          const grad = compCtx.createLinearGradient(0, 0, 1050, 0);
-          grad.addColorStop(0, 'rgba(7, 8, 16, 0.86)');
-          grad.addColorStop(0.62, 'rgba(7, 8, 16, 0.35)');
-          grad.addColorStop(1, 'rgba(7, 8, 16, 0.0)');
-          compCtx.fillStyle = grad;
-          compCtx.fillRect(0, 0, 1920, 1080);
-
-          // Code snippet badge top-left
-          compCtx.fillStyle = 'rgba(12, 22, 30, 0.9)';
-          compCtx.strokeStyle = '#53e2c6';
-          compCtx.lineWidth = 3;
-          compCtx.beginPath();
-          compCtx.roundRect(64, 68, 548, 56, 12);
-          compCtx.fill();
-          compCtx.stroke();
-          compCtx.font = '900 24px "Segoe UI", sans-serif';
-          compCtx.fillStyle = '#5ef2c8';
-          compCtx.textAlign = 'left';
-          compCtx.fillText('</> 0 ДВИЖКОВ • 100% БРАУЗЕРНЫЙ КОД', 88, 105);
-
-          // Main Headline
-          compCtx.font = '900 124px "Segoe UI", sans-serif';
-          compCtx.lineWidth = 18;
-          compCtx.strokeStyle = '#07070c';
-          compCtx.strokeText('ИИ СДЕЛАЛ', 64, 265);
-          compCtx.fillStyle = '#ffffff';
-          compCtx.fillText('ИИ СДЕЛАЛ', 64, 265);
-
-          compCtx.font = '900 144px "Segoe UI", sans-serif';
-          compCtx.strokeText('DEADLOCK', 64, 415);
-          compCtx.fillStyle = '#ffb838';
-          compCtx.fillText('DEADLOCK', 64, 415);
-
-          // Yellow Accent Pill
-          compCtx.fillStyle = '#ff5733';
-          compCtx.beginPath();
-          compCtx.roundRect(64, 458, 690, 92, 16);
-          compCtx.fill();
-          compCtx.font = '900 54px "Segoe UI", sans-serif';
-          compCtx.fillStyle = '#fff9eb';
-          compCtx.fillText('В БРАУЗЕРЕ С НУЛЯ?!', 96, 523);
-
-          // Souls & Boss callout bottom-left
-          compCtx.font = '900 34px "Segoe UI", sans-serif';
-          compCtx.strokeStyle = '#07070c';
-          compCtx.lineWidth = 10;
-          compCtx.strokeText('⚡ ЗИПЛАЙН  •  🔮 ДУШИ  •  🛡 БОСС-СТРАЖ', 68, 995);
-          compCtx.fillStyle = '#ffe299';
-          compCtx.fillText('⚡ ЗИПЛАЙН  •  🔮 ДУШИ  •  🛡 БОСС-СТРАЖ', 68, 995);
-
           return compCanvas.toDataURL('image/jpeg', 0.94);
         };
-        // Render initial frame 0
         game.render();
         window.RENDER_READY = true;
       }
     } else {
+      // ---- Interactive menu + gameplay bootstrap ----
       const fitWindow = () => {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         game.resize(Math.floor(window.innerWidth * dpr), Math.floor(window.innerHeight * dpr));
       };
       window.addEventListener('resize', fitWindow);
       fitWindow();
-      game.render();
 
-      // Populate Art-Deco Hero & District selectors from CURSED_APPLE_LORE
-      const lore = window.CURSED_APPLE_LORE;
-      const heroCardsEl = document.getElementById('heroCards');
-      const districtBarEl = document.getElementById('districtBar');
-      const districtDescEl = document.getElementById('districtDesc');
-
-      if (lore && heroCardsEl && districtBarEl) {
-        const renderSelectors = () => {
-          heroCardsEl.innerHTML = '';
-          lore.heroes.forEach(h => {
-            const fac = lore.factions[h.faction];
-            const card = document.createElement('div');
-            card.className = 'heroCard' + (game.selectedHeroId === h.id ? ' selected' : '');
-            card.innerHTML = `
-              <div class="heroCardName">${h.name}</div>
-              <div class="heroCardMeta">${fac.name} · ${h.role}</div>
-              <div class="heroCardMeta">${h.stats.maxHp} HP · Урон ${h.stats.bulletDmg} · Скорость ${h.stats.moveSpeed}</div>
-              <div class="heroCardBio">${h.specialty}</div>
-              <div class="heroCardBio">${h.shortBio}</div>
-            `;
-            card.onclick = () => { game.setHero(h.id); renderSelectors(); game.render(); };
-            heroCardsEl.appendChild(card);
-          });
-
-          districtBarEl.innerHTML = '';
-          lore.districts.forEach(d => {
-            const btn = document.createElement('button');
-            btn.className = 'districtBtn' + (game.selectedDistrictId === d.id ? ' selected' : '');
-            btn.textContent = d.name;
-            btn.onclick = () => { game.setDistrict(d.id); renderSelectors(); game.render(); };
-            districtBarEl.appendChild(btn);
-          });
-
-          const curDist = game.getDistrictData();
-          if (curDist && districtDescEl) districtDescEl.textContent = `«${curDist.description}»`;
-        };
-        renderSelectors();
-      }
-
-      game.paused = true;
       let running = false;
-      const options = document.querySelector('#options');
-      const aim = document.querySelector('#aim');
-      const radar = document.querySelector('#radar');
-      const weather = document.querySelector('#weather');
-      const quality = document.querySelector('#quality');
-      const shadows = document.querySelector('#moonShadows');
-      shadows.disabled = !game.renderer.shadows.available;
-      const prefKey = 'cursedApple.controls';
-      try {
-        const prefs = JSON.parse(localStorage.getItem(prefKey) || '{}');
-        aim.value = prefs.aim ?? 1;
-        if (Array.from(quality.options).some(o => o.value === prefs.quality)) quality.value = prefs.quality;
-        if (Array.from(weather.options).some(o => o.value === prefs.weather)) weather.value = prefs.weather;
-        radar.checked = prefs.map !== false;
-        shadows.checked = prefs.shadows !== false;
-      } catch {}
-      function applyControls() {
-        game.sensitivity = aim.valueAsNumber;
-        game.showMap = radar.checked;
-        game.postProcess?.setPreset(quality.value);
-        game.atmosphere?.setQuality(quality.value);
-        game.atmosphere?.setMode(weather.value);
-        shadows.checked = shadows.checked && !shadows.disabled;
-        game.renderer.shadows.enabled = shadows.checked;
-      }
-      applyControls();
-      function toggleOptions() {
-        if (options.open) return options.close();
-        game.paused = true;
-        game.keys = {};
-        game.mouseDown = false;
-        if (document.pointerLockElement) document.exitPointerLock();
-        options.showModal();
-      }
-      document.querySelector('#optionsBtn').onclick = toggleOptions;
-      window.addEventListener('keydown', e => {
-        if (e.code === 'KeyP' && !e.repeat) toggleOptions();
-      });
-      options.onclose = () => {
-        applyControls();
-        game.paused = !running;
-        try {
-          localStorage.setItem(prefKey, JSON.stringify({aim:game.sensitivity, map:game.showMap, quality:quality.value, weather:weather.value, shadows:shadows.checked}));
-        } catch {}
-      };
       let last = performance.now();
-      playBtn.addEventListener('click', () => {
-        audio.init();
-        audio.startAmbient();
-        startOverlay.style.display = 'none';
-        Promise.resolve(glCanvas.requestPointerLock?.()).catch(() => {});
-        if (!running) {
-          game.paused = false;
-          running = true;
-          last = performance.now();
-          const loop = (now) => {
-            const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
-            last = now;
-            if (!game.paused) game.update(dt);
-            game.render();
-            requestAnimationFrame(loop);
-          };
-          requestAnimationFrame(loop);
-        }
-      });
+      const gameplayLoop = (now) => {
+        const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
+        last = now;
+        if (!game.paused) game.update(dt);
+        game.render();
+        requestAnimationFrame(gameplayLoop);
+      };
+      const startGameplayLoop = () => {
+        if (running) return;
+        running = true; last = performance.now();
+        requestAnimationFrame(gameplayLoop);
+      };
+
+      // Live 3D showcase menu
+      const menu = new window.CursedAppleMenu(game, { audio, glCanvas, isRunning: () => running, onStart: startGameplayLoop });
+      window.deadlockMenu = menu;
+      menu.open();
+
+      const optionsBtn = document.getElementById('optionsBtn');
+      if (optionsBtn) optionsBtn.onclick = () => menu.showPause();
     }
   </script>
 </body>
