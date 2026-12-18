@@ -403,20 +403,27 @@
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         }
 
+        let indices = prim.indices;
+        // Sulfur's original rifle is skinned across both arms. Its material also
+        // contains the boots, separated from the weapon by a gap in bind space.
+        if (heroId === 'sister_sulfur' && prim === asset.primitives[2] &&
+            prim.vCount === 2677 && indices) {
+          indices = indices.filter(i => prim.pos[3*i+1] < 1);
+        }
         let ibo = null;
         let idxType = gl.UNSIGNED_SHORT;
         let drawCount = prim.vCount;
-        if (prim.indices) {
-          if (prim.indices instanceof Uint32Array && !this.uintExt) {
-            const down = new Uint16Array(prim.indices.length);
-            for (let i = 0; i < prim.indices.length; i++) down[i] = Math.min(65535, prim.indices[i]);
+        if (indices) {
+          if (indices instanceof Uint32Array && !this.uintExt) {
+            const down = new Uint16Array(indices.length);
+            for (let i = 0; i < indices.length; i++) down[i] = Math.min(65535, indices[i]);
             ibo = mkBuf(down, gl.ELEMENT_ARRAY_BUFFER);
             idxType = gl.UNSIGNED_SHORT;
           } else {
-            ibo = mkBuf(prim.indices, gl.ELEMENT_ARRAY_BUFFER);
-            idxType = prim.indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+            ibo = mkBuf(indices, gl.ELEMENT_ARRAY_BUFFER);
+            idxType = indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
           }
-          drawCount = prim.indices.length;
+          drawCount = indices.length;
         }
         triangleCount += Math.floor(drawCount / 3);
 
@@ -754,7 +761,8 @@
               const poleR = [ 0.55, -0.35, -0.45 ];
               const poleL = [ -0.55, -0.35, -0.45 ];
               // Cobb is a melee brawler — don't pull his arm into a pistol-aiming IK pose.
-              let armW = heroId === 'cobb_the_drowning' ? 0 : 0.8;
+              // Sulfur's mesh already has raised arms, but its IK rig rests vertically.
+              let armW = heroId === 'maestro_noir' ? 0.8 : 0;
               if (entry._abilityRes && entry._abilityRes.armIKScale !== undefined) armW *= entry._abilityRes.armIKScale;
               if (entry._combatRes && entry._combatRes.armIKScale !== undefined) armW *= entry._combatRes.armIKScale;
               if (p.hp <= 0) armW = 0;
@@ -899,7 +907,7 @@
       gl.uniform4fv(u.uLightPos, this.renderer.pointLightsPos);
       gl.uniform3fv(u.uLightCol, this.renderer.pointLightsCol);
       gl.uniform1i(u.uLinearScene, 0);
-      gl.uniform4f(u.uHurtTint, 1 + hurt * 1.35, 1 - hurt * 0.55, 1 - hurt * 0.55, 1);
+      gl.uniform3f(u.uHurtTint, 1 + hurt * 1.35, 1 - hurt * 0.55, 1 - hurt * 0.55);
       gl.uniform1f(u.uHeroSeed, 1.0);
       if (jointRows) gl.uniform4fv(u.uJointRows, jointRows);
       gl.activeTexture(gl.TEXTURE3);
@@ -999,7 +1007,17 @@
       // Animated palm position (model space).
       animator._invalidateUp(sockIdx); animator._computeWorld(sockIdx);
       const sw = animator.worldMat[sockIdx];
-      const mx = sw[12], my = sw[13], mz = sw[14];
+      let mx = sw[12], my = sw[13], mz = sw[14];
+      if (heroId === 'sister_sulfur') {
+        // Transform the actual glove grip in bind space using the same blended
+        // skin palette as the visible hand, including clip transitions.
+        const j = asset.skin.joints.indexOf(sockIdx);
+        if (j >= 0) {
+          const rows = animator.jointRows;
+          const grip = k => rows[k]*0.17 + rows[k+1]*1.53 + rows[k+2]*0.27 + rows[k+3];
+          mx = grip(j*12); my = grip(j*12+4); mz = grip(j*12+8);
+        }
+      }
       // Aim direction in model space: character faces +Z at relYaw=0.
       let relYaw = (p.yaw || 0) - yaw; relYaw = Math.atan2(Math.sin(relYaw), Math.cos(relYaw));
       const pitch = p.pitch || 0;
