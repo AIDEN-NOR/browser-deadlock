@@ -9,6 +9,8 @@
 (function () {
   'use strict';
 
+  const IDENTITY16 = new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+
   const COMPONENT_ARRAYS = {
     5120: Int8Array,
     5121: Uint8Array,
@@ -533,6 +535,106 @@
         rows[o + 8] = tmp[2]; rows[o + 9] = tmp[6]; rows[o + 10] = tmp[10]; rows[o + 11] = tmp[14];
       }
     }
+
+    // Analytical two-bone leg IK applied to the current pose (model space).
+    // legs: [{ thigh, shin, foot, target:[x,y,z], pole:[x,y,z], weight }]. Alloc-free in the hot
+    // path: scratch quaternions/vectors are created once. Rebuilds skin matrices afterward.
+    applyLegIK(legs) {
+      const asset = this.asset;
+      if (!asset || !asset.skin || !legs || !legs.length) return;
+      const FIK = (typeof window !== 'undefined' && window.CAVisuals && window.CAVisuals.FootIK) || null;
+      if (!FIK || !FIK.solveTwoBone) return;
+      if (!this._nameIdx) {
+        this._nameIdx = Object.create(null);
+        for (let i = 0; i < asset.nodes.length; i++) if (asset.nodes[i].name) this._nameIdx[asset.nodes[i].name] = i;
+      }
+      if (!this._ik) {
+        this._ik = {
+          qRw: new Float32Array(4), qRp: new Float32Array(4), qD: new Float32Array(4),
+          qConj: new Float32Array(4), qNew: new Float32Array(4),
+          up: new Float32Array(3), lo: new Float32Array(3),
+          curUp: new Float32Array(3), curLo: new Float32Array(3),
+          hip: [0,0,0], knee: [0,0,0], foot: [0,0,0], tgt: [0,0,0], pole: [0,0,0],
+        };
+      }
+      const k = this._ik, I = this._nameIdx, nodes = asset.nodes;
+      let touched = false;
+      for (let li = 0; li < legs.length; li++) {
+        const leg = legs[li];
+        const w = leg.weight === undefined ? 1 : leg.weight;
+        if (!(w > 0.0001)) continue;
+        const ti = I[leg.thigh], si = I[leg.shin], fi = I[leg.foot];
+        if (ti === undefined || si === undefined || fi === undefined) continue;
+        // Ensure world transforms are current given possibly modified ancestors.
+        this._invalidateUp(ti); this._invalidateUp(si); this._invalidateUp(fi);
+        this._computeWorld(ti); this._computeWorld(si); this._computeWorld(fi);
+        const wT = this.worldMat[ti], wS = this.worldMat[si], wF = this.worldMat[fi];
+        k.hip[0]=wT[12]; k.hip[1]=wT[13]; k.hip[2]=wT[14];
+        k.knee[0]=wS[12]; k.knee[1]=wS[13]; k.knee[2]=wS[14];
+        k.foot[0]=wF[12]; k.foot[1]=wF[13]; k.foot[2]=wF[14];
+        const upperLen = Math.hypot(k.knee[0]-k.hip[0], k.knee[1]-k.hip[1], k.knee[2]-k.hip[2]);
+        const lowerLen = Math.hypot(k.foot[0]-k.knee[0], k.foot[1]-k.knee[1], k.foot[2]-k.knee[2]);
+        if (upperLen < 1e-4 || lowerLen < 1e-4) continue;
+        const res = FIK.solveTwoBone(k.hip, leg.target, upperLen, lowerLen, leg.pole, k.up, k.lo);
+        // ---- thigh: rotate current world dir -> desired, blend by weight
+        this._dir(k.curUp, k.knee, k.hip);
+        this._applyBoneDelta(ti, k.curUp, k.up, w, k);
+        // recompute shin AND foot after thigh change (invalidate foot cache too)
+        this._invalidateUp(si); this._invalidateUp(fi); this._computeWorld(si); this._computeWorld(fi);
+        const wS2 = this.worldMat[si], wF2 = this.worldMat[fi];
+        k.knee[0]=wS2[12]; k.knee[1]=wS2[13]; k.knee[2]=wS2[14];
+        k.foot[0]=wF2[12]; k.foot[1]=wF2[13]; k.foot[2]=wF2[14];
+        this._dir(k.curLo, k.foot, k.knee);
+        this._applyBoneDelta(si, k.curLo, k.lo, w, k);
+        this._invalidateUp(fi);
+        touched = true;
+      }
+      if (touched) this._rebuildJointRows();
+    }
+
+    _invalidateUp(nodeIdx) {
+      // Mark this node and all ancestors as needing recompute (cheap: walk parents).
+      let i = nodeIdx;
+      let guard = 0;
+      while (i >= 0 && guard < 128) { this._computed[i] = 0; i = this.asset.nodes[i].parent; guard++; }
+    }
+    _dir(out, a, b) { let x=a[0]-b[0], y=a[1]-b[1], z=a[2]-b[2]; const l=Math.hypot(x,y,z)||1; out[0]=x/l; out[1]=y/l; out[2]=z/l; return out; }
+    _applyBoneDelta(nodeIdx, fromDir, toDir, weight, k) {
+      const FIK = window.CAVisuals.FootIK;
+      const node = this.asset.nodes[nodeIdx];
+      const pIdx = node.parent;
+      if (pIdx >= 0) { this._invalidateUp(pIdx); this._computeWorld(pIdx); }
+      // current world rotation of the bone
+      const wm = this.worldMat[nodeIdx];
+      quatFromMat4(k.qRw, wm);
+      // delta rotation (world) from current dir to target dir
+      FIK.quatFromTo(k.qD, fromDir, toDir);
+      // partial application: slerp identity->qD by weight
+      if (weight < 0.9999) { partialQuat(k.qD, weight); }
+      // newWorld = qD * Rw
+      quatMul(k.qNew, k.qD, k.qRw);
+      // parent world rotation
+      if (pIdx >= 0) quatFromMat4(k.qRp, this.worldMat[pIdx]); else { k.qRp[0]=0;k.qRp[1]=0;k.qRp[2]=0;k.qRp[3]=1; }
+      quatConj(k.qConj, k.qRp);
+      // newLocal = conj(Rp) * newWorld
+      quatMul(k.qRw, k.qConj, k.qNew); // reuse qRw as newLocal storage
+      this.localR[nodeIdx].set(k.qRw);
+      mat4FromTRS(this.localMat[nodeIdx], this.localT[nodeIdx], this.localR[nodeIdx], this.localS[nodeIdx]);
+      this._invalidateUp(nodeIdx);
+    }
+    _rebuildJointRows() {
+      const asset = this.asset, joints = asset.skin.joints, ibm = asset.skin.ibm;
+      const maxJ = Math.min(64, joints.length), tmp = this._tmpMat, rows = this.jointRows;
+      for (let i = 0; i < this._computed.length; i++) this._computed[i] = 0;
+      for (let j = 0; j < maxJ; j++) {
+        const wm = this._computeWorld(joints[j]);
+        mat4Mul(tmp, wm, ibm.subarray(j*16, j*16+16));
+        const o = j*12;
+        rows[o]=tmp[0];rows[o+1]=tmp[4];rows[o+2]=tmp[8];rows[o+3]=tmp[12];
+        rows[o+4]=tmp[1];rows[o+5]=tmp[5];rows[o+6]=tmp[9];rows[o+7]=tmp[13];
+        rows[o+8]=tmp[2];rows[o+9]=tmp[6];rows[o+10]=tmp[10];rows[o+11]=tmp[14];
+      }
+    }
   }
 
   // Multiply two unit quaternions (a*b) into out; used to compose additive joint offsets.
@@ -544,6 +646,50 @@
     out[3]=aw*bw-ax*bx-ay*by-az*bz;
     const l=Math.hypot(out[0],out[1],out[2],out[3])||1;
     out[0]/=l; out[1]/=l; out[2]/=l; out[3]/=l;
+    return out;
+  }
+
+  // Extract a unit rotation quaternion from a column-major 4x4 (scale removed).
+  function quatFromMat4(out, m) {
+    const sx = Math.hypot(m[0],m[1],m[2]) || 1;
+    const sy = Math.hypot(m[4],m[5],m[6]) || 1;
+    const sz = Math.hypot(m[8],m[9],m[10]) || 1;
+    const m00=m[0]/sx, m01=m[4]/sy, m02=m[8]/sz;
+    const m10=m[1]/sx, m11=m[5]/sy, m12=m[9]/sz;
+    const m20=m[2]/sx, m21=m[6]/sy, m22=m[10]/sz;
+    const tr = m00+m11+m22;
+    if (tr > 0) {
+      const S = Math.sqrt(tr+1.0)*2;
+      out[3]=0.25*S; out[0]=(m21-m12)/S; out[1]=(m02-m20)/S; out[2]=(m10-m01)/S;
+    } else if (m00 > m11 && m00 > m22) {
+      const S = Math.sqrt(1.0+m00-m11-m22)*2;
+      out[3]=(m21-m12)/S; out[0]=0.25*S; out[1]=(m01+m10)/S; out[2]=(m02+m20)/S;
+    } else if (m11 > m22) {
+      const S = Math.sqrt(1.0+m11-m00-m22)*2;
+      out[3]=(m02-m20)/S; out[0]=(m01+m10)/S; out[1]=0.25*S; out[2]=(m12+m21)/S;
+    } else {
+      const S = Math.sqrt(1.0+m22-m00-m11)*2;
+      out[3]=(m10-m01)/S; out[0]=(m02+m20)/S; out[1]=(m12+m21)/S; out[2]=0.25*S;
+    }
+    const l=Math.hypot(out[0],out[1],out[2],out[3])||1;
+    out[0]/=l;out[1]/=l;out[2]/=l;out[3]/=l; return out;
+  }
+  function partialQuat(q, w) { // slerp from identity toward q by weight w
+    if (q[3] < 0) { q[0]=-q[0]; q[1]=-q[1]; q[2]=-q[2]; q[3]=-q[3]; }
+    const ang = Math.acos(Math.max(-1,Math.min(1,q[3])));
+    const s = Math.sin(ang) || 1e-6;
+    const t = ang * w;
+    const k = Math.sin(t) / s;
+    q[0]*=k; q[1]*=k; q[2]*=k; q[3]=Math.cos(t);
+  }
+  function quatConj(out, q) { out[0]=-q[0]; out[1]=-q[1]; out[2]=-q[2]; out[3]=q[3]; return out; }
+  function quatRotateVec(out, q, v) {
+    const x=q[0],y=q[1],z=q[2],w=q[3];
+    const vx=v[0],vy=v[1],vz=v[2];
+    const tx=2*(y*vz-z*vy), ty=2*(z*vx-x*vz), tz=2*(x*vy-y*vx);
+    out[0]=vx+w*tx+(y*tz-z*ty);
+    out[1]=vy+w*ty+(z*tx-x*tz);
+    out[2]=vz+w*tz+(x*ty-y*tx);
     return out;
   }
 

@@ -393,11 +393,16 @@
       const animator = new window.CursedAppleGLTF.SkeletonAnimator(asset);
       const locomotion = (typeof window.CAVisuals !== 'undefined' && window.CAVisuals.LocomotionController)
         ? new window.CAVisuals.LocomotionController(heroId) : null;
+      const footIK = (typeof window.CAVisuals !== 'undefined' && window.CAVisuals.FootIKSolver)
+        ? new window.CAVisuals.FootIKSolver(heroId) : null;
       this.heroes[heroId] = {
         status: 'ready',
         asset,
         animator,
         locomotion,
+        footIK,
+        prevVy: 0, wasAir: false, pendingLanding: null,
+        ikScratch: { worldInv: new Float32Array(16), tmp: new Float32Array(3), worldFootL: [0,0,0], worldFootR: [0,0,0], modelTgt: [0,0,0], legs: [{thigh:'ThighL',shin:'ShinL',foot:'Foot_L',target:[0,0,0],pole:[0,-0.3,1],weight:0},{thigh:'ThighR',shin:'ShinR',foot:'Foot_R',target:[0,0,0],pole:[0,-0.3,1],weight:0}] },
         gpuPrims,
         lastT: 0,
         lastX: 0,
@@ -435,10 +440,18 @@
       entry.lastT = game.time;
 
       // Choose clip based on live player state
+      const groundNow = game.interiors?.getGroundHeight(x,z,y) ?? 0;
+      const airborneNow = !p.onZipline && !p.onLadder && (y > groundNow + .025 || Math.abs(p.vy) > .1);
+      if (entry.wasAir && !airborneNow && !p.onLadder && !p.onZipline && entry.prevVy < 0) {
+        const F = window.CAVisuals.FootIK;
+        entry.pendingLanding = {level: F.landingLevel(F.landingIntensity(entry.prevVy))};
+      }
+      entry.wasAir = airborneNow;
+      entry.prevVy = p.vy;
       let clip = 'idle';
       if (p.dashTimer > 0) clip = 'dash';
       else if (game.combatFeel && game.combatFeel.meleeSwing > 0) clip = 'melee';
-      else if ((Math.abs(p.vy) > .1 || p.onLadder) && !p.onZipline) clip = 'jump';
+      else if ((airborneNow || p.onLadder) && !p.onZipline) clip = 'jump';
       else if (p.recoil > 0.3) clip = 'shoot';
       else if (speed > 0.8) clip = 'run';
 
@@ -461,26 +474,107 @@
         const vz = tracked ? (z - prevZ) / elapsed : 0;
         const actionPose = clip !== 'idle' && clip !== 'run' && clip !== 'shoot';
         const aimW = (p.recoil > 0.05 || p.reloadTimer > 0) ? 1 : 0;
+        const dashX = p.dashDir ? p.dashDir[0] : 0, dashZ = p.dashDir ? p.dashDir[1] : 0;
         const locoIn = {
           vf: vx * fx + vz * fz,
           vs: vx * rx + vz * rz,
           yaw,
           distance: speed * dt,
           maxSpeed: (game.getHeroData() && game.getHeroData().stats.moveSpeed) || 9.5,
-          airborne: clip === 'jump' || clip === 'dash',
+          airborne: airborneNow,
+          vy: p.vy,
           slide: p.slideTimer > 0,
           zip: p.onZipline,
+          ladder: p.onLadder,
           aimWeight: aimW,
+          dash: p.dashTimer > 0,
+          dashDir: [dashX * fx + dashZ * fz, -dashX * rx - dashZ * rz], // local (fwd, side)
+          landTrigger: !!entry.pendingLanding,
+          landLevel: entry.pendingLanding ? entry.pendingLanding.level : 'light',
           time: game.time,
         };
-        const w = actionPose ? 0.35 : 1;
+        const w = actionPose ? 0.5 : 1;
         const offs = entry.locomotion.update(dt, locoIn);
         animator.setLocomotionOffsets(offs, w);
+        entry.pendingLanding = null;
       } else {
         animator.setLocomotionOffsets(null, 0);
+        entry.pendingLanding = null;
       }
       // Procedural steps replace the baked run cycle, while action clips retain priority.
       animator.evaluate(dt, entry.locomotion && clip === 'run' ? 'idle' : clip);
+      const asset = entry.asset;
+      const s = asset.autoScale;
+      const bob = entry.locomotion && asset.skin ? (entry.locomotion.bounce || 0) : (!asset.skin && speed > 0.8 && !p.onZipline) ? Math.abs(Math.sin(game.time * 10)) * 0.08 : 0;
+      const lean = entry.locomotion ? 0 : (p.slideTimer > 0 ? -0.45 : 0);
+
+      // ---- Foot IK + jump/landing pose (visual only), applied after locomotion pose.
+      let pelvisDrop = 0;
+      if (entry.footIK && (p.onZipline || p.onLadder || (dt && !tracked))) {
+        entry.footIK.resetContacts();
+      }
+      if (entry.footIK && asset.skin && !p.onZipline && !p.onLadder) {
+        const sk = entry.ikScratch, FIK = window.CAVisuals.FootIK;
+        if (!animator._nameIdx) { const o={}; asset.nodes.forEach((n,i)=>{if(n.name)o[n.name]=i;}); animator._nameIdx=o; }
+        const I = animator._nameIdx;
+        // Base model matrix (no pelvis drop yet) used for world<->model conversion.
+        CursedApple3D.mat4TRS(this._modelMat, [x, y + bob, z], lean, yaw, 0, [s, s, s]);
+        const mm = this._modelMat;
+        for (let k=0;k<3;k++) mm[12+k] -= mm[k]*asset.bounds.centerX + mm[4+k]*asset.bounds.minY + mm[8+k]*asset.bounds.centerZ;
+        FIK.invertAffine(sk.worldInv, mm);
+        // Probe current animated foot world positions.
+        animator._invalidateUp(I['Foot_L']); animator._computeWorld(I['Foot_L']);
+        animator._invalidateUp(I['Foot_R']); animator._computeWorld(I['Foot_R']);
+        const wfL = animator.worldMat[I['Foot_L']], wfR = animator.worldMat[I['Foot_R']];
+        FIK.transformPoint(sk.worldFootL, mm, [wfL[12],wfL[13],wfL[14]]);
+        FIK.transformPoint(sk.worldFootR, mm, [wfR[12],wfR[13],wfR[14]]);
+        const hipWm = animator.worldMat[I['ThighL']];
+        const hipsWorld = FIK.transformPoint([0,0,0], mm, [hipWm[12],hipWm[13],hipWm[14]]);
+
+        const sampler = { sample: (fx, fz, hint) => {
+          let gy = 0;
+          if (game.interiors && game.interiors.getGroundHeight) { const ih = game.interiors.getGroundHeight(fx, fz, hint || 0); if (ih > gy) gy = ih; }
+          return { y: gy + .05*s, normal: [0,1,0], valid: Math.abs(gy-groundNow)<.55 };
+        } };
+        entry.footIK.sampler = sampler;
+        const legLen = 0.86 * s;
+
+        const lc = entry.locomotion;
+        const res = entry.footIK.update(dt, {
+          footL: sk.worldFootL, footR: sk.worldFootR, hips: hipsWorld, groundY: groundNow, legLen,
+          airborne: airborneNow, vy: p.vy, dash: p.dashTimer > 0, slide: p.slideTimer > 0,
+          zip: p.onZipline, ladder: p.onLadder, debug: window.CAVisuals.__ikDebug === true,
+          stanceL: lc ? lc.stanceL : undefined, stanceR: lc ? lc.stanceR : undefined,
+        });
+        if (res) {
+          pelvisDrop = (res.pelvisDrop || 0) + .36 * (entry.locomotion?.slideK || 0);
+          if (entry.locomotion && entry.locomotion.landDrop) pelvisDrop += entry.locomotion.landDrop;
+          if (res.ikLegs) {
+            // Apply pelvis drop to the model matrix, then recompute world foot positions
+            // against the dropped matrix so IK targets stay in the final model space.
+            CursedApple3D.mat4TRS(this._modelMat, [x, y + bob - pelvisDrop, z], lean, yaw, 0, [s, s, s]);
+            for (let k=0;k<3;k++) mm[12+k] -= mm[k]*asset.bounds.centerX + mm[4+k]*asset.bounds.minY + mm[8+k]*asset.bounds.centerZ;
+            FIK.invertAffine(sk.worldInv, mm);
+            let anyW = 0;
+            for (const leg of res.ikLegs) {
+              if (leg.weight <= 0.005) { leg.weight = 0; continue; }
+              anyW += leg.weight;
+              FIK.transformPoint(sk.tmp, sk.worldInv, leg.target);
+              leg.target[0]=sk.tmp[0]; leg.target[1]=sk.tmp[1]; leg.target[2]=sk.tmp[2];
+            }
+            if (anyW > 0.005) { animator.applyLegIK(res.ikLegs); }
+          }
+          entry._ikDebug = res;
+          if (window.CAVisuals.__ikDebug) entry._ikDebugInfo = {
+            footL: res.ikLegs ? res.ikLegs[0].target.slice() : null,
+            footR: res.ikLegs ? res.ikLegs[1].target.slice() : null,
+            wL: res.ikLegs ? res.ikLegs[0].weight : 0, wR: res.ikLegs ? res.ikLegs[1].weight : 0,
+            pelvisDrop: pelvisDrop, land: res.landIntensity, level: res.landLevel,
+            state: airborneNow ? 'air' : (p.slideTimer>0?'slide':(p.dashTimer>0?'dash':'ground')),
+          };
+        }
+      }
+
       if (entry.previousPose) {
         entry.transition = Math.min(1,entry.transition + dt*9);
         const t = entry.transition;
@@ -490,21 +584,16 @@
         if (t===1) entry.previousPose = null;
       }
 
-      const asset = entry.asset;
-      const s = asset.autoScale;
-      const bob = entry.locomotion && asset.skin ? (entry.locomotion.bounce || 0) : (!asset.skin && speed > 0.8 && !p.onZipline) ? Math.abs(Math.sin(game.time * 10)) * 0.08 : 0;
-      const lean = p.slideTimer > 0 ? -0.45 : (p.dashTimer > 0 ? 0.25 : 0);
-
       // Ground contact shadow
       renderer.drawShadow(x, z, p.onZipline ? 0.65 : 0.95, p.onZipline ? 0.28 : 0.56);
 
+      // Final model matrix (with pelvis drop applied once) unless already built above.
       CursedApple3D.mat4TRS(
         this._modelMat,
-        [x, y + bob, z],
+        [x, y + bob - pelvisDrop, z],
         lean, yaw, 0,
         [s, s, s]
       );
-
       const m = this._modelMat;
       for (let k=0;k<3;k++) {
         m[12+k] -= m[k]*asset.bounds.centerX + m[4+k]*asset.bounds.minY + m[8+k]*asset.bounds.centerZ;

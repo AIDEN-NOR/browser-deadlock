@@ -26,6 +26,11 @@
       this.accelF = 0; this.accelS = 0;
       this.lean = 0; this.lateral = 0; this.turn = 0; this.brake = 0; this.turnVel = 0;
       this.prevYaw = null;
+      // Jump / landing / dash / slide procedural state (visual only).
+      this.jumpK = 0; this.landK = 0; this.landLevel = 'light'; this.dashDirK = [0,0];
+      this.dashK = 0; this.slideK = 0; this.airTime = 0;
+      this._extra = Object.create(null);
+      for (const n of ['Root','Spine','Chest','Head','ArmL','ArmR','Forearm_L','Forearm_R','ThighL','ThighR','ShinL','ShinR','Foot_L','Foot_R']) this._extra[n] = [0,0,0];
       this.offsets = Object.create(null);
       for (const n of ['Root','Spine','Chest','Neck','Head','ArmL','ArmR','Forearm_L','Forearm_R','Hand_L','Hand_R','ThighL','ThighR','ShinL','ShinR','Foot_L','Foot_R','Toe_L','Toe_R','Coat_1','Coat_2','Coat_3','Coat_4']) this.offsets[n] = [0,0,0];
     }
@@ -52,7 +57,18 @@
       this.prevYaw = yaw;
       this.turnVel = step(this.turnVel, clamp(yawRate, -6, 6), 10, dt);
 
-      const grounded = !inp.airborne && !inp.slide && !inp.zip;
+      // ---- procedural vertical-state scalars from real gameplay flags/velocity.
+      const air = !!inp.airborne && !inp.zip && !inp.ladder;
+      if (air) this.airTime += dt; else this.airTime = 0;
+      this.jumpK = step(this.jumpK, air ? 1 : 0, 12, dt);
+      if (inp.landTrigger) { this.landK = 1; this.landLevel = inp.landLevel || 'light'; }
+      const landRec = this.landLevel === 'heavy' ? 3.0 : this.landLevel === 'medium' ? 4.6 : 8.0;
+      this.landK = step(this.landK, 0, landRec, dt);
+      this.dashK = step(this.dashK, inp.dash ? 1 : 0, 14, dt);
+      this.slideK = step(this.slideK, inp.slide ? 1 : 0, 14, dt);
+      if (inp.dashDir) { this.dashDirK[0] = inp.dashDir[0]; this.dashDirK[1] = inp.dashDir[1]; }
+
+      const grounded = !inp.airborne && !inp.slide && !inp.zip && !inp.dash && !inp.ladder;
       const moving = this.speed > 0.03 && grounded;
       // Phase advances with real distance travelled, so feet do not slide.
       const travel = Math.max(0, inp.distance || rawSpeed * dt);
@@ -122,8 +138,54 @@
       set('Forearm_R', (0.18 + 0.20 * Math.max(0, left))  * A * s.arm * (1 - 0.6 * aimW) + 0.10 * back, 0, 0);
       set('Hand_L', breathe * 0.6, 0, 0); set('Hand_R', breathe * 0.6, 0, 0);
 
+      // ---- jump pose: takeoff compression -> airborne tuck, driven by jumpK & airTime phase.
+      const jk = this.jumpK, vy = inp.vy || 0;
+      if (jk > 0.001) {
+        const rising = clamp(vy / 7, -1, 1);             // +1 takeoff/rising, -1 descending
+        const tuck = clamp(0.5 + 0.5 * Math.sin(this.airTime * 3.2), 0, 1) * (1 - Math.abs(rising));
+        const addo = (n, x) => { O[n][0] += x; };
+        addo('ThighL', -jk * (0.55 + 0.5 * tuck)); addo('ThighR', -jk * (0.45 + 0.55 * tuck));
+        O.ShinL[0] += jk * (0.35 + 0.8 * tuck); O.ShinR[0] += jk * (0.30 + 0.8 * tuck);
+        O.Foot_L[0] += jk * (-0.12 - 0.1 * tuck); O.Foot_R[0] += jk * (0.12);
+        O.Spine[0] += jk * (-0.10 + 0.06 * Math.max(0, rising));      // slight forward at takeoff
+        O.ArmL[0] += jk * (-0.45 - 0.4 * tuck); O.ArmR[0] += jk * (-0.45 - 0.4 * tuck);
+        O.Forearm_L[0] += jk * 0.5; O.Forearm_R[0] += jk * 0.5;
+        O.Head[0] += jk * (0.12 + 0.08 * tuck);          // stabilize head
+      }
+      // ---- landing absorption: knee/hip compression + forward torso, decays with landK.
+      const lk = this.landK;
+      if (lk > 0.001) {
+        const amt = this.landLevel === 'heavy' ? 1.0 : this.landLevel === 'medium' ? 0.6 : 0.3;
+        O.ThighL[0] -= lk * amt * 0.60; O.ThighR[0] -= lk * amt * 0.60;
+        O.ShinL[0] += lk * amt * 1.2; O.ShinR[0] += lk * amt * 1.2;
+        O.Spine[0] += lk * amt * 0.22; O.Chest[0] += lk * amt * 0.12;
+        O.ArmL[0] += lk * amt * 0.25; O.ArmR[0] += lk * amt * 0.25;
+        this.landDrop = lk * amt * 0.11;
+      } else this.landDrop = 0;
+      // ---- dash: directional body inclination + supporting-leg extension.
+      const dk = this.dashK;
+      if (dk > 0.001) {
+        const fwd = this.dashDirK[0], side = this.dashDirK[1];
+        O.Root[2] += dk * (-side * 0.10);
+        O.Spine[0] += dk * 0.20 * fwd; O.Chest[2] += dk * (-side * 0.08);
+        O.ThighL[0] += dk * 0.30 * (0.5 + 0.5 * fwd); O.ThighR[0] += dk * 0.30 * (0.5 + 0.5 * fwd);
+        O.Head[0] += dk * (-0.10 * fwd);
+        O.ArmL[0] += dk * (-0.3 * fwd); O.ArmR[0] += dk * (0.3 * fwd);
+      }
+      // ---- slide: low posture, one leg forward, one bent, stable aim.
+      const sk2 = this.slideK;
+      if (sk2 > 0.001) {
+        O.ThighL[0] -= sk2 * 1.1; O.ShinL[0] += sk2 * 0.15;     // leading leg extended
+        O.ThighR[0] -= sk2 * 0.85; O.ShinR[0] += sk2 * 1.7;     // support knee bent
+        O.Spine[0] += sk2 * (-0.35); O.Chest[0] += sk2 * (-0.15);
+        O.Head[0] += sk2 * 0.28;                                // keep gaze forward
+      }
       this.bounce = moving ? 0.012 * (0.5 + 0.5 * Math.cos(ph * 2)) * A - this.brake * 0.006 : -this.brake * 0.004;
       this.stride = A; this.cadence = 0.9 + 0.5 * this.speed;
+      // Stance windows (gait phase). Slight overlap keeps a double-support moment.
+      this.stanceL = moving ? (Math.cos(ph) > -0.35) : true;
+      this.stanceR = moving ? (Math.cos(ph + PI) > -0.35) : true;
+      this.airborne = air;
       return O;
     }
   }
