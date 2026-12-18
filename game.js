@@ -56,6 +56,7 @@ class DeadlockGame {
     this.menuMode = false;
     this.menuCam = { yaw: 0.62, yawTarget: 0.62, distance: 4.6, height: 1.42, drift: Math.random()*6.28 };
     this.visuals = window.CAVisuals?.Manager ? new window.CAVisuals.Manager(this) : null;
+    this.footTrails = window.CAVisuals?.FootTrails ? new window.CAVisuals.FootTrails() : null;
     this.buildWorldGeometry();
     this.applyDistrictAtmosphere();
     this.resetMatch();
@@ -330,6 +331,7 @@ class DeadlockGame {
     if (this.combatFeel) this.combatFeel.reset();
     this._muzzleLight = null;
 
+    this.footTrails?.reset();
     this.visuals?.chars?.reset();
     this.time = 0;
     this.matchTime = 0;
@@ -1692,6 +1694,7 @@ class DeadlockGame {
     if (this.hitmarkerTimer > 0) this.hitmarkerTimer -= dt;
 
     this.updatePlayer(dt);
+    this.footTrails?.update(this,dt);
     this.updateOutposts(dt);
     this.updateWavesAndCreeps(dt);
     if (this.road.pos) for (const c of this.creeps) c.y = this.road.height(c.x,c.z);
@@ -2639,6 +2642,7 @@ class DeadlockGame {
     if (this.aftermath) this.aftermath.render(r);
     if (this.combatFeel) this.combatFeel.render3D(r);
     if (this.combatVfx) this.combatVfx.render(r);
+    if (!this.menuMode) this.footTrails?.render(r,this.time);
     if (this.atmosphere) this.atmosphere.render(r);
     if (this.postProcess) this.postProcess.render(this.time);
     if (!this.menuMode) this.renderHud2D();
