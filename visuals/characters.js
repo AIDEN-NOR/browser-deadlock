@@ -509,30 +509,43 @@
           st.animato = this._creepAnim[c.id];
         }
         const dt = game.time - st.lastT;
-        let shootEdge = 0;
         if (dt > 0.0001) {
           const vz = dt < 0.2 ? (c.z - st.lastZ) / dt : 0, vx = dt < 0.2 ? (c.x - st.lastX) / dt : 0;
           if (c.hp < st.lastHp - 0.5) st.rig.trigger('hurt', V.clamp((st.lastHp - c.hp) / 120, 0.3, 1));
-          if (c.shootCd > st.lastShoot + 0.3) { st.rig.trigger('shoot', 1); shootEdge = 1; }
-          st.rig.update(dt, { speed: Math.hypot(vx, vz), vf: vz * (ally ? 1 : -1), vs: vx, vy: 0, shoot: 0, aimPitch: 0.03 });
+          const shootEdge = (c.shootCd > st.lastShoot + 0.3) ? 1 : 0;
+          if (shootEdge) st.rig.trigger('shoot', 1);
+          const spd = Math.hypot(vx, vz);
+          st.rig.update(dt, { speed: spd, vf: vz * (ally ? 1 : -1), vs: vx, vy: 0, shoot: 0, aimPitch: 0.03 });
+          // Cache per-tick motion & shoot pulse so the main render pass after MoonShadows still gets real dt/speed/shoot!
+          st.animDt = Math.min(0.05, dt);
+          st.animSpeed = spd;
+          if (shootEdge) st.animShootPending = 1;
           st.lastX = c.x; st.lastZ = c.z; st.lastT = game.time; st.lastHp = c.hp; st.lastShoot = c.shootCd;
-        } else if (dt < -0.0001) st.lastT = game.time;
+        } else if (dt < -0.0001) {
+          st.lastT = game.time;
+          st.animStepT = -1;
+        }
         const dist = Math.hypot(c.x - cam[0], c.z - cam[2]);
         if (dist > 140) continue;
         const yaw = ally ? 0 : PI;
-        const vxt = dt > 0.0001 && dt < 0.2 ? (c.x - (st.animPrevX ?? c.x)) / dt : 0;
-        const vzt = dt > 0.0001 && dt < 0.2 ? (c.z - (st.animPrevZ ?? c.z)) / dt : 0;
-        st.animPrevX = c.x; st.animPrevZ = c.z;
         // Preferred: GPU-skinned creep GLB with procedural animation (marshal/sentinel).
         if (r.vpMat && st.animato && this.skinned) {
-          st.animato._shootEdge = shootEdge;
+          const needStep = st.animStepT !== game.time;
+          const stepDt = needStep ? (st.animDt || 0.016) : 0;
+          const shootPulse = needStep ? (st.animShootPending || 0) : 0;
+          if (needStep) {
+            st.animStepT = game.time;
+            st.animShootPending = 0;
+          }
           const creepDesc = {
             kind,
-            dt,
+            dt: stepDt,
+            step: needStep,
+            hurt: st.rig.hurt || 0,
             animato: st.animato,
             animInp: {
-              speed: Math.hypot(vxt, vzt),
-              shoot: st.animato._shootEdge,
+              speed: st.animSpeed || 0,
+              shoot: shootPulse,
               hurt: st.rig.hurt || 0,
               hurtDir: ((c.x - cam[0]) > 0 ? 1 : -1),
               fall: c.fall || 0,

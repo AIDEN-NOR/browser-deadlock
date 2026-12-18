@@ -59,4 +59,18 @@ for (const name of ['marshal','sentinel']) {
     const a=run(30),b=run(60),c=run(120);
     assert.ok(Math.abs(a-b)<0.15 && Math.abs(b-c)<0.15, `30=${a} 60=${b} 120=${c}`);
   });
+
+  test(name+' stationary creep has subtle idle breathing and knockdown damps stride', async () => {
+    const asset = await creepAsset(name);
+    const ca = new W.CAVisuals.CreepAnimator(asset);
+    let idleMove = 0;
+    for (let i=0;i<90;i++) {
+      const o = ca.update(1/60, { speed: 0, fall: 0, dead: false });
+      idleMove = Math.max(idleMove, Math.abs(o.Spine[0]), Math.abs(o.Head[1]));
+    }
+    assert.ok(idleMove > 0.01 && idleMove < 0.15, 'subtle idle motion: '+idleMove);
+    ca.phase = 0;
+    const downed = ca.update(1/60, { speed: 6, fall: 1, dead: false });
+    assert.ok(Math.abs(downed.Root[0]) > 1.0, 'knocked down tips root');
+  });
 }

@@ -92,13 +92,16 @@
       b.tube([0, 0.02, 0.10], [0, 0.02, 0.22], 0.035, 0.03, BR, { sides: 8, m: MAT.brass }); // brass band
       b.ball(0, 0.0, 0.78, 0.018, 0.018, 0.02, [0.6,1.6,0.7], { seg: 4, g: 0.7 }); // needle tip glow
     },
-    // Cobb — rusted harpoon/chain anchor prop (still carried though he now fights in melee)
+    // Cobb — heavy rusted sea-anchor / hooked harpoon-axe for close-quarters melee combat
     revolver_harpoon(b) {
-      b.box(0, -0.02, 0.04, 0.08, 0.11, 0.20, RUST, { m: MAT.rust });
-      b.tube([0, 0.0, 0.14], [0, 0.0, 0.5], 0.05, 0.04, RUST, { sides: 8, m: MAT.rust });
-      b.box(0, 0.0, 0.5, 0.02, 0.16, 0.10, [0.55,0.55,0.6], { m: MAT.metal }); // harpoon head
-      b.tube([0, -0.10, -0.02], [0, -0.14, -0.06], 0.06, 0.06, [0.25,0.22,0.2], { sides: 8, m: MAT.metal });
-      for (let k=0;k<3;k++) b.ring(0, -0.02, 0.18 + k*0.08, 0.06, 0.012, [0.35,0.28,0.22], 'z', { segs: 8, sides: 4, m: MAT.rust });
+      b.tube([0, -0.02, -0.28], [0, 0.0, 0.72], 0.036, 0.032, RUST, { sides: 8, m: MAT.rust }); // heavy iron haft
+      b.box(0, -0.02, -0.28, 0.09, 0.09, 0.09, [0.22, 0.20, 0.20], { m: MAT.metal }); // pommel counterweight
+      b.box(0, 0.0, 0.62, 0.045, 0.34, 0.14, [0.42, 0.44, 0.48], { m: MAT.metal }); // anchor cross-blade
+      b.box(0, 0.18, 0.56, 0.035, 0.16, 0.12, [0.58, 0.62, 0.68], { rot: [0.45, 0, 0], m: MAT.metal }); // upper fluke hook
+      b.box(0, -0.18, 0.56, 0.035, 0.16, 0.12, [0.58, 0.62, 0.68], { rot: [-0.45, 0, 0], m: MAT.metal }); // lower fluke hook
+      b.tube([0, 0.0, 0.68], [0, 0.0, 0.92], 0.042, 0.004, [0.62, 0.66, 0.72], { sides: 6, m: MAT.metal }); // harpoon spike tip
+      for (let k=0;k<4;k++) b.ring(0, 0.0, 0.14 + k*0.11, 0.055, 0.013, [0.35,0.28,0.22], 'z', { segs: 8, sides: 4, m: MAT.rust }); // rusted chain wraps
+      b.ball(0, 0.0, 0.62, 0.042, 0.042, 0.042, [0.28, 1.35, 1.4], { seg: 5, g: 0.95 }); // abyssal rune core
     },
   };
 
@@ -106,7 +109,7 @@
   const CANON = {
     revolver_brass: { muzzle: [0, 0, 0.42], foregrip: [-0.02, -0.06, 0.05], reach: 0.62 },
     revolver_hypo:  { muzzle: [0, 0, 0.80], foregrip: [0, -0.09, 0.30], reach: 0.95 },
-    revolver_harpoon:{ muzzle: [0, 0, 0.55], foregrip: [0, -0.08, 0.20], reach: 0.80 },
+    revolver_harpoon:{ muzzle: [0, 0, 0.92], foregrip: [0, -0.06, 0.18], reach: 1.05 },
   };
 
   V.Weapons = {

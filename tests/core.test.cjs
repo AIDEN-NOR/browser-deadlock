@@ -503,3 +503,23 @@ test('Cobb R slams at his own position (brawling arena) and knocks down nearby f
   assert.ok(Math.abs(st.x - p.x) < 0.01 && Math.abs(st.z - p.z) < 0.01, 'arena centered on Cobb');
   assert.ok(g.creeps[0].trip, 'nearby enemy knocked down by slam');
 });
+
+test('Cobb LMB swings melee weapon instead of shooting bullets or spending ammo', () => {
+  const g = match('cobb_the_drowning');
+  const p = g.player;
+  p.x = 0; p.z = -30; p.yaw = 0;
+  const startAmmo = p.ammo;
+  g.bullets = [];
+  g.creeps = [
+    { id: 10, x: 0, z: p.z + 3.0, y: 0, hp: 500, maxHp: 500, team: -1, shootCd: 1 },
+    { id: 11, x: 0, z: p.z + 18.0, y: 0, hp: 500, maxHp: 500, team: -1, shootCd: 1 },
+  ];
+  const hitIds = [];
+  g.damageCreep = (c, d) => { hitIds.push(c.id); c.hp -= d; };
+  assert.equal(g.fireRevolver(), true);
+  assert.equal(g.bullets.length, 0, 'Cobb never spawns gun bullets');
+  assert.equal(p.ammo, startAmmo, 'Cobb does not spend ammo');
+  assert.deepEqual(hitIds, [10], 'Cobb melee swing hits only nearby front creep');
+  g.startReload();
+  assert.equal(p.reloadTimer, 0, 'Cobb does not reload');
+});

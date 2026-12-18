@@ -880,7 +880,7 @@
     }
 
     // Bind the shared skinned program and draw one primitive set using jointRows.
-    _skinDrawPrims(gpuPrims, jointRows, hasShadow, shadows) {
+    _skinDrawPrims(gpuPrims, jointRows, hasShadow, shadows, hurt = 0) {
       const gl = this.gl, u = this.u, a = this.a;
       gl.useProgram(this.prog);
       gl.uniformMatrix4fv(u.uVP, false, this.renderer.vpMat);
@@ -890,7 +890,7 @@
       gl.uniform4fv(u.uLightPos, this.renderer.pointLightsPos);
       gl.uniform3fv(u.uLightCol, this.renderer.pointLightsCol);
       gl.uniform1i(u.uLinearScene, 0);
-      gl.uniform4f(u.uHurtTint, 1,1,1,1);
+      gl.uniform4f(u.uHurtTint, 1 + hurt * 1.35, 1 - hurt * 0.55, 1 - hurt * 0.55, 1);
       gl.uniform1f(u.uHeroSeed, 1.0);
       if (jointRows) gl.uniform4fv(u.uJointRows, jointRows);
       gl.activeTexture(gl.TEXTURE3);
@@ -929,8 +929,8 @@
       if (!e || e.status !== 'ready' || !creep.animato) return false;
       if (!renderer.vpMat) return false;
       const animator = e.animator, asset = e.asset;
-      const dt = Math.max(0, Math.min(0.05, creep.dt || 0.016));
-      const offs = creep.animato.update(dt, creep.animInp || {});
+      const dt = Math.max(0, Math.min(0.05, creep.dt || 0));
+      const offs = (creep.step === false || dt <= 0) ? creep.animato.offsets : (creep.animato.update(dt, creep.animInp || {}) || creep.animato.offsets);
       animator.setLocomotionOffsets(offs, 1);
       animator.evaluate(dt, 'idle');
       const s = scale || asset.autoScale;
@@ -942,7 +942,7 @@
       const hasShadow = Boolean(shadows && shadows.available && shadows.enabled && shadows.depth);
       gl.useProgram(this.prog);
       gl.uniformMatrix4fv(this.u.uModel, false, mm);
-      this._skinDrawPrims(e.gpuPrims, animator.jointRows, hasShadow, shadows);
+      this._skinDrawPrims(e.gpuPrims, animator.jointRows, hasShadow, shadows, creep.hurt || 0);
       return true;
     }
 
@@ -979,10 +979,26 @@
       const rx0 = uy*fz[2]-uz*fz[1], ry0 = uz*fz[0]-ux*fz[2], rz0 = ux*fz[1]-uy*fz[0];
       // model-space weapon matrix (grip at socket). Column-major 4x4.
       const wm = this._wm || (this._wm = new Float32Array(16));
-      wm[0]=rx0; wm[1]=ry0; wm[2]=rz0; wm[3]=0;
-      wm[4]=ux;  wm[5]=uy;  wm[6]=uz;  wm[7]=0;
-      wm[8]=fz[0]; wm[9]=fz[1]; wm[10]=fz[2]; wm[11]=0;
-      wm[12]=mx; wm[13]=my; wm[14]=mz; wm[15]=1;
+      const cobbSwinging = heroId === 'cobb_the_drowning' && (
+        (game.combatFeel && game.combatFeel.meleeSwing > 0) ||
+        (entry.combat && entry.combat.heavy > 0) ||
+        Boolean(entry._abilityRes && entry._abilityRes.offsets)
+      );
+      if (cobbSwinging) {
+        // Follow the animated Weapon_R bone orientation so Cobb's anchor-axe physically arcs with his swing!
+        const lx = Math.hypot(sw[0], sw[1], sw[2]) || 1;
+        const ly = Math.hypot(sw[4], sw[5], sw[6]) || 1;
+        const lz = Math.hypot(sw[8], sw[9], sw[10]) || 1;
+        wm[0]=sw[0]/lx; wm[1]=sw[1]/lx; wm[2]=sw[2]/lx; wm[3]=0;
+        wm[4]=sw[4]/ly; wm[5]=sw[5]/ly; wm[6]=sw[6]/ly; wm[7]=0;
+        wm[8]=sw[8]/lz; wm[9]=sw[9]/lz; wm[10]=sw[10]/lz; wm[11]=0;
+        wm[12]=mx; wm[13]=my; wm[14]=mz; wm[15]=1;
+      } else {
+        wm[0]=rx0; wm[1]=ry0; wm[2]=rz0; wm[3]=0;
+        wm[4]=ux;  wm[5]=uy;  wm[6]=uz;  wm[7]=0;
+        wm[8]=fz[0]; wm[9]=fz[1]; wm[10]=fz[2]; wm[11]=0;
+        wm[12]=mx; wm[13]=my; wm[14]=mz; wm[15]=1;
+      }
       // world = modelMatrix * wm
       const out = this._wOut || (this._wOut = new Float32Array(16));
       CursedApple3D.mat4Mul(out, this._modelMat, wm);

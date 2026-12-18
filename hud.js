@@ -164,9 +164,14 @@ const BattleHUD = (() => {
       c.restore();
     }
     plate(c,1286,939,154,83,ink,'#ac956e');
-    label(c,p.reloadTimer>0?'•••':p.ammo,1333,973,40,p.ammo?gold:red);
-    label(c,'/ '+p.maxAmmo,1394,979,21);
-    label(c,p.reloadTimer>0?'ПЕРЕЗАРЯДКА':'БОЕЗАПАС',1363,1006,15);
+    if (g.selectedHeroId === 'cobb_the_drowning') {
+      label(c,'⚓',1363,973,36,p.meleeEmpower>0?'#63ffe1':gold);
+      label(c,p.meleeEmpower>0?'УСИЛЕННЫЙ':'БЛИЖНИЙ БОЙ',1363,1006,14,p.meleeEmpower>0?'#63ffe1':ivory);
+    } else {
+      label(c,p.reloadTimer>0?'•••':p.ammo,1333,973,40,p.ammo?gold:red);
+      label(c,'/ '+p.maxAmmo,1394,979,21);
+      label(c,p.reloadTimer>0?'ПЕРЕЗАРЯДКА':'БОЕЗАПАС',1363,1006,15);
+    }
   }
 
   function radar(c,g) {

@@ -742,14 +742,110 @@ class DeadlockGame {
     ];
   }
 
+  isMeleeHero() {
+    return this.selectedHeroId === 'cobb_the_drowning';
+  }
+
   startReload() {
+    if (this.isMeleeHero()) return;
     const p = this.player;
     if (p.reloadTimer > 0 || p.ammo >= p.maxAmmo) return;
     p.reloadTimer = p.reloadDuration;
     this.audio.playReload();
   }
 
+  swingCobbWeapon(aimPointOverride = null) {
+    const p = this.player;
+    if (p.fireCooldown > 0) return false;
+    const tempoMult = p.tempoTimer > 0 ? 1.28 : 1.0;
+    p.fireCooldown = 0.46 / (p.fireRateMult * tempoMult);
+    p.recoil = 0;
+
+    const empowered = (p.meleeEmpower || 0) > 0;
+    const empowerMult = empowered ? 1.7 : 1.0;
+    if (empowered) p.meleeEmpower = 0;
+
+    if (this.combatFeel) {
+      this.combatFeel.meleeSwing = 0.26;
+      if (this.combatFeel.playMeleeSfx) this.combatFeel.playMeleeSfx();
+      if (empowered && this.combatFeel.addShake) this.combatFeel.addShake(0.10);
+    }
+    if (empowered && this.visuals?.notifyHeavyMelee) this.visuals.notifyHeavyMelee();
+    else if (this.visuals?.notifyMelee) this.visuals.notifyMelee();
+
+    let fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+    let swingYaw = p.yaw;
+    if (aimPointOverride) {
+      const dx = aimPointOverride[0] - p.x, dz = aimPointOverride[2] - p.z;
+      const dl = Math.hypot(dx, dz);
+      if (dl > 0.05) { fx = dx / dl; fz = dz / dl; swingYaw = Math.atan2(fx, fz); }
+    }
+
+    const range = empowered ? 5.6 : 4.5;
+    const arcCos = empowered ? 0.05 : 0.18;
+    const baseDmg = p.bulletDmg * 1.45 * (p.ownedItems.has('w1') ? 1.20 : 1.0) * (p.ownedItems.has('w3') ? 1.15 : 1.0);
+    const dmg = Math.round(baseDmg * empowerMult);
+
+    this.spawnBurstParticles(p.x + fx * 1.8, p.y + 1.25, p.z + fz * 1.8, empowered ? [0.35, 1.0, 0.95] : [0.55, 0.88, 0.95], empowered ? 22 : 12, empowered ? 8.5 : 5.5, 0.22);
+    if (this.abilityVfx?.spawnCobbCleave) {
+      this.abilityVfx.spawnCobbCleave(p.x, p.y, p.z, swingYaw, range * (empowered ? 0.95 : 0.72));
+    }
+
+    let hitCount = 0;
+    // 1. Secure / deny Soul Orbs within melee weapon reach
+    for (const orb of this.soulOrbs) {
+      if (!orb.alive) continue;
+      const vx = orb.x - p.x, vz = orb.z - p.z;
+      const dist = Math.hypot(vx, vz);
+      if (dist <= range + 1.8) {
+        if (orb.team === 1) this.collectSoulOrb(orb, true);
+        else this.denySoulOrb(orb);
+        hitCount++;
+      }
+    }
+
+    // 2. Cleave enemy creeps in the front melee arc
+    for (const c of this.creeps) {
+      if (c.team !== -1 || c.hp <= 0) continue;
+      const vx = c.x - p.x, vz = c.z - p.z;
+      const dist = Math.hypot(vx, vz) || 1;
+      const dot = (vx * fx + vz * fz) / dist;
+      if (dist <= range && (dist < 1.8 || dot > arcCos)) {
+        hitCount++;
+        this.damageCreep(c, dmg, false, empowered ? '⚓⚡ ' : '⚓ ');
+        const kb = empowered ? 2.4 : 1.1;
+        c.x = Math.max(-10.5, Math.min(10.5, c.x + (vx / dist) * kb));
+        c.z = Math.max(-72, Math.min(72, c.z + (vz / dist) * kb));
+        if (empowered) {
+          c.slowTimer = Math.max(c.slowTimer || 0, 1.5);
+          if (!c.trip) this.tripCreep(c, true);
+        }
+        this.spawnBurstParticles(c.x, c.y + 1.15, c.z, [0.35, 0.96, 0.92], empowered ? 14 : 8, 6.0, 0.2);
+      }
+    }
+
+    // 3. Hit Guardian Boss in melee reach
+    if (this.guardian.alive) {
+      const g = this.guardian;
+      const gDist = Math.hypot(g.x - p.x, g.z - p.z);
+      if (gDist <= range + (g.shielded ? 4.4 : 2.9)) {
+        hitCount++;
+        this.damageGuardian(dmg * 1.1);
+        this.spawnBurstParticles(g.x - fx * 1.5, g.y + 2.0, g.z - fz * 1.5, [0.4, 0.95, 1.0], 14, 7.0, 0.22);
+      }
+    }
+
+    if (hitCount > 0 && p.lifesteal > 0) {
+      p.hp = Math.min(p.maxHp, p.hp + Math.round(dmg * hitCount * p.lifesteal));
+    }
+    if (this.aftermath && hitCount > 0) {
+      this.aftermath.disturbArea(p.x + fx * 2.0, p.z + fz * 2.0, range * 0.85, empowered ? 5.0 : 2.5);
+    }
+    return true;
+  }
+
   fireRevolver(aimPointOverride = null) {
+    if (this.isMeleeHero()) return this.swingCobbWeapon(aimPointOverride);
     const p = this.player;
     if (p.reloadTimer > 0 || p.fireCooldown > 0) return false;
     if (p.ammo <= 0) {
