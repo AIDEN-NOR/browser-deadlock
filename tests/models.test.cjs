@@ -8,7 +8,8 @@ const {parseGLB, SkeletonAnimator} = scope.window.CursedAppleGLTF;
 
 for (const name of ['maestro','sulfur','cobb','sentinel','marshal']) {
   test(name + ' loads and animates all gameplay poses', async () => {
-    const file = fs.readFileSync(require.resolve('../assets/heroes/'+name+'.glb'));
+    const folder = ['sentinel','marshal'].includes(name) ? 'creeps' : 'heroes';
+    const file = fs.readFileSync(require.resolve('../assets/'+folder+'/'+name+'.glb'));
     const asset = await parseGLB(file.buffer.slice(file.byteOffset,file.byteOffset+file.length),2);
     assert.ok(asset.skin);
     const animator = new SkeletonAnimator(asset);

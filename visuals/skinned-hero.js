@@ -4,15 +4,12 @@
 // - Cook-Torrance GGX PBR + Moon Shadow Map + 8 dynamic point lights + Linear HDR (uLinearScene)
 // - Embedded BaseColor textures (NPOT-safe CLAMP_TO_EDGE + POT mipmaps)
 // - Auto-loads assets/heroes/{maestro,sulfur,cobb}.glb with silent fallback to procedural heroes
-// - Supports live File/ArrayBuffer upload from Settings [P] to preview any .glb immediately!
 (function () {
   'use strict';
 
   const HERO_GLB_PATHS = {
     maestro_noir: { path: 'assets/heroes/maestro.glb', height: 1.94 },
     sister_sulfur: { path: 'assets/heroes/sulfur.glb', height: 1.88 },
-    sentinel: { path: 'assets/heroes/sentinel.glb', height: 1.98 },
-    marshal: { path: 'assets/heroes/marshal.glb', height: 2.04 },
     cobb_the_drowning: { path: 'assets/heroes/cobb.glb', height: 2.12 },
   };
 
@@ -31,7 +28,6 @@
       if (!this.gl) return;
       this.uintExt = this.gl.getExtension('OES_element_index_uint');
       this._initGL();
-      this.outfits = Object.create(null);
       this._prefetchAll();
     }
 
@@ -259,7 +255,7 @@
 
     _prefetchAll() {
       if (typeof fetch !== 'function' || typeof window === 'undefined') return;
-      // Skip automatic fetch over file:// to avoid noisy CORS errors; users can still use the file picker
+      // Skip automatic fetch over file:// to avoid noisy CORS errors
       if (window.location && window.location.protocol === 'file:') return;
       for (const [heroId, cfg] of Object.entries(HERO_GLB_PATHS)) {
         this.loadFromUrl(heroId, cfg.path, cfg.height);
@@ -283,12 +279,6 @@
         this.heroes[heroId] = { status: 'missing' };
         return false;
       }
-    }
-
-    async loadFromFile(heroId, file) {
-      const cfg = HERO_GLB_PATHS[heroId] || { height: 1.92 };
-      const buf = await file.arrayBuffer();
-      return await this.loadFromArrayBuffer(heroId, buf, cfg.height);
     }
 
     async loadFromArrayBuffer(heroId, arrayBuffer, targetHeight = 1.92) {
@@ -381,7 +371,7 @@
     }
 
     drawHero(renderer, game, heroId, x, y, z, yaw) {
-      const entry = this.heroes[this.outfits[heroId] || heroId];
+      const entry = this.heroes[heroId];
       if (!this.available || !entry || entry.status !== 'ready') return false;
 
       const p = game.player;
