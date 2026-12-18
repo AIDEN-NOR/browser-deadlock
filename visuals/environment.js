@@ -678,6 +678,15 @@
 
     // ---- characters
     drawHero(r, x, y, z, yaw) { return this.chars ? this.chars.drawHero(r, this.game, x, y, z, yaw) : false; }
+    // Called by game only after an ability cast returns success. Queues the pose animation.
+    notifyAbility(key) {
+      const hd = this.game?.getHeroData ? this.game.getHeroData() : null;
+      const id = hd ? hd.id : (this.game?.selectedHeroId);
+      const sk = this.chars && this.chars.skinned;
+      const entry = sk && sk.heroes ? sk.heroes[id] : null;
+      if (entry && entry.ability && entry.ability.has(key)) { entry.abilityPending = key; return true; }
+      return false;
+    }
     drawCreeps(r, creeps) { return this.chars ? this.chars.drawCreeps(r, this.game, creeps) : false; }
   };
 })();

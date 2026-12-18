@@ -507,14 +507,22 @@ class DeadlockGame {
       if (e.code === 'KeyR' && !e.shiftKey && this.player.ammo < this.player.maxAmmo && (this.player.rCd > 0.1 || !this.isAbilityUnlocked('R'))) {
         this.startReload();
       }
-      if (e.code === 'Digit1' || e.code === 'KeyQ') this.castPyromancy();
+      if (e.code === 'Digit1' || e.code === 'KeyQ') {
+        if (this.castPyromancy() && this.visuals) this.visuals.notifyAbility('Q');
+      }
       if (e.code === 'Digit2' || e.code === 'KeyE') {
-        if (this.isAbilityUnlocked('E')) this.castChainLightning();
-        else this.addFloatingText(this.player.x, this.player.y + 2.5, this.player.z, '🔒 [E]: НУЖЕН 2 УРОВЕНЬ', '#ffd166', 1.15);
+        if (this.isAbilityUnlocked('E')) {
+          if (this.castChainLightning() && this.visuals) this.visuals.notifyAbility('E');
+        } else {
+          this.addFloatingText(this.player.x, this.player.y + 2.5, this.player.z, '🔒 [E]: НУЖЕН 2 УРОВЕНЬ', '#ffd166', 1.15);
+        }
       }
       if (e.code === 'Digit3' || e.code === 'KeyR') {
-        if (this.isAbilityUnlocked('R')) this.castOccultStorm();
-        else this.addFloatingText(this.player.x, this.player.y + 2.5, this.player.z, '🔒 [R]: НУЖЕН 5 УРОВЕНЬ', '#ffd166', 1.15);
+        if (this.isAbilityUnlocked('R')) {
+          if (this.castOccultStorm() && this.visuals) this.visuals.notifyAbility('R');
+        } else {
+          this.addFloatingText(this.player.x, this.player.y + 2.5, this.player.z, '🔒 [R]: НУЖЕН 5 УРОВЕНЬ', '#ffd166', 1.15);
+        }
       }
       if (e.code === 'KeyV') this.startReload();
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.triggerDash();

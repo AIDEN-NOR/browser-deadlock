@@ -399,6 +399,8 @@
         ? new window.CAVisuals.UpperBodyController(heroId) : null;
       const armIK = (typeof window.CAVisuals !== 'undefined' && window.CAVisuals.ArmIK && asset && asset.nodes)
         ? new window.CAVisuals.ArmIK(asset, heroId) : null;
+      const ability = (typeof window.CAVisuals !== 'undefined' && window.CAVisuals.AbilityController)
+        ? new window.CAVisuals.AbilityController(heroId) : null;
       this.heroes[heroId] = {
         status: 'ready',
         asset,
@@ -407,6 +409,8 @@
         footIK,
         upperBody,
         armIK,
+        ability,
+        abilityPending: null,
         prevYaw: null,
         prevVy: 0, wasAir: false, pendingLanding: null,
         ikScratch: { worldInv: new Float32Array(16), tmp: new Float32Array(3), worldFootL: [0,0,0], worldFootR: [0,0,0], modelTgt: [0,0,0], legs: [{thigh:'ThighL',shin:'ShinL',foot:'Foot_L',target:[0,0,0],pole:[0,-0.3,1],weight:0},{thigh:'ThighR',shin:'ShinR',foot:'Foot_R',target:[0,0,0],pole:[0,-0.3,1],weight:0}] },
@@ -462,6 +466,9 @@
       entry.lastX = x; entry.lastZ = z; entry.lastHp = p.hp;
       entry.speed = speed;
       entry.lastT = game.time;
+
+      // Consume a queued ability trigger (set only when a cast actually succeeded).
+      if (entry.ability && entry.abilityPending) { entry.ability.trigger(entry.abilityPending); entry.abilityPending = null; }
 
       // Choose clip based on live player state
       const groundNow = game.interiors?.getGroundHeight(x,z,y) ?? 0;
@@ -543,8 +550,21 @@
         animator.setLocomotionOffsets(null, 0);
         entry.pendingLanding = null;
       }
+
+      // Ability layer: keyframed skeletal pose sequence (cosmetic).
+      let abilityRes = null;
+      if (entry.ability) {
+        abilityRes = entry.ability.update(dt);
+        entry._abilityRes = abilityRes;
+      }
       // Procedural steps replace the baked run cycle, while action clips retain priority.
       animator.evaluate(dt, entry.locomotion && clip === 'run' ? 'idle' : clip);
+      // Apply the ability pose on top of the evaluated base (ability overrides aim/arms with priority).
+      const _abRes = entry._abilityRes;
+      if (_abRes && _abRes.offsets) {
+        animator.applyJointOffsets(_abRes.offsets, 1);
+        animator.rebuildSkin();
+      }
       const asset = entry.asset;
       const s = asset.autoScale;
       const bob = entry.locomotion && asset.skin ? (entry.locomotion.bounce || 0) : (!asset.skin && speed > 0.8 && !p.onZipline) ? Math.abs(Math.sin(game.time * 10)) * 0.08 : 0;
@@ -555,6 +575,7 @@
       if (entry.footIK && (p.onZipline || p.onLadder || (dt && !tracked))) {
         entry.footIK.resetContacts();
         if (entry.armIK) { entry.armIK.wL = entry.armIK.wR = 0; }
+        if (entry.ability) entry.ability.cancel();
       }
       if (entry.footIK && asset.skin && !p.onZipline && !p.onLadder) {
         const sk = entry.ikScratch, FIK = window.CAVisuals.FootIK;
@@ -632,7 +653,8 @@
               }
               const poleR = [ 0.55, -0.35, -0.45 ];
               const poleL = [ -0.55, -0.35, -0.45 ];
-              const armW = (clip === 'melee' || p.reloadTimer > 0) ? 0 : heroId === 'cobb_the_drowning' ? 0.5 : 0.8;
+              let armW = (clip === 'melee' || p.reloadTimer > 0) ? 0 : heroId === 'cobb_the_drowning' ? 0.5 : 0.8;
+              if (entry._abilityRes && entry._abilityRes.armIKScale !== undefined) armW *= entry._abilityRes.armIKScale;
               entry.armIK.solve(animator, dt, { right: tgtR, left: tgtL }, armW, { poleR, poleL });
             }
           }
