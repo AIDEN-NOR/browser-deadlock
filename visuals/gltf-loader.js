@@ -348,9 +348,18 @@
     const centerX = (minX + maxX) * 0.5;
     const centerZ = (minZ + maxZ) * 0.5;
 
+    const sockets = {};
+    for (let i = 0; i < nodes.length; i++) {
+      const extra = gltf.nodes && gltf.nodes[i] && gltf.nodes[i].extras;
+      const socket = extra && extra.phase2 && extra.phase2.socket;
+      if (socket) sockets[socket] = i;
+    }
+
     return {
       nodes,
       skin,
+      jointCount: skin ? skin.joints.length : 0,
+      sockets,
       clips,
       clipList,
       primitives,
