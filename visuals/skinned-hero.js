@@ -391,10 +391,13 @@
       }
 
       const animator = new window.CursedAppleGLTF.SkeletonAnimator(asset);
+      const locomotion = (typeof window.CAVisuals !== 'undefined' && window.CAVisuals.LocomotionController)
+        ? new window.CAVisuals.LocomotionController(heroId) : null;
       this.heroes[heroId] = {
         status: 'ready',
         asset,
         animator,
+        locomotion,
         gpuPrims,
         lastT: 0,
         lastX: 0,
@@ -416,13 +419,17 @@
       if (!this.available || !entry || entry.status !== 'ready') return false;
 
       const p = game.player;
-      const dt = Math.max(0, Math.min(0.05, game.time - entry.lastT));
+      const elapsed = game.time - entry.lastT;
+      const dt = Math.max(0, Math.min(0.05, elapsed));
+      const tracked = entry.lastT > 0 && elapsed > 0 && elapsed < 0.25 &&
+        Math.hypot(x-entry.lastX,z-entry.lastZ) < 2;
       let speed = dt ? 0 : (entry.speed || 0);
-      if (dt > 0.0001 && entry.lastT > 0) {
-        speed = Math.hypot(x - entry.lastX, z - entry.lastZ) / dt;
+      if (tracked) {
+        speed = Math.hypot(x - entry.lastX, z - entry.lastZ) / elapsed;
         if (p.hp < entry.lastHp - 2) entry.hurt = 1.0;
         entry.hurt = Math.max(0, entry.hurt - dt * 3.5);
       }
+      const prevX = entry.lastX, prevZ = entry.lastZ;
       entry.lastX = x; entry.lastZ = z; entry.lastHp = p.hp;
       entry.speed = speed;
       entry.lastT = game.time;
@@ -445,7 +452,35 @@
         entry.clip = clip;
         animator.time = 0;
       }
-      animator.evaluate(dt, clip);
+
+      // Procedural locomotion layer driven by measured velocity (visual only).
+      if (entry.locomotion && entry.asset.skin) {
+        const fx = Math.sin(yaw), fz = Math.cos(yaw);
+        const rx = -Math.cos(yaw), rz = Math.sin(yaw);
+        const vx = tracked ? (x - prevX) / elapsed : 0;
+        const vz = tracked ? (z - prevZ) / elapsed : 0;
+        const actionPose = clip !== 'idle' && clip !== 'run' && clip !== 'shoot';
+        const aimW = (p.recoil > 0.05 || p.reloadTimer > 0) ? 1 : 0;
+        const locoIn = {
+          vf: vx * fx + vz * fz,
+          vs: vx * rx + vz * rz,
+          yaw,
+          distance: speed * dt,
+          maxSpeed: (game.getHeroData() && game.getHeroData().stats.moveSpeed) || 9.5,
+          airborne: clip === 'jump' || clip === 'dash',
+          slide: p.slideTimer > 0,
+          zip: p.onZipline,
+          aimWeight: aimW,
+          time: game.time,
+        };
+        const w = actionPose ? 0.35 : 1;
+        const offs = entry.locomotion.update(dt, locoIn);
+        animator.setLocomotionOffsets(offs, w);
+      } else {
+        animator.setLocomotionOffsets(null, 0);
+      }
+      // Procedural steps replace the baked run cycle, while action clips retain priority.
+      animator.evaluate(dt, entry.locomotion && clip === 'run' ? 'idle' : clip);
       if (entry.previousPose) {
         entry.transition = Math.min(1,entry.transition + dt*9);
         const t = entry.transition;
@@ -457,7 +492,7 @@
 
       const asset = entry.asset;
       const s = asset.autoScale;
-      const bob = (!asset.skin && speed > 0.8 && !p.onZipline) ? Math.abs(Math.sin(game.time * 10)) * 0.08 : 0;
+      const bob = entry.locomotion && asset.skin ? (entry.locomotion.bounce || 0) : (!asset.skin && speed > 0.8 && !p.onZipline) ? Math.abs(Math.sin(game.time * 10)) * 0.08 : 0;
       const lean = p.slideTimer > 0 ? -0.45 : (p.dashTimer > 0 ? 0.25 : 0);
 
       // Ground contact shadow

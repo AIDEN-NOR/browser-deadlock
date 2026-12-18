@@ -442,6 +442,28 @@
       return this.worldMat[idx];
     }
 
+    // Additive cosmetic locomotion layer. offsets maps joint name -> [rx, ry, rz] Euler offsets
+    // (radians) applied after the clip pose; weight globally fades the layer in/out.
+    setLocomotionOffsets(offsets, weight) {
+      this._locoOffsets = offsets || null;
+      this._locoWeight = Math.max(0, Math.min(1, weight === undefined ? 1 : weight));
+    }
+
+    // Build a unit quaternion from small Euler offsets (x swing, y turn, z lean).
+    _offsetQuat(out, rx, ry, rz) {
+      const cx = Math.cos(rx*0.5), sx = Math.sin(rx*0.5);
+      const cy = Math.cos(ry*0.5), sy = Math.sin(ry*0.5);
+      const cz = Math.cos(rz*0.5), sz = Math.sin(rz*0.5);
+      // z-y-x intrinsic order keeps swing/turn/lean composition stable at small angles.
+      out[0] = sx*cy*cz - cx*sy*sz;
+      out[1] = cx*sy*cz + sx*cy*sz;
+      out[2] = cx*cy*sz - sx*sy*cz;
+      out[3] = cx*cy*cz + sx*sy*sz;
+      const l = Math.hypot(out[0],out[1],out[2],out[3]) || 1;
+      out[0]/=l; out[1]/=l; out[2]/=l; out[3]/=l;
+      return out;
+    }
+
     evaluate(dt, clipName = 'idle') {
       const asset = this.asset;
       if (!asset.skin) return;
@@ -466,6 +488,25 @@
         }
       }
 
+      // Layer additive locomotion offsets onto the animated local rotations of
+      // joints that actually carry vertex weight, then rebuild skin matrices.
+      const loco = this._locoOffsets;
+      if (loco) {
+        const w = this._locoWeight;
+        if (!this._locoQ) this._locoQ = new Float32Array(4);
+        if (!this._locoPose) this._locoPose = new Float32Array(4);
+        for (let i = 0; i < nodes.length; i++) {
+          const nm = nodes[i].name;
+          const off = nm ? loco[nm] : null;
+          if (!off) continue;
+          if (!(off[0] || off[1] || off[2])) continue;
+          const q = this._locoPose;
+          q.set(this.localR[i]);
+          this._offsetQuat(this._locoQ, off[0]*w, off[1]*w, off[2]*w);
+          quatMul(this._locoQ, this._locoQ, q); // offset * pose (local space)
+          this.localR[i].set(this._locoQ);
+        }
+      }
       for (let i = 0; i < nodes.length; i++) {
         if (nodes[i].matrix && !clip) {
           this.localMat[i].set(nodes[i].matrix);
@@ -492,6 +533,18 @@
         rows[o + 8] = tmp[2]; rows[o + 9] = tmp[6]; rows[o + 10] = tmp[10]; rows[o + 11] = tmp[14];
       }
     }
+  }
+
+  // Multiply two unit quaternions (a*b) into out; used to compose additive joint offsets.
+  function quatMul(out, a, b) {
+    const ax=a[0],ay=a[1],az=a[2],aw=a[3],bx=b[0],by=b[1],bz=b[2],bw=b[3];
+    out[0]=aw*bx+ax*bw+ay*bz-az*by;
+    out[1]=aw*by-ax*bz+ay*bw+az*bx;
+    out[2]=aw*bz+ax*by-ay*bx+az*bw;
+    out[3]=aw*bw-ax*bx-ay*by-az*bz;
+    const l=Math.hypot(out[0],out[1],out[2],out[3])||1;
+    out[0]/=l; out[1]/=l; out[2]/=l; out[3]/=l;
+    return out;
   }
 
   window.CursedAppleGLTF = {

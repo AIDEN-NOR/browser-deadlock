@@ -1,0 +1,133 @@
+// visuals/locomotion.js — velocity-driven, cosmetic locomotion for GPU-skinned heroes.
+// Consumes measured local-frame velocity and produces per-joint Euler offsets (x=swing about X,
+// y=turn about Y, z=lean about Z) that the GLB animator layers over the active clip pose.
+// No gameplay physics, collision or hitboxes are touched; output is visual only.
+(function () {
+  'use strict';
+  const V = (window.CAVisuals = window.CAVisuals || {});
+  const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+  const step = (x, t, rate, dt) => x + (t - x) * (1 - Math.exp(-rate * dt));
+  const PI = Math.PI;
+
+  // Per-hero personality. All values are cosmetic scaling only.
+  const STYLE = {
+    maestro_noir:      { stride: 1.16, cadence: 0.94, lean: 0.85, arm: 0.90, inertia: 1.00, settle: 6.5, breathe: 1.00 },
+    sister_sulfur:     { stride: 0.92, cadence: 1.15, lean: 1.05, arm: 0.32, inertia: 0.80, settle: 8.0, breathe: 0.85 },
+    cobb_the_drowning: { stride: 0.80, cadence: 0.78, lean: 1.20, arm: 0.62, inertia: 1.55, settle: 4.4, breathe: 0.70 },
+  };
+
+  class LocomotionController {
+    constructor(heroId) {
+      this.style = STYLE[heroId] || STYLE.maestro_noir;
+      this.phase = 0;
+      this.t = 0;
+      this.forward = 1; this.side = 0;
+      this.speed = 0; this.vf = 0; this.vs = 0; this.prevVf = 0; this.prevVs = 0;
+      this.accelF = 0; this.accelS = 0;
+      this.lean = 0; this.lateral = 0; this.turn = 0; this.brake = 0; this.turnVel = 0;
+      this.prevYaw = null;
+      this.offsets = Object.create(null);
+      for (const n of ['Root','Spine','Chest','Neck','Head','ArmL','ArmR','Forearm_L','Forearm_R','Hand_L','Hand_R','ThighL','ThighR','ShinL','ShinR','Foot_L','Foot_R','Toe_L','Toe_R','Coat_1','Coat_2','Coat_3','Coat_4']) this.offsets[n] = [0,0,0];
+    }
+
+    update(dt, inp) {
+      dt = clamp(dt || 0, 0, 0.05);
+      if (dt <= 0) return this.offsets;
+      const s = this.style;
+      const vf = inp.vf || 0, vs = inp.vs || 0;
+      const cap = Math.max(1, inp.maxSpeed || 9.5);
+      const rawSpeed = Math.hypot(vf, vs);
+      const spTarget = clamp(rawSpeed / cap, 0, 1.35);
+      const spRate = spTarget > this.speed ? 6.0 : 8.5;
+      this.speed = step(this.speed, spTarget, spRate / s.inertia, dt);
+      this.vf = step(this.vf, vf, 12, dt);
+      this.vs = step(this.vs, vs, 12, dt);
+      this.accelF = step(this.accelF, clamp((vf - this.prevVf) / dt, -35, 35), 9, dt);
+      this.accelS = step(this.accelS, clamp((vs - this.prevVs) / dt, -35, 35), 9, dt);
+      this.prevVf = vf; this.prevVs = vs;
+
+      const yaw = inp.yaw || 0;
+      let yawRate = 0;
+      if (this.prevYaw !== null && dt > 0) { let d = yaw - this.prevYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); yawRate = d / dt; }
+      this.prevYaw = yaw;
+      this.turnVel = step(this.turnVel, clamp(yawRate, -6, 6), 10, dt);
+
+      const grounded = !inp.airborne && !inp.slide && !inp.zip;
+      const moving = this.speed > 0.03 && grounded;
+      // Phase advances with real distance travelled, so feet do not slide.
+      const travel = Math.max(0, inp.distance || rawSpeed * dt);
+      // One revolution covers two steps. Keep cadence bounded at sprint speed.
+      const strideLen = Math.max(1.7*s.stride + 2.4*spTarget, rawSpeed/(2.35*s.cadence));
+      if (rawSpeed > .05) {
+        this.forward = step(this.forward, Math.abs(vf)/rawSpeed, 14, dt);
+        this.side = step(this.side, vs/rawSpeed, 14, dt);
+      }
+      if (moving) this.phase += (travel / Math.max(0.3, strideLen)) * 2 * PI * (vf < -0.25 ? -1 : 1);
+      const ph = this.phase;
+      const A = moving ? clamp(this.speed, 0, 1.25) : 0;
+      const left = Math.sin(ph), right = Math.sin(ph + PI);
+      const back = this.vf < -0.25 ? clamp(-this.vf / cap, 0, 1) : 0;
+      const lat = clamp(this.vs / cap, -1, 1);
+
+      // Spring-damper response for lean / lateral / braking / turn.
+      const accel = clamp(this.accelF / 16, -1, 1);
+      const leanTarget = clamp(0.11 * accel * s.lean + 0.10 * A * s.lean - 0.05 * back, -0.20, 0.22);
+      this.lean = step(this.lean, leanTarget, s.settle, dt);
+      this.lateral = step(this.lateral, clamp(0.09 * lat * s.lean + 0.02 * clamp(this.accelS / 16, -1, 1), -0.16, 0.16), s.settle, dt);
+      const brakeTarget = Math.max(0, -this.accelF / 14) * clamp(this.speed * 1.3, 0, 1);
+      this.brake = step(this.brake, brakeTarget, 7.0, dt);
+      this.turn = step(this.turn, clamp(-this.turnVel * 0.05, -0.28, 0.28), 8, dt);
+      const idle = grounded ? 1 - clamp(this.speed * 3.2, 0, 1) : 0;
+      const breathe = Math.sin(this.t * 1.25) * 0.014 * s.breathe * idle;
+      const sway = Math.sin(ph * 2 - 0.6) * 0.02 * A * s.inertia;
+      this.t += dt;
+
+      const O = this.offsets;
+      const set = (n, x, y, z) => { const o = O[n]; if (o) { o[0] = x; o[1] = y; o[2] = z; } };
+
+      // ---- legs: alternating gait with stance compression, toe-off and swing recovery.
+      const hipL = (left * 0.42 + (back ? 0.10 : 0.16)) * A - 0.16 * back;
+      const hipR = (right * 0.42 + (back ? 0.10 : 0.16)) * A - 0.16 * back;
+      const stanceL = Math.max(0, Math.cos(ph)), stanceR = Math.max(0, Math.cos(ph + PI));
+      const kneeL = (0.06 + 0.62 * Math.max(0, -left) + 0.18 * stanceL) * A + 0.14 * back;
+      const kneeR = (0.06 + 0.62 * Math.max(0, -right) + 0.18 * stanceR) * A + 0.14 * back;
+      const sideStep = 0.32 * A * this.side * left;
+      set('ThighL', -hipL*this.forward, 0, -sideStep);
+      set('ThighR', -hipR*this.forward, 0, sideStep);
+      set('ShinL', kneeL, 0, 0); set('ShinR', kneeR, 0, 0);
+      set('Foot_L', (-0.12 * left - 0.20 * stanceL) * A, 0, 0);
+      set('Foot_R', (-0.12 * right - 0.20 * stanceR) * A, 0, 0);
+      set('Toe_L', 0.16 * Math.max(0, left) * A, 0, 0); set('Toe_R', 0.16 * Math.max(0, right) * A, 0, 0);
+
+      // ---- pelvis / spine: counter-rotation, weight transfer, forward lean, braking settle.
+      const pelvisRoll = 0.028 * Math.sin(ph) * A - this.lateral * 0.5;
+      const pelvisYaw = 0.09 * left * A + this.turn * 0.6;
+      set('Root', 0, pelvisYaw, pelvisRoll);
+      set('Spine', this.lean + this.brake * 0.06 + breathe, -pelvisYaw * 0.35, this.lateral);
+      set('Chest', this.lean * 0.4 + breathe * 0.8, -pelvisYaw * 0.55 - this.turn * 0.35, this.lateral * 0.25);
+      set('Neck', -this.lean * 0.3, this.turn * 0.5, 0);
+      // Head stabilization: counter the torso so the gaze stays level.
+      set('Head', -this.lean * 0.5, this.turn * 0.4 - pelvisYaw * 0.3, sway * 0.4);
+      set('Coat_1', 0, 0, -this.lean * 0.22);
+      set('Coat_2', 0, 0, -this.lean * 0.45 - sway);
+      set('Coat_3', 0, 0, -this.lean * 0.68 - sway * 1.2);
+      set('Coat_4', 0, 0, -this.lean * 0.92 - sway * 1.5);
+
+      // ---- arms: counter-swing (left leg forward -> right arm forward), softened by aim.
+      const aimW = clamp(inp.aimWeight || 0, 0, 1);
+      const arm = s.arm * A * (1 - 0.75 * aimW);
+      set('ArmL',  left * 0.34 * arm, 0, this.lateral * 0.4);
+      set('ArmR',  right * 0.34 * arm, 0, -this.lateral * 0.4);
+      set('Forearm_L', (0.18 + 0.20 * Math.max(0, right)) * A * s.arm * (1 - 0.6 * aimW) + 0.10 * back, 0, 0);
+      set('Forearm_R', (0.18 + 0.20 * Math.max(0, left))  * A * s.arm * (1 - 0.6 * aimW) + 0.10 * back, 0, 0);
+      set('Hand_L', breathe * 0.6, 0, 0); set('Hand_R', breathe * 0.6, 0, 0);
+
+      this.bounce = moving ? 0.012 * (0.5 + 0.5 * Math.cos(ph * 2)) * A - this.brake * 0.006 : -this.brake * 0.004;
+      this.stride = A; this.cadence = 0.9 + 0.5 * this.speed;
+      return O;
+    }
+  }
+
+  V.LocomotionController = LocomotionController;
+  V.LOCOMOTION_STYLE = STYLE;
+})();
