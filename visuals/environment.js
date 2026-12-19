@@ -398,9 +398,61 @@
   }
 
   const BRASS = [0.74, 0.54, 0.2], DARK = [0.05, 0.05, 0.08];
+  // Central span, with a matching clock on each approach.
+  function bridgeClock(b, dyn) {
+    const gold = [1.65, 1.03, .37], iron = [.09,.11,.14], teal = [.09,.32,.31];
+    const lit = {g:1.75, sides:6}, metal = {m:V.MAT.brass, sides:8};
+    for (const side of [-1,1]) {
+      const z = side*2.7;
+      b.box(0,10.48,z,24.5,.28,.36,BRASS,metal);
+      b.box(0,9.78,z,24.5,.06,.18,gold,lit);
+      for (const s of [-1,1]) {
+        // Curved brackets never enter the central rail corridor.
+        const point = a => [s*(5+5.9*Math.cos(a)),5.6+3.95*Math.sin(a),z];
+        b.box(s*11.44,7.8,z,1.14,5.6,.6,iron);
+        for (let i=0;i<16;i++) {
+          const a = i*PI/32, p = point(a), q = point(a+PI/32);
+          b.tube(p,q,.21,.21,BRASS,metal);
+          b.tube([p[0],p[1],z+side*.21],[q[0],q[1],z+side*.21],.045,.045,gold,lit);
+          if (i%2===1) b.tube(p,[p[0],9.6,z],.085,.085,teal,metal);
+        }
+        for (let i=0;i<3;i++) {
+          const x=s*(11.44+(i-1)*.31);
+          b.box(x,8.35,z+side*.32,.105,3.8-Math.abs(i-1),.09,gold,lit);
+        }
+        for (let i=0;i<5;i++) {
+          const w=9-i*1.35;
+          b.box(s*(2+w/2),10.85+i*.35,z,w,.35,.42,teal);
+          b.box(s*(2+w/2),11+i*.35,z+side*.22,w,.055,.08,BRASS,metal);
+        }
+      }
+      const faceZ = z + side * .56;
+      const y=12.65;
+      b.tube([0,y,0],[0,y,faceZ],2.96,2.96,iron,{sides:48});
+      for (const radius of [2.91,2.48,1.87]) {
+        b.ring(0,y,faceZ,radius,radius>2.8?.12:.044,radius>2.8?BRASS:gold,'z',{segs:48,sides:5,g:radius>2.8?0:1.55});
+      }
+      for(let i=0;i<60;i++) {
+        const a=i*PI/30, major=i%5===0;
+        const tick = radius => [radius*Math.sin(a),y+radius*Math.cos(a),faceZ+side*.07];
+        b.tube(tick(major?1.98:2.31),tick(2.42),major?.08:.027,major?.06:.027,gold,lit);
+      }
+      b.ball(0,y,faceZ+side*.26,.19,.19,.14,gold,lit);
+      dyn.push((r,t)=>{
+        if ((r.camPos[2]-faceZ)*side<0) return;
+        // Start at 10:10, then advance at real time.
+        for (const [angle,len,width] of [[-11*PI/36+t*PI/21600,1.32,.16],[PI/3+t*PI/1800,1.76,.095]]) {
+          const a=angle*side;
+          r.drawTRS('box',[-Math.sin(a)*len/2,y+Math.cos(a)*len/2,faceZ+side*.2],0,[width,len,.09],[1.6,1.21,.68],4,0,a);
+        }
+      });
+    }
+  }
+
   function landmark(b, rnd, cfg, ctx) {
     const mk = ctx.mk, dyn = ctx.dyn, id = ctx.id;
     if (id === 'bridge') {
+      bridgeClock(b, dyn);
       for (const x0 of [-40, 40]) {                          // suspension bridge towers
         for (const lx of [-5.5, 5.5]) b.box(x0 + lx, 36, 152, 3, 72, 3, [0.16, 0.14, 0.16], { m: V.MAT.metal });
         for (const y of [18, 36, 54]) b.box(x0, y, 152, 14, 1.8, 2.6, [0.2, 0.17, 0.15], { m: V.MAT.metal });
