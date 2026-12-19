@@ -21,7 +21,7 @@
         windFactor: 0,
         maxDist: 52,
         blend: AtmosphereParticleSystem.BLEND_ADDITIVE,
-        shape: AtmosphereParticleSystem.SHAPE_CARD,
+        shape: AtmosphereParticleSystem.SHAPE_RAIN,
         orient: AtmosphereParticleSystem.ORIENT_STREAK,
         fadeIn: 0.06,
       };
@@ -79,7 +79,7 @@
       let toSpawn = Math.min(140, Math.floor(this._spawnAcc));
       this._spawnAcc -= toSpawn;
 
-      const streakLen = 0.72 + (fallSpeed / 30.0) * 0.55;
+      const streakLen = 0.39 + (fallSpeed / 30.0) * 0.42;
       const dropAlpha = 0.16 + 0.18 * Math.min(1.0, rate);
       this._dropOpts.maxDist = budgetRatio < 0.4 ? 36 : 54;
 
@@ -90,7 +90,7 @@
         const ry = cy + 6.0 + Math.random() * 14.0;
         const spd = fallSpeed * (0.85 + Math.random() * 0.3);
         const life = (ry + 0.5) / spd;
-        const len = streakLen * (0.8 + Math.random() * 0.45);
+        const len = streakLen * (0.65 + Math.random() * 0.65);
         P.spawn(
           rx, ry, rz,
           wx + (Math.random() - 0.5) * 0.6,
@@ -98,7 +98,7 @@
           wz + (Math.random() - 0.5) * 0.6,
           life,
           len, len,
-          rr, rg, rb, dropAlpha,
+          rr, rg, rb, dropAlpha * (0.8 + Math.random() * 0.55),
           this._dropOpts
         );
       }

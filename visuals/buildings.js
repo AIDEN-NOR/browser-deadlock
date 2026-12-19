@@ -163,10 +163,17 @@
       // striped awning
       const stripes = 5, ac = cfg.awn, aw = sw * 0.92;
       for (let k = 0; k < stripes; k++) {
-        const b = hi, col = k % 2 ? ac[0] : ac[1];
-        b.box(u0 - aw / 2 + (k + 0.5) * (aw / stripes), 3.55, 0.78, (aw / stripes) * 0.995, 0.05, 1.56, col, { rot: [0.3, 0, 0], m: MAT.cloth });
+        const col = k % 2 ? ac[0] : ac[1], fabric = { m: MAT.cloth, two: true };
+        const x = u0 - aw / 2 + k * aw / stripes, w = aw / stripes;
+        // Quarter ellipse over the shop window, with a scalloped valance.
+        const canopy = (u, angle) => [u, 3.29 + .55*Math.cos(angle), .04 + 1.46*Math.sin(angle)];
+        const hem = t => [x + w*t, 3.2 - .18*Math.sin(t*PI), 1.5];
+        for (let j = 0; j < 6; j++) {
+          const a = j * PI/12, b = (j+1) * PI/12;
+          hi.quad(canopy(x,a), canopy(x,b), canopy(x+w,b), canopy(x+w,a), col, fabric);
+          hi.quad(hem(j/6), hem((j+1)/6), [x+w*(j+1)/6,3.29,1.5], [x+w*j/6,3.29,1.5], col, fabric);
+        }
       }
-      hi.box(u0, 3.3, 1.5, aw, 0.18, 0.04, V.mul(ac[0], 0.7), { m: MAT.cloth });
       mi.box(u0, 3.55, 0.78, aw, 0.05, 1.56, ac[0], { rot: [0.3, 0, 0], m: MAT.cloth });
       if (rnd() < 0.5) {  // vertical blade sign on a bracket
         const slot = Math.floor(rnd() * 8), uu = u0 + (rnd() < 0.5 ? -1 : 1) * sw * 0.4;

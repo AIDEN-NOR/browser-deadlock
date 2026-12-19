@@ -290,12 +290,19 @@ class CursedApple3D {
         }
         // Material 2: Wet Cobblestone Avenue, Rain Puddles & Ripples
         else if (uMatType == 2) {
-          vec2 ruv = vWorldPos.xz * 0.85;
-          ruv.x += step(1.0, mod(ruv.y, 2.0)) * 0.5;
-          vec2 rf = fract(ruv);
-          float edge = smoothstep(0.03, 0.12, rf.x) * smoothstep(0.03, 0.12, rf.y);
-          float stoneVar = hash21(floor(ruv)) * 0.12;
-          base = mix(vec3(0.04, 0.045, 0.065), base + stoneVar * 0.38, edge);
+          // Staggered setts with worn corners and a shallow rounded shoulder.
+          vec2 ruv = vWorldPos.xz * vec2(1.35, 2.3);
+          ruv.x += hash21(vec2(floor(ruv.y), 5.7));
+          float seed = hash21(floor(ruv));
+          vec2 local = (fract(ruv) - 0.5) * vec2(1.7, 1.0);
+          float radius = 0.09 + 0.08 * seed;
+          vec2 corner = abs(local) - vec2(0.85, 0.5) + radius;
+          float inset = radius - length(max(corner, 0.0)) - min(max(corner.x, corner.y), 0.0);
+          float edge = smoothstep(0.01, 0.094, inset);
+          float nearStone = 1.0 - smoothstep(8.0, 28.0, length(vWorldPos - uCamPos));
+          base += mix(0.017, mix(-0.02, seed * 0.041, edge), nearStone);
+          vec2 bevel = sign(local) * max(corner, 0.0) * (1.0 - edge) * nearStone;
+          N = normalize(N + vec3(bevel.x, 0.0, bevel.y));
 
           // Procedural wet puddles with animated raindrop ripples (modulated by dynamic uWetness)
           float wet = clamp(uWetness, 0.0, 1.0);

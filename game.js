@@ -294,7 +294,7 @@ class DeadlockGame {
         onDraw: (r, _obj, level) => {
           r.drawTRS('cylinder', [pil.x, pil.h * 0.5, pil.z], 0, [pil.r * 1.85, pil.h, pil.r * 1.85], [0.30, 0.28, 0.31], 3);
           if (level !== 'low') {
-            r.drawTRS('box', [pil.x, pil.h + 0.25, pil.z], 0, [pil.r * 2.3, 0.5, pil.r * 2.3], [0.34, 0.31, 0.34], 3);
+            r.drawTRS('cylinder', [pil.x, pil.h + 0.25, pil.z], 0, [pil.r * 2.3, 0.5, pil.r * 2.3], [0.34, 0.31, 0.34], 3);
           }
         },
       });
@@ -3045,7 +3045,7 @@ class DeadlockGame {
       // Stone Cover Pillars
       for (const pil of this.pillars) {
         r.drawTRS('cylinder', [pil.x, pil.h * 0.5, pil.z], 0, [pil.r * 1.85, pil.h, pil.r * 1.85], [0.30, 0.28, 0.31], 3);
-        r.drawTRS('box', [pil.x, pil.h + 0.25, pil.z], 0, [pil.r * 2.3, 0.5, pil.r * 2.3], [0.34, 0.31, 0.34], 3);
+        r.drawTRS('cylinder', [pil.x, pil.h + 0.25, pil.z], 0, [pil.r * 2.3, 0.5, pil.r * 2.3], [0.34, 0.31, 0.34], 3);
       }
 
       // Overhead Transit Gantries & Mid-Lane Stone Arch Bridge

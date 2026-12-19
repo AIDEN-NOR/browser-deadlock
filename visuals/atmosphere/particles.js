@@ -32,7 +32,8 @@
   const SHAPE_SOFT = 0;   // fog, steam, smoke, dust cloud
   const SHAPE_ORB = 1;    // mystic wisp, ember, spark, dust mote
   const SHAPE_RING = 2;   // puddle raindrop ripple
-  const SHAPE_CARD = 3;   // rain streak, newspaper, leaf
+  const SHAPE_CARD = 3;   // newspaper, leaf
+  const SHAPE_RAIN = 4;
 
   // Orientations
   const ORIENT_BILLBOARD = 0;
@@ -309,11 +310,17 @@
             float ring = exp(-abs(r - 0.78) * 18.0);
             float inner = exp(-abs(r - 0.44) * 22.0) * 0.42;
             mask = (ring + inner) * (1.0 - smoothstep(0.92, 1.0, r));
-          } else {
-            // Shape 3: Tapered rain streak / newspaper / leaf card
+          } else if (vShape < 3.5) {
+            // Paper and leaf cards
             float ex = 1.0 - smoothstep(0.65, 1.0, abs(p.x));
             float ey = 1.0 - smoothstep(0.75, 1.0, abs(p.y));
             mask = ex * ey;
+          } else {
+            // Positive Y follows velocity. Feather the tail and round the leading bead.
+            float t = vUv.y;
+            float width = mix(0.35, 1.0, t);
+            float profile = 1.0 - smoothstep(0.0, width, abs(p.x));
+            mask = profile * smoothstep(0.0, 0.78, t) * (1.0 - smoothstep(0.81, 1.0, t));
           }
 
           float alpha = vCol.a * mask;
@@ -616,6 +623,7 @@
   AtmosphereParticleSystem.SHAPE_SOFT = SHAPE_SOFT;
   AtmosphereParticleSystem.SHAPE_ORB = SHAPE_ORB;
   AtmosphereParticleSystem.SHAPE_RING = SHAPE_RING;
+  AtmosphereParticleSystem.SHAPE_RAIN = SHAPE_RAIN;
   AtmosphereParticleSystem.SHAPE_CARD = SHAPE_CARD;
   AtmosphereParticleSystem.ORIENT_BILLBOARD = ORIENT_BILLBOARD;
   AtmosphereParticleSystem.ORIENT_STREAK = ORIENT_STREAK;
