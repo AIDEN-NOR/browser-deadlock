@@ -9,7 +9,7 @@
 
   const HERO_GLB_PATHS = {
     maestro_noir: { path: 'assets/heroes/maestro.glb?v=94', height: 1.94 },
-    sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=74', height: 1.88 },
+    sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=95', height: 1.88 },
     cobb_the_drowning: { path: 'assets/heroes/cobb.glb?v=75', height: 2.12 },
   };
 
@@ -876,9 +876,9 @@
               else if (heroId === 'sister_sulfur' && info) {
                 // Rifle stock sits near the right shoulder; grip point in front of chest.
                 const grip = [
-                  shoulderR[0]*0.45 + shoulderL[0]*0.55 + aimDir[0]*0.30,
-                  shoulderR[1]*0.45 + shoulderL[1]*0.55 + aimDir[1]*0.30 - 0.06,
-                  Math.max(shoulderR[2], shoulderL[2]) + aimDir[2]*0.30,
+                  shoulderR[0]*0.45 + shoulderL[0]*0.55 + aimDir[0]*0.20,
+                  shoulderR[1]*0.45 + shoulderL[1]*0.55 + aimDir[1]*0.20 - 0.06,
+                  Math.max(shoulderR[2], shoulderL[2]) + aimDir[2]*0.20,
                 ];
                 // weapon frame at grip with aim orientation
                 const fz = aimDir;
@@ -972,6 +972,21 @@
             : [shoulder[0]-.115, shoulder[1]-.65+.055*beat*beat, shoulder[2]+.07-.22*beat];
           animator.applyArmIK([{thigh:'ArmL', shin:'Forearm_L', foot:'Hand_L',
             target, pole:hanging ? [-1,0,-.3] : [-.5,0,-1], weight:1}]);
+        }
+      }
+      // Seat the support glove on the animated rifle after upper-body offsets.
+      if (heroId === 'sister_sulfur' && !p.onZipline && !p.onLadder && p.hp > 0 &&
+          !p.gesture && !p.reloadTimer && !_abRes?.key && !game.combatFeel?.meleeSwing) {
+        const hand = animator.nodeWorldPos('Hand_R');
+        const socket = window.CAVisuals.Weapons?.CANON?.[entry.weaponKind]?.foregrip;
+        if (hand && socket) {
+          const angle = (p.yaw || 0) - yaw;
+          const pitch = (p.pitch || 0) + (window.CAVisuals.HeroGestures?.kick(p,heroId) || 0);
+          const along = socket[2]*Math.cos(pitch) - (socket[1]+.055)*Math.sin(pitch);
+          const rise = socket[2]*Math.sin(pitch) + (socket[1]+.055)*Math.cos(pitch);
+          const target = [hand[0]+Math.sin(angle)*along,hand[1]+rise,hand[2]+Math.cos(angle)*along];
+          animator.applyArmIK([{thigh:'ArmL',shin:'Forearm_L',foot:'Hand_L',
+            target,pole:[-.55,-.35,-.45],weight:1}]);
         }
       }
       if (p.gesture) {
@@ -1294,16 +1309,6 @@
       animator._invalidateUp(sockIdx); animator._computeWorld(sockIdx);
       const sw = animator.worldMat[sockIdx];
       let mx = sw[12], my = sw[13], mz = sw[14];
-      if (heroId === 'sister_sulfur') {
-        // Transform the actual glove grip in bind space using the same blended
-        // skin palette as the visible hand, including clip transitions.
-        const j = asset.skin.joints.indexOf(sockIdx);
-        if (j >= 0) {
-          const rows = animator.jointRows;
-          const grip = k => rows[k]*0.17 + rows[k+1]*1.53 + rows[k+2]*0.27 + rows[k+3];
-          mx = grip(j*12); my = grip(j*12+4); mz = grip(j*12+8);
-        }
-      }
       // Aim direction in model space: character faces +Z at relYaw=0.
       let relYaw = (p.yaw || 0) - yaw; relYaw = Math.atan2(Math.sin(relYaw), Math.cos(relYaw));
       const pitch = (p.pitch || 0) + (window.CAVisuals.HeroGestures?.kick(p,heroId) || 0);
@@ -1318,6 +1323,10 @@
       let ux = up[0]-fz[0]*d, uy = up[1]-fz[1]*d, uz = up[2]-fz[2]*d;
       const ul = Math.hypot(ux,uy,uz)||1; ux/=ul; uy/=ul; uz/=ul;
       const rx0 = uy*fz[2]-uz*fz[1], ry0 = uz*fz[0]-ux*fz[2], rz0 = ux*fz[1]-uy*fz[0];
+      if (heroId === 'sister_sulfur') {
+        // Raise the receiver above the trigger palm in weapon space.
+        mx += ux*.055; my += uy*.055; mz += uz*.055;
+      }
       // model-space weapon matrix (grip at socket). Column-major 4x4.
       const wm = this._wm || (this._wm = new Float32Array(16));
       if (heroId === 'cobb_the_drowning') {
