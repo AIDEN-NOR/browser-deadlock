@@ -173,3 +173,18 @@ test('forward recovery releases the bending knee from ground lock on both sides'
     }
   }
 });
+
+test('Maestro banks into turns, releases both feet in flight and settles on stop', () => {
+  for (const fps of [30,60,120]) {
+    const l = new LocomotionController('maestro_noir');
+    const move = { vf:9, vs:0, maxSpeed:9.5 };
+    for(let i=0;i<fps;i++) l.update(1/fps,{...move,yaw:i*2/fps});
+    assert.ok(l.bank > .05 && l.bank <= .24);
+    l.update(1/fps,{...move,airborne:true,vy:6});
+    assert.ok(!l.stanceL && !l.stanceR);
+    l.update(1/fps,{...move,landTrigger:true,landLevel:'heavy'});
+    assert.ok(l.landDrop > .08);
+    run(l,2,{vf:0,vs:0,yaw:0},fps);
+    assert.ok(l.stanceL && l.stanceR && Math.abs(l.bank)<.001);
+  }
+});

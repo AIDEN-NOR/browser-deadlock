@@ -423,6 +423,49 @@
           }
           indices = new indices.constructor(keep);
         }
+        // The belt shares a material with both cuffs. Follow mesh connectivity
+        // instead of X position: the outer belt was pulled along by the wrists.
+        if (bakedPistol && prim === parts[1] && prim.joints && prim.weights && indices) {
+          const parent = Int32Array.from({ length: prim.vCount }, (_,i) => i);
+          const root = i => {
+            while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+            return i;
+          };
+          for (let k=0; k<indices.length; k+=3) {
+            const a = root(indices[k]);
+            parent[root(indices[k+1])] = a;
+            parent[root(indices[k+2])] = a;
+          }
+          const size = new Uint16Array(prim.vCount);
+          for (let i=0; i<prim.vCount; i++) size[root(i)]++;
+          const spine = asset.skin.joints.findIndex(n => asset.nodes[n].name === 'Spine');
+          if (spine >= 0) for (let i=0; i<prim.vCount; i++) {
+            if (size[root(i)] !== 735) continue;
+            prim.joints[4*i] = spine;
+            prim.weights.set([1,0,0,0],4*i);
+          }
+        }
+        // Blend the boot cuff around the measured ankle pivot. Leave coat,
+        // holster and toe vertices outside this band on their authored weights.
+        if (bakedPistol && prim === parts[2] && prim.joints && prim.weights) {
+          const names = asset.skin.joints.map(i => asset.nodes[i].name);
+          for (const side of ['L','R']) {
+            const shin = names.indexOf('Shin'+side), foot = names.indexOf('Foot_'+side);
+            if (shin < 0 || foot < 0) continue;
+            for (let i=0; i<prim.vCount; i++) {
+              const y = prim.pos[3*i+1], k = 4*i;
+              if (y < .045 || y > .175 || prim.pos[3*i+2] > .13) continue;
+              let total = 0;
+              for (let j=k; j<k+4; j++)
+                if (prim.joints[j] === shin || prim.joints[j] === foot) total += prim.weights[j];
+              if (total < .9999) continue;
+              const t = (y-.045)/.13, blend = t*t*(3-2*t);
+              prim.joints[k] = shin; prim.joints[k+1] = foot;
+              prim.weights[k] = blend; prim.weights[k+1] = 1-blend;
+              prim.weights[k+2] = prim.weights[k+3] = 0;
+            }
+          }
+        }
         // Sulfur's original rifle is skinned across both arms. Its material also
         // contains the boots, separated from the weapon by a gap in bind space.
         if (heroId === 'sister_sulfur' && prim === asset.primitives[2] &&
@@ -608,13 +651,19 @@
         const vx = tracked ? (x - prevX) / elapsed : 0;
         const vz = tracked ? (z - prevZ) / elapsed : 0;
         const actionPose = clip !== 'idle' && clip !== 'run' && clip !== 'shoot';
-        const aimW = (p.recoil > 0.05 || p.reloadTimer > 0) ? 1 : 0;
+        const aiming = (p.recoil > 0.05 || p.reloadTimer > 0) ? 1 : 0;
+        let aimW = aiming;
+        if (heroId === 'maestro_noir') {
+          const target = game.mouseDown || p.recoil > .05 ? 1 : 0;
+          const previous = tracked || elapsed === 0 ? (entry.aimBlend ?? target) : target;
+          aimW = entry.aimBlend = previous + (target-previous)*(1-Math.exp(-(target ? 34 : 8)*dt));
+        }
         const dashX = p.dashDir ? p.dashDir[0] : 0, dashZ = p.dashDir ? p.dashDir[1] : 0;
         const locoIn = {
           vf: vx * fx + vz * fz,
           vs: vx * rx + vz * rz,
           yaw,
-          distance: speed * dt,
+          distance: speed * (heroId === 'maestro_noir' && tracked ? elapsed : dt),
           maxSpeed: (game.getHeroData() && game.getHeroData().stats.moveSpeed) || 9.5,
           airborne: airborneNow,
           vy: p.vy,
@@ -762,6 +811,7 @@
           zip: p.onZipline, ladder: p.onLadder, debug: window.CAVisuals.__ikDebug === true,
           stanceL: lc ? lc.stanceL : undefined, stanceR: lc ? lc.stanceR : undefined,
           footRollL: lc ? lc.footRollL : 0, footRollR: lc ? lc.footRollR : 0,
+          releaseRate: heroId === 'maestro_noir' ? 32 : 10,
           kneeSpread: heroId === 'cobb_the_drowning' ? 0.28 : 0.18,
         });
         if (res) {
@@ -787,7 +837,7 @@
             let relYaw = (p.yaw || 0) - yaw; relYaw = Math.atan2(Math.sin(relYaw), Math.cos(relYaw));
             const pitch = p.pitch || 0;
             const aimDir = [ Math.sin(relYaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(relYaw) * Math.cos(pitch) ];
-            const shoulderR = animator.nodeWorldPos('Clavicle_R');   // model space
+            const shoulderR = animator.nodeWorldPos(heroId === 'maestro_noir' ? 'ArmR' : 'Clavicle_R');
             const shoulderL = animator.nodeWorldPos('Clavicle_L');
             if (shoulderR && shoulderL) {
               // Real bone lengths from the actual skeleton (Phase 7D pivot fix makes these true).
@@ -799,14 +849,16 @@
               const info = window.CAVisuals.Weapons.CANON ? window.CAVisuals.Weapons.CANON[entry.weaponKind] : null;
               // ---- MAESTRO: one-handed gunslinger aim. Full arm reach toward aim, slight bend.
               if (heroId === 'maestro_noir') {
-                const reach = entry._armLen * 0.90;
+                const aim = Math.max(entry.aimBlend || 0, p.recoil || 0);
+                const carry = Math.min(1, lc?.speed || 0)*(1-aim);
+                const reach = entry._armLen * (.87 + .07*aim - .23*carry) - .042*(p.recoil || 0);
                 const tgtR = [
                   shoulderR[0] + aimDir[0]*reach,
-                  shoulderR[1] + aimDir[1]*reach - 0.10,
+                  shoulderR[1] + aimDir[1]*reach - .09 - .17*carry + .07*aim,
                   shoulderR[2] + aimDir[2]*reach,
                 ];
                 const poleR = [0.55, -0.35, -0.45];
-                let armW = 0.8;
+                let armW = .76 + .2*aim;
                 if (entry._abilityRes?.armIKScale !== undefined) armW *= entry._abilityRes.armIKScale;
                 if (entry._combatRes?.armIKScale !== undefined) armW *= entry._combatRes.armIKScale;
                 if (p.hp <= 0) armW = 0;

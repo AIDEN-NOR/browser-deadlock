@@ -245,8 +245,8 @@
       const nearR = (this._footR[1] - gR.y) < 0.10;
       const inStanceL = inp.stanceL !== undefined ? inp.stanceL : nearL;
       const inStanceR = inp.stanceR !== undefined ? inp.stanceR : nearR;
-      this.lockL.update(dt, inStanceL && gL.valid && reachL, this._footL, gL.y, reachL && gL.valid, 10);
-      this.lockR.update(dt, inStanceR && gR.valid && reachR, this._footR, gR.y, reachR && gR.valid, 10);
+      this.lockL.update(dt, inStanceL && gL.valid && reachL, this._footL, gL.y, reachL && gL.valid, inp.releaseRate || 10);
+      this.lockR.update(dt, inStanceR && gR.valid && reachR, this._footR, gR.y, reachR && gR.valid, inp.releaseRate || 10);
       // target Y is the ground; horizontal lerped toward anchor during stance to reduce sliding
       const tL = this._tgtL, tR = this._tgtR;
       tL[0] = this._footL[0]*(1-this.lockL.weight) + (this.lockL.hasAnchor?this.lockL.anchor[0]:this._footL[0])*this.lockL.weight;

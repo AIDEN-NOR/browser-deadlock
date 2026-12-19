@@ -2000,7 +2000,13 @@ class DeadlockGame {
       const l = Math.hypot(mx, mz);
       const marchBoost = this.storms.some(st => st.kind === 'maestro_march' && Math.hypot(p.x - st.x, p.z - st.z) <= st.radius) ? 1.25 : 1.0;
       const speed = (p.moveSpeed * marchBoost) / Math.max(1, l);
-      const blend = 1 - Math.exp(-(p.y > 0 ? 6 : 24) * dt);
+      // Maestro accelerates into a stride, brakes firmly and carries momentum in air.
+      let response = p.y > 0 ? 6 : 24;
+      if (this.selectedHeroId === 'maestro_noir') {
+        const reversing = mx*p.vx + mz*p.vz < 0;
+        response = Math.abs(p.vy) > .01 ? 4.8 : !l ? 21 : reversing ? 17 : 13;
+      }
+      const blend = 1 - Math.exp(-response * dt);
       p.vx += (mx * speed - p.vx) * blend;
       p.vz += (mz * speed - p.vz) * blend;
       p.x += p.vx * dt;

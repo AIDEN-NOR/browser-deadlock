@@ -22,6 +22,7 @@
     constructor(heroId) {
       this.style = STYLE[heroId] || STYLE.maestro_noir;
       this.phase = 0;
+      this.bank = this.bankVelocity = this.groundBlend = 0;
       this.t = 0;
       this.forward = 1; this.side = 0;
       this.speed = 0; this.vf = 0; this.vs = 0; this.prevVf = 0; this.prevVs = 0;
@@ -97,7 +98,9 @@
       }
       if (moving) this.phase += (travel / Math.max(0.3, strideLen)) * 2 * PI * (vf < -0.25 ? -1 : 1);
       const ph = this.phase;
-      const A = moving ? clamp(this.speed, 0, 1.25) : 0;
+      const maestro = s === STYLE.maestro_noir;
+      this.groundBlend = step(this.groundBlend, grounded ? 1 : 0, 18, dt);
+      const A = maestro ? (this.speed < .001 ? 0 : Math.min(1.08,this.speed)*this.groundBlend) : moving ? clamp(this.speed, 0, 1.25) : 0;
       const left = Math.sin(ph), right = Math.sin(ph + PI);
       const back = this.vf < -0.25 ? clamp(-this.vf / cap, 0, 1) : 0;
       const lat = clamp(this.vs / cap, -1, 1);
@@ -245,6 +248,52 @@
       this.stancePhaseL = moving ? clamp((1-left)*.5, 0, 1) : 0;
       this.stancePhaseR = moving ? clamp((1-right)*.5, 0, 1) : 0;
       this.footRollL = (rollL * fr) * A; this.footRollR = (rollR * fr) * A;
+      if (maestro) {
+        // Critically damped roll response to lateral acceleration and turning.
+        const target = clamp(.012*this.accelS + .047*this.turnVel*A, -.24, .24);
+        const delta = this.bank-target, decay = Math.exp(-14*dt);
+        const rate = this.bankVelocity + 14*delta;
+        this.bank = target + (delta+rate*dt)*decay;
+        this.bankVelocity = (this.bankVelocity-14*rate*dt)*decay;
+        const run = clamp((this.speed-.32)/.64,0,1);
+        const drive = A*run;
+        const dir = vf < -.25 ? -1 : 1;
+        const support = sweep*dir;
+        // Walk has double support, running has a short flight interval.
+        const contact = .12-.47*run;
+        this.stanceL = grounded && (!moving || support < contact);
+        this.stanceR = grounded && (!moving || -support < contact);
+        this.stancePhaseL = this.stanceL ? (1-left*dir)*.5 : 0;
+        this.stancePhaseR = this.stanceR ? (1+left*dir)*.5 : 0;
+        const load = Math.cos(2*ph)*A;
+        this.bounce = -.024*load - .012*A - .035*this.brake*this.groundBlend;
+        O.Root[2] += .055*support*A;
+        O.Root[1] += .085*left*A*this.forward;
+        O.Spine[2] += this.bank*.62 - .03*support*A;
+        O.Chest[2] += this.bank*.38;
+        O.Chest[1] -= .115*left*A*(1-.65*aimW);
+        O.Head[2] -= .76*this.bank;
+        O.Spine[0] += .065*drive*this.forward - .14*this.brake;
+        O.Head[0] -= .05*drive;
+        // Fold the trailing leg, then open the knee ahead of heel contact.
+        const recover = support * drive;
+        O.ThighL[0] -= (.16*left*drive + .12*Math.max(0,recover))*this.forward;
+        O.ThighR[0] -= (-.16*left*drive + .12*Math.max(0,-recover))*this.forward;
+        O.ShinL[0] += .22*Math.max(0,recover);
+        O.ShinR[0] += .22*Math.max(0,-recover);
+        if (dir < 0) {
+          const swap = flex*A*(liftR-liftL);
+          O.ShinL[0] += swap; O.ShinR[0] -= swap;
+          O.ThighL[0] += .46*A*sweep*this.forward;
+          O.ThighR[0] -= .46*A*sweep*this.forward;
+        }
+        // Split jump and keep the weapon arm steady during aimed movement.
+        const split = .24*jk*clamp(vy/6,-1,1);
+        O.ThighL[0] -= split; O.ThighR[0] += split;
+        O.ShinL[0] += .18*jk;
+        O.ArmL[0] += .22*left*drive*(1-aimW);
+        O.Forearm_L[0] -= .52*drive*(1-aimW);
+      }
       return O;
     }
   }
