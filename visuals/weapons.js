@@ -129,14 +129,25 @@
     },
     // Cobb — heavy rusted sea-anchor / hooked harpoon-axe for close-quarters melee combat
     revolver_harpoon(b) {
-      b.tube([0, -0.02, -0.28], [0, 0.0, 0.72], 0.036, 0.032, RUST, { sides: 8, m: MAT.rust }); // heavy iron haft
-      b.box(0, -0.02, -0.28, 0.09, 0.09, 0.09, [0.22, 0.20, 0.20], { m: MAT.metal }); // pommel counterweight
-      b.box(0, 0.0, 0.62, 0.045, 0.34, 0.14, [0.42, 0.44, 0.48], { m: MAT.metal }); // anchor cross-blade
-      b.box(0, 0.18, 0.56, 0.035, 0.16, 0.12, [0.58, 0.62, 0.68], { rot: [0.45, 0, 0], m: MAT.metal }); // upper fluke hook
-      b.box(0, -0.18, 0.56, 0.035, 0.16, 0.12, [0.58, 0.62, 0.68], { rot: [-0.45, 0, 0], m: MAT.metal }); // lower fluke hook
-      b.tube([0, 0.0, 0.68], [0, 0.0, 0.92], 0.042, 0.004, [0.62, 0.66, 0.72], { sides: 6, m: MAT.metal }); // harpoon spike tip
-      for (let k=0;k<4;k++) b.ring(0, 0.0, 0.14 + k*0.11, 0.055, 0.013, [0.35,0.28,0.22], 'z', { segs: 8, sides: 4, m: MAT.rust }); // rusted chain wraps
-      b.ball(0, 0.0, 0.62, 0.042, 0.042, 0.042, [0.28, 1.35, 1.4], { seg: 5, g: 0.95 }); // abyssal rune core
+      const patina = [.09,.39,.39], edge = [.47,.68,.69], glow = [.16,1.4,1.35];
+      const iron = { sides: 10, m: MAT.metal };
+      b.tube([0,0,-.31],[0,0,.76],.041,.055,GM,iron);
+      b.ring(0,0,-.37,.078,.021,BR,'x',{segs:16,sides:6,m:MAT.brass});
+      const stock = y => [.8*y,.6*y,.23];
+      b.tube(stock(-.21),stock(.21),.038,.038,patina,iron);
+      for (const z of [-.29,-.15,.12,.19,.27,.54,.59])
+        b.ring(0,0,z,.052,.013,BR,'z',{segs:12,sides:5,m:MAT.brass});
+      for (const sign of [-1,1]) {
+        const at = (y,z) => [.8*sign*y,.6*sign*y,z];
+        b.ball(...at(.21,.23),.048,.05,.05,RUST,{seg:6,m:MAT.rust});
+        b.tube(at(0,.745),at(.195,.714),.087,.069,patina,iron);
+        b.tube(at(.186,.718),at(.315,.61),.072,.055,patina,iron);
+        b.tube(at(.306,.632),at(.385,.41),.083,.004,edge,iron);
+        b.tube(at(.31,.625),at(.23,.48),.063,.005,edge,iron);
+        b.ball(sign*.054,-sign*.072,.737,.022,.053,.053,glow,{seg:6,g:.91});
+      }
+      b.ball(0,0,.737,.093,.093,.093,BR,{seg:8,m:MAT.brass});
+      b.tube([0,0,.74],[0,0,.92],.079,.004,edge,iron);
     },
     // Allied marshal creep — brass carbine with glowing teal sight-lantern (barrel along +Z)
     carbine_ally(b) {
