@@ -94,6 +94,9 @@
         const carry=kind===4?0:.78/dt;
         s.vx=vx+dx*carry;s.vy=vy;s.vz=vz+dz*carry;
       };
+      if(dash && ground===0 && g.road?.scarred(x,z)){
+        for(let i=0;i<4;i++)emit(0,[.48,.39,.33],.56,.52,.52,rand()*2,.8+Math.random(),rand()*2);
+      }
       const c=colors[h],rand=()=>Math.random()-.5;
       for(let j=0;j<3;j++)
         emit(0,c[0],.48+Math.random()*.38,.55+j*.09,h===0?.58:.34,rand()*.65,.75+Math.random()*.7,rand()*.65);

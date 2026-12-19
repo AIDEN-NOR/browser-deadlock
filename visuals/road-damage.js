@@ -42,6 +42,29 @@ class RoadDamage {
     return this.color[4*i+3]>.35;
   }
 
+  // Material channel Y stores permanent scorch intensity, independent of trip hazards.
+  stain(x,z,radius) {
+    if (!(radius>0) || Math.abs(x)>=12 || z>66 || z< -88) return;
+    if (!this.pos) this.init();
+    const cx=(x+12)*3, cz=(z+105)*3, r=radius*3;
+    for(let j=Math.ceil(cz-r);j<=cz+r;j++) {
+      if(j<51 || j>513) continue;
+      for(let k=Math.max(1,Math.ceil(cx-r));k<=Math.min(71,cx+r);k++){
+        const d=Math.hypot(j-cz,k-cx)/r;
+        if(d>=1 || Math.hypot(k/3-12,j/3-23)<5.5) continue;
+        const i=2*(j*RoadDamage.width+k)+1;
+        const strength=Math.min(1,(1-d)*3);
+        if(this.mat[i]<strength){this.mat[i]=strength;this.dirty=true;}
+      }
+    }
+  }
+
+  scarred(x,z) {
+    if(!this.mat || Math.abs(x)>=12 || Math.abs(z)>=105)return false;
+    const i=Math.round((z+105)*3)*RoadDamage.width+Math.round((x+12)*3);
+    return this.mat[2*i+1]>.3 || this.broken(x,z);
+  }
+
   impact(x,z,radius,time,tint) {
     if (z>66 || z< -88 || Math.hypot(x,z+82)<5.5) return false;
     if (!this.pos) this.init();
@@ -59,7 +82,7 @@ class RoadDamage {
       const rim=Math.max(0,1-Math.abs(d-.77)*6);
       const y=-.29*Math.max(0,1-d*d*1.9)+rim*(.06+Math.random()*.17);
       const old=this.pos[i*3+1];
-      this.pos[i*3+1]=Math.max(-.33,Math.min(0,old)+y+weight*(Math.random()-.5)*.084);
+      this.pos[i*3+1]=Math.max(-.33,Math.min(old<0?old:Infinity,Math.min(0,old)+y+weight*(Math.random()-.5)*.084));
       this.color.set(tint,i*4);
       this.color[i*4+3]=Math.max(this.color[i*4+3],weight);
       this.mat[i*2]=time;
@@ -86,12 +109,12 @@ class RoadDamage {
     if (this.dirty) {
       // Collapse intact strips into long quads. Rebuild only on successful casts.
       const indices=[], w=RoadDamage.width;
+      const marked=i=>this.color[4*i+3] || this.mat[2*i+1];
       for (let j=0;j<RoadDamage.rows-1;j++) {
         let start=0;
         for (let k=1;k<w;k++) {
           const i=j*w+k;
-          if (k<w-1 && !this.color[4*i+3] && !this.color[4*(i+w)+3] &&
-              !this.color[4*(i-1)+3] && !this.color[4*(i+w-1)+3]) continue;
+          if (k<w-1 && !marked(i) && !marked(i+w) && !marked(i-1) && !marked(i+w-1)) continue;
           const a=j*w+start;
           indices.push(a,a+w,i,i,a+w,i+w);
           start=k;
@@ -107,7 +130,7 @@ class RoadDamage {
           pos.push(this.pos[3*i],this.pos[3*i+1],this.pos[3*i+2]);
           norm.push(this.norm[3*i],this.norm[3*i+1],this.norm[3*i+2]);
           color.push(this.color[4*i],this.color[4*i+1],this.color[4*i+2],this.color[4*i+3]);
-          mat.push(this.mat[2*i],0);
+          mat.push(this.mat[2*i],this.mat[2*i+1]);
         }
         indices[k]=remap.get(i);
       }

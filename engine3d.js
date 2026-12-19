@@ -342,6 +342,11 @@ class CursedApple3D {
             windowGlow = mix(windowGlow, vCol.rgb*crack*heat*1.85,vCol.a);
             rough = mix(rough,0.95,vCol.a);
           }
+          if (vMat.y > 0.001) {
+            float ash = smoothstep(0.06,0.92,vMat.y + (valueNoise(vWorldPos.xz*6.0)-0.5)*0.32);
+            base *= 1.0-0.64*ash;
+            rough = mix(rough,0.98,ash);
+          }
         }
         // Material 3: Carved Occult Art-Deco Stone Arches & Pillars
         else if (uMatType == 3) {

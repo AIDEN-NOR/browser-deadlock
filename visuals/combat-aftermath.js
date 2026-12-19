@@ -161,6 +161,7 @@
 
     addPyroScorch(x, z, radius = 2.6) {
       const d = this._allocDecal();
+      this.game.road?.stain(x,z,radius);
       d.kind = 'pyro';
       d.x = x; d.y = 0.022; d.z = z;
       d.nx = 0; d.ny = 1; d.nz = 0;
@@ -183,6 +184,7 @@
 
     addLightningChar(x, z, radius = 1.65) {
       const d = this._allocDecal();
+      this.game.road?.stain(x,z,radius);
       d.kind = 'lightning';
       d.x = x; d.y = 0.024; d.z = z;
       d.nx = 0; d.ny = 1; d.nz = 0;

@@ -582,3 +582,17 @@ test('Phase5: fire + notifyHit + getMuzzlePos run safely under headless game', (
   g.notifyHit('kill');
   if (g.combatFeel) assert.equal(g.combatFeel.hitMarker.type, 'kill');
 });
+
+test('Scars survive overlapping impacts until reset without turning soot into a trip hazard',()=>{
+  const g=match(),r=g.road;
+  r.stain(0,0,2);
+  assert.ok(r.scarred(0,0));
+  assert.equal(r.broken(0,0),false);
+  r.impact(0,0,4,10,[1,.5,.1]);
+  const depth=r.height(0,0);
+  r.impact(3,0,4,900,[1,.5,.1]);
+  assert.ok(r.height(0,0)<=depth);
+  assert.ok(r.broken(0,0));
+  g.resetMatch();
+  assert.equal(g.road.scarred(0,0),false);
+});
