@@ -334,6 +334,7 @@
         }
 
         primitives.push({
+          meshName: mesh.name,
           pos, norm, uv, joints, weights, indices, vCount,
           skinned: Boolean(joints && weights),
           baseColorFactor: pbr.baseColorFactor || [1, 1, 1, 1],

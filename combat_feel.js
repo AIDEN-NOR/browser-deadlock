@@ -173,6 +173,7 @@ class CursedAppleCombatFeel {
     if (this.meleeCd > 0 || g.shopOpen || g.victory) return false;
     if (p.onZipline) return false;
 
+    if(g.selectedHeroId==='ren') window.Ren.effect(g,'A');
     this.meleeCd = this.meleeMaxCd * (p.cdMult || 1);
     this.meleeSwing = 0.26;
     // Combo step advances within the window.

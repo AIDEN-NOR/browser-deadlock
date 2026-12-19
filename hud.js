@@ -41,7 +41,10 @@ const BattleHUD = (() => {
       poly(c,[-16,-12,0,-23,16,-12,13,9,0,19,-13,9],noir||medic?'#cf916a':'#151b2d',ink);
       poly(c,[0,-17,13,-7,11,8,0,15],noir||medic?'#945842':'#343949');
       poly(c,[-19,-4,-15,-19,0,-25,15,-19,19,-4,0,0],armor,ink);
-      if(noir){
+      if(id==='ren'){
+        for(const s of [-1,1])poly(c,[0,-11,s*19,-18,s*24,-27,s*21,-12,0,-6],gold);
+        poly(c,[-14,6,0,9,14,6,0,21],'#ce2944');diamond(c,0,-10,5,ivory);
+      }else if(noir){
         poly(c,[-16,-9,-14,-23,0,-19,14,-23,16,-9,29,-5,0,1,-29,-5],'#181626');
         poly(c,[-16,-12,16,-12,16,-8,-16,-8],gold);
         poly(c,[-11,10,0,5,11,10,0,9],ink);
@@ -127,7 +130,7 @@ const BattleHUD = (() => {
 
   function abilities(c,g,hero) {
     const p=g.player;
-    const durations=g.selectedHeroId==='sister_sulfur'?[5.2,7.5]:g.selectedHeroId==='cobb_the_drowning'?[5.8,6.8]:[5.5,7];
+    const durations=g.selectedHeroId==='ren'?[5,8]:g.selectedHeroId==='sister_sulfur'?[5.2,7.5]:g.selectedHeroId==='cobb_the_drowning'?[5.8,6.8]:[5.5,7];
     for(const [i,key] of ['Q','E','R','X'].entries()){
       const melee=i===3, ab=melee?{name:'УДАР',color:mint}:hero.abilities[key];
       const ready=melee||g.isAbilityUnlocked(key);
@@ -164,8 +167,8 @@ const BattleHUD = (() => {
       c.restore();
     }
     plate(c,1286,939,154,83,ink,'#ac956e');
-    if (g.selectedHeroId === 'cobb_the_drowning') {
-      label(c,'⚓',1363,973,36,p.meleeEmpower>0?'#63ffe1':gold);
+    if (g.selectedHeroId === 'cobb_the_drowning' || g.selectedHeroId==='ren') {
+      label(c,g.selectedHeroId==='ren'?'⚔':'⚓',1363,973,36,p.meleeEmpower>0?'#63ffe1':gold);
       label(c,p.meleeEmpower>0?'УСИЛЕННЫЙ':'БЛИЖНИЙ БОЙ',1363,1006,14,p.meleeEmpower>0?'#63ffe1':ivory);
     } else {
       label(c,p.reloadTimer>0?'•••':p.ammo,1333,973,40,p.ammo?gold:red);

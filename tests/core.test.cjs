@@ -7,7 +7,7 @@ function match(hero) {
   const events = {};
   const window = {addEventListener(key, fn) { events[key] = fn; }};
   const scope = vm.createContext(Object.assign(window, {window, document:window, CursedApple3D: class {}}));
-  for (const file of ['lore_data.js','progression.js','visuals/road-damage.js','visuals/destructible-glass.js','visuals/interiors.js','visuals/cover-system.js','game.js']) vm.runInContext(fs.readFileSync(file,'utf8'), scope);
+  for (const file of ['lore_data.js','visuals/ren.js','progression.js','visuals/road-damage.js','visuals/destructible-glass.js','visuals/interiors.js','visuals/cover-system.js','game.js']) vm.runInContext(fs.readFileSync(file,'utf8'), scope);
   const audio = new Proxy({}, {get: () => () => {}});
   const g = new window.DeadlockGame(window, {getContext() {}}, audio);
   g.host = window;
@@ -649,4 +649,37 @@ test('Zipline follows both bends and releases riders in either direction', () =>
     assert.ok(Math.max(...xs)>3 && Math.min(...xs)<-3);
     assert.ok(!p.onZipline && dir*p.z>=64);
   }
+});
+
+test('Ren uses a katana, spends guard once and respects unlocks and cooldowns', () => {
+  const g=match('ren'), p=g.player;
+  assert.ok(g.isMeleeHero());
+  assert.equal(g.castChainLightning(),false);
+  assert.equal(g.castOccultStorm(),false);
+  p.level=2;
+  assert.ok(g.castChainLightning());
+  assert.ok(p.ward>0 && p.meleeEmpower>0);
+  assert.equal(g.castChainLightning(),false);
+  assert.ok(g.fireRevolver());
+  assert.equal(p.meleeEmpower,0);
+  assert.equal(p.ammo,p.maxAmmo);
+  assert.equal(g.fireRevolver(),false);
+});
+
+test('Ren cuts forward with Q and surrounds himself with R, ignoring allies', () => {
+  const g=match('ren'), p=g.player;
+  p.level=5;
+  const target=(z,team=-1)=>({x:p.x,z:p.z+z,hp:500,team});
+  const front=target(3),back=target(-3),friend=target(1,1);
+  g.creeps=[front,back,friend,target(20)];
+  g.damageCreep=(c,d)=>{ c.hp-=d; };
+  assert.ok(g.castPyromancy());
+  assert.equal(g.castPyromancy(),false);
+  assert.ok(front.hp<500);
+  assert.equal(back.hp,500);
+  assert.ok(g.castOccultStorm());
+  assert.equal(g.castOccultStorm(),false);
+  assert.ok(back.hp<500 && back.slowTimer>0);
+  assert.equal(friend.hp,500);
+  assert.equal(g.creeps[3].hp,500);
 });

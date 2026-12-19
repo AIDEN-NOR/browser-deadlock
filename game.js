@@ -884,7 +884,7 @@ class DeadlockGame {
   }
 
   isMeleeHero() {
-    return this.selectedHeroId === 'cobb_the_drowning';
+    return this.selectedHeroId === 'cobb_the_drowning' || this.selectedHeroId === 'ren';
   }
 
   getCreepMuzzlePos(c, target = null) {
@@ -914,7 +914,7 @@ class DeadlockGame {
     this.audio.playReload();
   }
 
-  swingCobbWeapon(aimPointOverride = null) {
+  swingMeleeWeapon(aimPointOverride = null) {
     const p = this.player;
     if (p.fireCooldown > 0) return false;
     const tempoMult = p.tempoTimer > 0 ? 1.28 : 1.0;
@@ -948,11 +948,12 @@ class DeadlockGame {
     const baseDmg = p.bulletDmg * 1.45 * (p.ownedItems.has('w1') ? 1.20 : 1.0) * (p.ownedItems.has('w3') ? 1.15 : 1.0);
     const dmg = Math.round(baseDmg * empowerMult);
 
-    this.spawnBurstParticles(p.x + fx * 1.8, p.y + 1.25, p.z + fz * 1.8, empowered ? [0.35, 1.0, 0.95] : [0.55, 0.88, 0.95], empowered ? 22 : 12, empowered ? 8.5 : 5.5, 0.22);
-    if (this.abilityVfx?.spawnCobbCleave) {
+    if (this.selectedHeroId!=='ren') this.spawnBurstParticles(p.x + fx * 1.8, p.y + 1.25, p.z + fz * 1.8, empowered ? [0.35, 1.0, 0.95] : [0.55, 0.88, 0.95], empowered ? 22 : 12, empowered ? 8.5 : 5.5, 0.22);
+    if (this.selectedHeroId==='ren') window.Ren.effect(this,'A');
+    else if (this.abilityVfx?.spawnCobbCleave) {
       this.abilityVfx.spawnCobbCleave(p.x, p.y, p.z, swingYaw, range * (empowered ? 0.95 : 0.72));
     }
-    if (this.combatVfx) {
+    if (this.combatVfx && this.selectedHeroId!=='ren') {
       this.combatVfx.slash(p.x + fx * 1.6, p.y + 1.0, p.z + fz * 1.6, swingYaw, this.selectedHeroId, empowered);
     }
 
@@ -976,7 +977,7 @@ class DeadlockGame {
       const dot = (vx * fx + vz * fz) / dist;
       if (dist <= range && (dist < 1.8 || dot > arcCos)) {
         hitCount++;
-        this.damageCreep(c, dmg, false, empowered ? '⚓⚡ ' : '⚓ ');
+        this.damageCreep(c, dmg, false, this.selectedHeroId==='ren' ? '⚔ ' : empowered ? '⚓⚡ ' : '⚓ ');
         const kb = empowered ? 2.4 : 1.1;
         c.x = Math.max(-10.5, Math.min(10.5, c.x + (vx / dist) * kb));
         c.z = Math.max(-72, Math.min(72, c.z + (vz / dist) * kb));
@@ -1016,7 +1017,7 @@ class DeadlockGame {
   }
 
   fireRevolver(aimPointOverride = null) {
-    if (this.isMeleeHero()) return this.swingCobbWeapon(aimPointOverride);
+    if (this.isMeleeHero()) return this.swingMeleeWeapon(aimPointOverride);
     const p = this.player;
     if (p.reloadTimer > 0 || p.fireCooldown > 0) return false;
     if (p.ammo <= 0) {
@@ -1651,6 +1652,7 @@ class DeadlockGame {
   castPyromancy() {
     const p = this.player;
     if (p.qCd > 0) return false;
+    if(this.selectedHeroId==='ren')return window.Ren.cast(this,'Q');
     const muzzle = this.getMuzzlePos();
     const baseYaw = p.yaw;
     const fx = Math.sin(baseYaw), fz = Math.cos(baseYaw);
@@ -1838,6 +1840,7 @@ class DeadlockGame {
   castChainLightning() {
     const p = this.player;
     if (!this.isAbilityUnlocked('E') || p.eCd > 0) return false;
+    if(this.selectedHeroId==='ren')return window.Ren.cast(this,'E');
     const eDmgMult = p.ownedItems.has('w2') ? 1.30 : 1.0;
     const eRangeMult = p.ownedItems.has('s2') ? 1.40 : 1.0;
 
@@ -1988,6 +1991,7 @@ class DeadlockGame {
     const p = this.player;
     if (!this.isAbilityUnlocked('R') || p.rCd > 0) return false;
     p.rCd = 16.0 * p.cdMult * (1 - .06*this.progress.ranks[2]);
+    if(this.selectedHeroId==='ren')return window.Ren.cast(this,'R');
     // Cobb's ult is a point-blank ground SLAM centered on his own position (brawling arena),
     // not a distant ranged storm. Other heroes keep their forward-offset placement.
     const isCobb = this.selectedHeroId === 'cobb_the_drowning';
@@ -4148,7 +4152,16 @@ class DeadlockGame {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    if (iconId === 'maestro_noir_Q') {
+    if (iconId.startsWith('ren_')) {
+      ctx.strokeStyle=col; ctx.lineWidth=2.4;
+      if(iconId.endsWith('R')){
+        for(let i=0;i<6;i++){ctx.rotate(Math.PI/3);ctx.beginPath();ctx.ellipse(0,-10,4,9,.4,0,Math.PI*2);ctx.stroke();}
+      }else if(iconId.endsWith('E')){
+        ctx.beginPath();ctx.arc(0,0,16,-1,4.2);ctx.arc(7,-2,14,2.95,-1.47,true);ctx.stroke();
+      }else{
+        ctx.beginPath();ctx.moveTo(-16,14);ctx.quadraticCurveTo(8,3,16,-17);ctx.quadraticCurveTo(8,7,-16,14);ctx.stroke();
+      }
+    } else if (iconId === 'maestro_noir_Q') {
       // Brass trombone bell + 3 radiating fiery acoustic sound-waves
       ctx.beginPath();
       ctx.moveTo(-18, 5); ctx.lineTo(-4, 0); ctx.lineTo(3, -11); ctx.lineTo(3, 11); ctx.lineTo(-4, 0);

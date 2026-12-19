@@ -12,6 +12,7 @@
   const STYLE_TAG = {
     maestro_noir: '✦ РЕВОЛЬВЕР',
     sister_sulfur: '✦ СЫВОРОТКА',
+    ren: '⚔ КАТАНА',
     cobb_the_drowning: '⚓ БЛИЖНИЙ БОЙ',
   };
 
@@ -266,6 +267,7 @@
     }
 
     previewAbility(key) {
+      if(this.game.selectedHeroId==='ren')return window.Ren.effect(this.game,key);
       this.game.visuals?.notifyAbility?.(key);
     }
 

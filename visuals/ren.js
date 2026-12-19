@@ -1,0 +1,141 @@
+// Ren — rigid lamellar pieces share a rest pose in game coordinates.
+// Animate around anatomical pivots so plates and blade never stretch.
+(() => {
+  const ID='ren', PI=Math.PI, {sin,cos}=Math;
+  const models=new WeakMap();
+  async function load(r) {
+    const response=await fetch('assets/heroes/ren.glb?v=1');
+    if(!response.ok) throw Error(response.statusText);
+    const asset=await window.CursedAppleGLTF.parseGLB(await response.arrayBuffer());
+    const parts={};
+    for(const p of asset.primitives) {
+      const b=parts[p.meshName] ||= {v:[],n:[],c:[],m:[],i:[]};
+      const off=b.v.length/3, [red,g,blue]=p.baseColorFactor;
+      for(let j=0;j<p.vCount;j++){
+        b.c.push(red,g,blue,red>.95 ? 0.86:g>.85 ? 0.4:red>.8 ? 0.14:0);
+        b.m.push(p.metallicFactor,p.roughnessFactor);
+      }
+      b.v.push(...p.pos); b.n.push(...p.norm);
+      for(const i of p.indices)b.i.push(i+off);
+    }
+    for(const [k,b] of Object.entries(parts)) parts[k]=r.createBatchMesh(b.v,b.n,b.c,b.m,b.i);
+    parts.transforms=Array.from({length:17},()=>new Float32Array(16));
+    return parts;
+  }
+  function draw(r,g,x,y,z,yaw) {
+    const main=g.renderer;
+    if(!models.has(main)){
+      models.set(main,null);
+      load(main).then(m=>models.set(main,m)).catch(e=>console.warn('Ren GLB',e));
+    }
+    const parts=models.get(main);
+    if(!parts)return false;
+    const p=g.player,t=g.time, zip=p.onZipline, slide=p.slideTimer>0;
+    const dt=Math.max(0,Math.min(.08,t-(p.renTime??t)));
+    p.renTime=t;
+    const speed=Math.hypot(p.vx,p.vz), run=zip||slide?0:Math.min(1,speed/7);
+    const dir=(p.vz*cos(yaw)+p.vx*sin(yaw))<0?-1:1;
+    const strafe=(p.vx*cos(yaw)-p.vz*sin(yaw))/Math.max(speed,1);
+    const cycle=p.renCycle=(p.renCycle||0)+dt*Math.min(17,speed*1.65)*dir;
+    const action=p.renAction, u=action?Math.min(1,Math.max(0,(t-action.time)/action.life)):1;
+    const weight=sin(PI*u), spin=action?.key==='R'?2*PI*u*u*(3-2*u):0;
+    const guard=action?.key==='E'?weight:0;
+    const swing=weight-guard, cut=(action?.side||1)*swing*Math.sin((u-.38)*PI*1.7);
+    const air=zip?0:Math.min(1,Math.abs(p.vy)/4);
+    const bow=p.gesture?sin(PI*Math.min(1,(t-p.gesture.start)/2.35))**2:0;
+    const lift=zip ? 0.12:slide?-.47:Math.abs(cos(cycle))*.083*run-.048*run-.068*weight;
+    const M=window.CursedApple3D, unit=[1,1,1];
+    let next=0;
+    const root=parts.transforms[next++];
+    M.mat4TRS(root,[x,y+lift,z],0,yaw+spin,0,unit);
+    function joint(name,parent,a,b,c,rx,ry=0,rz=0){
+      const out=parts.transforms[next++];
+      M.mat4TRS(out,[a,b,c],rx,ry,rz,unit);
+      for(let i=0;i<3;i++)out[12+i]-=a*out[i]+b*out[i+4]+c*out[i+8];
+      M.mat4Mul(out,parent,out);
+      r.drawBatchMesh(parts[name],out);
+      return out;
+    }
+    const twist=.17*run*sin(cycle)+.66*cut+.08*sin(t*1.8);
+    const chest=joint('chest',root,0,1.04,0,.45*bow+.19*run+.11*swing+.025*sin(3*t)-.22*slide,twist);
+    joint('helm',chest,0,1.6,0,bow*.2-.14*run+.026*cos(t*2),-.78*twist);
+    for(const s of [-1,1]){
+      const L=s<0?'R':'L', step=sin(cycle)*s*run;
+      const bend=zip ? 0.85+s*.34:slide ? 0.38:air*(.71+s*.31)+run*(.31+.82*Math.max(0,s*cos(cycle)*dir))+.14*weight;
+      const thigh=zip?-.42:slide?-1.27:-.28*air-.67*step*(1-.65*Math.abs(strafe))-.49*bend;
+      const hip=joint('hip'+L,root,s*.133,.993,0,thigh,0,.045*s+step*strafe*.49);
+      const knee=joint('knee'+L,hip,s*.133,.508,0,bend);
+      joint('foot'+L,knee,s*.133,.124,0,-thigh-bend+.32*bend);
+      joint('tail'+L,chest,0,1.56,-.174,-.97+.78*run+.12*sin(5*t+s),.37*s+.18*sin(3*t),0);
+      const sword=s<0, hook=zip&&!sword;
+      const shoulder=hook?-PI:sword?-.33+.18*step-.93*swing-.54*guard:.57*step-.61*bow+.32*swing-.62*guard;
+      const arm=joint('arm'+L,chest,s*.303,1.49,0,shoulder,sword?cut:0,hook?-.425:s*(.14+.21*swing));
+      const hand=joint('hand'+L,arm,s*.303,1.148,0,hook?0:sword?-.52+.34*swing-.44*guard:-.35-.46*run-.66*guard);
+      if(hook && r.vpMat){
+        const grip=[0,1,2].map(i=>hand[12+i]+.303*hand[i]+.83*hand[4+i]);
+        r.drawBeam(grip,[x,y+2.55,z],.045,[.91,.54,.12],0);
+      }
+      if(sword){
+        const blade=parts.transforms[next++];
+        M.mat4TRS(blade,[-.303,.83,0],.93-.18*swing-1.26*guard,-.82+.85*swing+.72*cut+1.23*guard,0,unit);
+        M.mat4Mul(blade,hand,blade);
+        r.drawBatchMesh(parts.katana,blade);
+      }
+    }
+    if(r.vpMat)r.drawShadow(x,z,.81,zip ? 0.16:.45);
+    return true;
+  }
+  function effect(g,key){
+    const p=g.player,v=g.abilityVfx, ult=key==='R', block=key==='E', basic=key==='A';
+    const side=p.renAction?.side===1?-1:1;
+    p.renAction={key,time:g.time,life:ult ? 0.86:basic ? 0.34:.56,side};
+    if(!v)return;
+    const palette=block?[[.18,.92,1],[.5,.62,1]]:ult?[[1,.12,.43],[1,.65,.14],[.66,.22,1]]:[[1,.14,.18],[1,.76,.35]];
+    const count=ult?9:block?4:basic?1:3;
+    const radius=ult?7+(g.progress.bonus.zone||0):block?1.35:basic?2.45:5.7+(g.progress.bonus.cleave||0);
+    for(let i=0;i<count;i++){
+      const color=palette[i%palette.length], speed=ult?3:block?-4:0;
+      v.ribbons?.spawnSpiralRibbon({x:p.x,y:p.y+(ult ? 0.14:block ? 0.06:1.04),z:p.z,
+        phase:(ult||block?i*2*PI/count:PI/2-p.yaw-1.17)-speed*v.ribbons.time,
+        turns:ult ? 0.64:block ? 0.77:.37,rotSpeed:speed,radius0:radius*(ult ? 0.16:.74),radius1:radius*(1-.06*i),
+        height0:i*.07,height1:ult ? 0.3+i*.4:block?2.05:(i-1)*.52,
+        width0:basic ? 0.12:.29,width1:.014,color,alpha:.86,maxAge:ult?1.18:block ? 0.78:basic ? 0.21:.46,segs:32});
+    }
+    for(let i=0;i<(ult?65:basic?5:23);i++){
+      const a=p.yaw+(Math.random()-.5)*(block||ult?6.28:2.2),d=Math.random()*radius;
+      v.particles?.spawn({kind:'ember',additive:true,x:p.x+d*sin(a),z:p.z+d*cos(a),
+        y:p.y+.22+Math.random(),vx:cos(a)*2,vz:-sin(a)*2,vy:1+Math.random()*4,
+        grav:5,drag:.5,size0:ult ? 0.16:.09,size1:.012,color:palette[i%palette.length],alpha:.89,maxAge:ult?1.32:.55});
+    }
+    v.addTempLight(p.x,p.y+1,p.z,ult?11:5,palette[0],ult ? 0.75:.22);
+  }
+  function cast(g,key){
+    const p=g.player,b=g.progress.bonus;
+    const mult=p.cdMult*(1-.06*g.progress.ranks['QER'.indexOf(key)]);
+    const ult=key==='R',range=ult?7+(b.zone||0):5.7+(b.cleave||0);
+    effect(g,key);
+    g.audio.playAbility(key,[p.x,p.y+1,p.z]);
+    if(key==='E'){
+      p.eCd=8*mult;
+      p.ward=Math.max(p.ward,Math.round((148+(b.shield||0))*p.spiritMult));
+      p.wardTime=3+(b.shieldTime||0);
+      p.meleeEmpower=p.wardTime;
+      g.addFloatingText(p.x,p.y+2.35,p.z,'ЛУННАЯ СТОЙКА','#72efff',1);
+      return true;
+    }
+    if(!ult)p.qCd=5*mult*(p.ownedItems.has('w1') ? 0.8:1);
+    g.destruction?.onAbility(ID,key,p.x,p.y,p.z,p.yaw,range);
+    const dmg=(ult?216:102*(1+(b.cleavePower||0)))*p.spiritMult*(p.ownedItems.has('w4')?1.35:1);
+    const inArc=c=>{
+      const dx=c.x-p.x,dz=c.z-p.z,d=Math.hypot(dx,dz);
+      return d<=range&&(ult||d<.5||dx*sin(p.yaw)+dz*cos(p.yaw)>.39*d);
+    };
+    for(const c of g.creeps)if(c.team===-1&&c.hp>0&&inArc(c)){
+      g.damageCreep(c,dmg,true,'✦ ');
+      if(ult)c.slowTimer=Math.max(c.slowTimer||0,2+(b.duration||0));
+    }
+    if(g.guardian.alive&&inArc(g.guardian))g.damageGuardian(dmg);
+    return true;
+  }
+  window.Ren={ID,draw,cast,effect};
+})();
