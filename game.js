@@ -565,7 +565,7 @@ class DeadlockGame {
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.triggerDash();
       if (e.code === 'ControlLeft' || e.code === 'KeyC') this.triggerSlide();
       if (e.code === 'KeyF') this.handleJumpOrZipline();
-      if (e.code === 'KeyX') this.triggerTeleport();
+      if (e.code === 'KeyZ') this.triggerTeleport();
       if (e.code === 'KeyG' && this.cover) {
         this.cover.toggleCover();
       }
@@ -3598,7 +3598,7 @@ class DeadlockGame {
         if (nearPad) {
           const msg = this.teleport.cd > 0
             ? `⏳ ПОРТАЛ (${this.teleport.cd.toFixed(1)} с)`
-            : `[X] ПОРТАЛ → ${nearPad.destLabel}`;
+            : `[Z] ПОРТАЛ → ${nearPad.destLabel}`;
           this.drawPill(ctx, 960, 725, msg, '#4ef2ff');
         } else if (this.inBaseSanctuary) {
           this.drawPill(ctx, 960, 725, '✦ ЗОЛОТАЯ БАЗА · ВОССТАНОВЛЕНИЕ', '#6ef7b2');
