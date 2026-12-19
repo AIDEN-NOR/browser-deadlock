@@ -1036,7 +1036,7 @@ class DeadlockGame {
     if (this.combatVfx) {
       const heroId = this.selectedHeroId;
       const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
-      this.combatVfx.fire(heroId, muzzle, hitPoint, { right: [rx, 0, rz], thickness: 0.09, flash: 0.32 });
+      this.combatVfx.fire(heroId, muzzle, hitPoint, { right: [rx, 0, rz], thickness: 0.029, flash: 0.32 });
     } else {
       this.bullets.push({
         p1: muzzle,
@@ -1047,8 +1047,9 @@ class DeadlockGame {
         thickness: 0.09,
       });
     }
-    this.spawnBurstParticles(muzzle[0], muzzle[1], muzzle[2], [1.0, 0.68, 0.25], 5, 3.5, 0.12);
+    if (!this.footTrails || this.footTrails.failed) this.spawnBurstParticles(muzzle[0], muzzle[1], muzzle[2], [1.0, 0.68, 0.25], 5, 3.5, 0.12);
     const MUZ = { maestro_noir: [1.0,0.78,0.30], sister_sulfur:[0.35,1.0,0.65], cobb_the_drowning:[0.30,0.92,0.96] }[this.selectedHeroId] || [1.0,0.7,0.25];
+    this.footTrails?.shot(muzzle,this.time,MUZ);
     this._muzzleLight = { x: muzzle[0], y: muzzle[1], z: muzzle[2], col: MUZ, age: 0.09 };
 
     if (hitKind === 'orb') {
@@ -1140,7 +1141,8 @@ class DeadlockGame {
     this.player.totalSoulsEarned += orb.value;
     if (!automatic) this.player.orbsSecured++;
     this.audio.playSoulSecure([orb.x, orb.y, orb.z]);
-    this.spawnBurstParticles(orb.x, orb.y, orb.z, [1.0, 0.82, 0.26], 20, 8.0, 0.24);
+    if (this.footTrails && !this.footTrails.failed) this.footTrails.absorb(orb,this.time,false);
+    else this.spawnBurstParticles(orb.x, orb.y, orb.z, [1.0, 0.82, 0.26], 20, 8.0, 0.24);
     if (this.aftermath) this.aftermath.addBloodGoldSplash(orb.x, orb.z, true, 1.15);
     this.addFloatingText(orb.x, orb.y + 0.5, orb.z, `+${orb.value} ДУШ!`, '#ffd56b', 1.35);
   }
@@ -1161,7 +1163,8 @@ class DeadlockGame {
         thickness: 0.11,
       });
     }
-    this.spawnBurstParticles(orb.x, orb.y, orb.z, [1.0, 0.24, 0.22], 18, 7.2, 0.22);
+    if (this.footTrails && !this.footTrails.failed) this.footTrails.absorb(orb,this.time,true);
+    else this.spawnBurstParticles(orb.x, orb.y, orb.z, [1.0, 0.24, 0.22], 18, 7.2, 0.22);
     if (this.aftermath) this.aftermath.addBloodGoldSplash(orb.x, orb.z, false, 1.0);
     this.addFloatingText(orb.x, orb.y + 0.5, orb.z, 'ЗАДЕНАЕНО!', '#ff5252', 1.35);
     this.speakHeroQuote(0.4);
@@ -2850,7 +2853,7 @@ class DeadlockGame {
       }
     } else {
       const muzCol = { maestro_noir: [1.0,0.78,0.30], sister_sulfur: [0.35,1.0,0.65], cobb_the_drowning: [0.30,0.92,0.96] }[this.selectedHeroId] || [1.0,0.7,0.25];
-      const flashBoost = this._muzzleLight ? 9.0 : 0;
+      const flashBoost = this._muzzleLight ? 10 * (this._muzzleLight.age / .09) ** 2 : 0;
       r.addPointLight(muzzle[0], muzzle[1], muzzle[2], 9.0 + this.player.recoil * 5.0 + flashBoost, muzCol[0], muzCol[1], muzCol[2]);
     }
 
@@ -2942,8 +2945,8 @@ class DeadlockGame {
     if (this.landmarks) this.landmarks.render(r);
     if (this.destruction) this.destruction.render(r);
     if (this.combatFeel) this.combatFeel.render3D(r);
-    if (this.combatVfx) this.combatVfx.render(r);
-    if (!this.menuMode) this.footTrails?.render(r,this.time);
+    if (this.combatVfx) this.combatVfx.render(r, this.footTrails && !this.footTrails.failed && !this.menuMode && this._muzzleLight ? this.getMuzzlePos() : null);
+    if (!this.menuMode) this.footTrails?.render(r,this.time,this);
     if (this.atmosphere) this.atmosphere.render(r);
     if (this.postProcess) this.postProcess.render(this.time);
     if (!this.menuMode) this.renderHud2D();
@@ -3257,7 +3260,8 @@ class DeadlockGame {
   }
 
   renderEffects3D(r) {
-    // Rising Orange Soul Orbs!
+    // Fallback for devices without the sprite shader
+    if (!this.footTrails || this.footTrails.failed || this.menuMode)
     for (const orb of this.soulOrbs) {
       const s = 0.82 + Math.sin(this.time * 12 + orb.id) * 0.09;
       r.drawTRS('sphere', [orb.x, orb.y, orb.z], 0, [s, s, s], orb.side===-1 ? [1,.08,.2,.96] :
@@ -3371,10 +3375,12 @@ class DeadlockGame {
       if (!sp || !sp.inView) continue;
       const px = (sp.x - ox) / uiScale, py = (sp.y - oy) / uiScale;
       const rad = Math.max(16, Math.min(44, 520 / sp.w));
-      ctx.strokeStyle = 'rgba(255, 210, 96, 0.92)';
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = orb.side===-1?'#ff8088':orb.gift==='heal'?'#78ffb5':orb.gift==='haste'?'#e5afff':'#ffdc84';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(px, py, rad, 0, Math.PI * 2);
+      ctx.arc(px, py, rad, -.56, .56);
+      ctx.moveTo(px-rad*Math.cos(.56),py+rad*Math.sin(.56));
+      ctx.arc(px, py, rad, Math.PI-.56, Math.PI+.56);
       ctx.stroke();
       ctx.font = '900 13px "Segoe UI", sans-serif';
       if (orb.gift) {

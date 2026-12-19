@@ -50,7 +50,7 @@
       const o = opts || {};
       const col = MUZZLE_COL[heroId] || [1, 0.8, 0.35];
       const t = this.tracers.spawn();
-      t.age = 0; t.maxAge = 0.11;
+      t.age = 0; t.maxAge = 0.085;
       t.p1[0]=from[0]; t.p1[1]=from[1]; t.p1[2]=from[2];
       t.p2[0]=to[0]; t.p2[1]=to[1]; t.p2[2]=to[2];
       t.col[0]=col[0]; t.col[1]=col[1]; t.col[2]=col[2];
@@ -110,7 +110,7 @@
       if (this.muzzle.age < this.muzzle.maxAge) this.muzzle.age += dt;
     }
 
-    render(r) {
+    render(r, liveMuzzle=null) {
       // Tracers (bright stretched box between p1,p2)
       for (const t of this.tracers.items) {
         if (t.age >= t.maxAge) continue;
@@ -118,7 +118,7 @@
         const dx = t.p2[0]-t.p1[0], dy = t.p2[1]-t.p1[1], dz = t.p2[2]-t.p1[2];
         const len = Math.hypot(dx,dy,dz); if (len < 1e-4) continue;
         if (typeof r.drawBeam === 'function') {
-          r.drawBeam(t.p1, t.p2, t.thick, [t.col[0], t.col[1], t.col[2], a], 4);
+          r.drawBeam(liveMuzzle || t.p1, t.p2, t.thick * Math.sqrt(a), [t.col[0], t.col[1], t.col[2], a], 4);
         } else {
           const mx = (t.p1[0]+t.p2[0])*0.5, my=(t.p1[1]+t.p2[1])*0.5, mz=(t.p1[2]+t.p2[2])*0.5;
           const yaw = Math.atan2(dx, dz);
@@ -127,7 +127,7 @@
         }
       }
       // Muzzle flash glow (bright, brief)
-      if (this.muzzle.age < this.muzzle.maxAge) {
+      if (!liveMuzzle && this.muzzle.age < this.muzzle.maxAge) {
         const a = 1 - this.muzzle.age / this.muzzle.maxAge;
         const s = this.muzzle.size * (0.7 + 0.5*(1-a));
         r.drawTRS('sphere', [this.muzzle.x,this.muzzle.y,this.muzzle.z], 0, [s,s,s], [this.muzzle.col[0]*1.6,this.muzzle.col[1]*1.6,this.muzzle.col[2]*1.6,a*0.9], 4);
@@ -136,7 +136,7 @@
       for (const s of this.sparks.items) {
         if (s.age >= s.maxAge) continue;
         const a = 1 - s.age / s.maxAge;
-        r.drawTRS('box', [s.x,s.y,s.z], s.age*10, [s.size,s.size,s.size], [s.col[0]*1.4,s.col[1]*1.4,s.col[2]*1.4,a], 4);
+        r.drawTRS('sphere', [s.x,s.y,s.z], s.age*10, [s.size,s.size,s.size], [s.col[0]*1.4,s.col[1]*1.4,s.col[2]*1.4,a], 4);
       }
       // Shell casings
       for (const s of this.shells.items) {

@@ -54,7 +54,7 @@
       const rec = inp.recoil || 0;
       if (rec > this._prevRecoil + 0.2) {
         // scale kick to rapid fire without accumulation (impulse, not additive set)
-        this.recoil.v[0] += 0.9 * weight;   // pitch up (negative x rotation handled below)
+        this.recoil.v[0] += 1.65 * weight;   // pitch up (negative x rotation handled below)
         this.recoil.v[2] += (Math.random()-0.5) * 0.25 * weight;
       }
       this._prevRecoil = rec;

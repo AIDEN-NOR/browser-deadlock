@@ -1,0 +1,24 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const window = {};
+vm.runInNewContext(fs.readFileSync(require.resolve('../visuals/foot-trails.js'),'utf8'),{window});
+test('shot and soul sprites stay bounded, expire and clear on reset',()=>{
+  const fx = new window.CAVisuals.FootTrails();
+  const player = {x:0,y:0,z:0,yaw:0};
+  const orb = {x:1,y:2,z:5,alive:true,id:1};
+  const game = {player,soulOrbs:[],getMuzzlePos:()=>[0,1,1]};
+  fx.shot([0,1,1],1,[1,.6,.2]);
+  assert.ok(fx.combat(game,1.02,0)>0);
+  for(let i=0;i<100;i++)fx.absorb(orb,1,i%2===0);
+  assert.equal(fx.flights.length,16);
+  game.soulOrbs=Array(1500).fill(orb);
+  assert.equal(fx.combat(game,1.2,0),fx.data.length);
+  assert.ok(fx.data.every(Number.isFinite));
+  game.soulOrbs=[];
+  assert.equal(fx.combat(game,2,0),0);
+  fx.absorb(orb,2);
+  fx.reset();
+  assert.equal(fx.combat(game,2.1,0),0);
+});
