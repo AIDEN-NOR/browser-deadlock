@@ -630,7 +630,9 @@
       if (p.dashTimer > 0) clip = 'dash';
       else if (game.combatFeel && game.combatFeel.meleeSwing > 0) clip = 'melee';
       else if ((airborneNow || p.onLadder) && !p.onZipline) clip = 'jump';
-      else if (p.recoil > 0.3) clip = 'shoot';
+      // Maestro already has additive combat recoil and hand IK. Switching the
+      // whole rig to the shoot clip on each shot snaps the free arm forward.
+      else if (p.recoil > 0.3 && !(heroId === 'maestro_noir' && entry.locomotion && entry.combat)) clip = 'shoot';
       else if (speed > 0.8) clip = 'run';
 
       // Blend the outgoing pose into the next clip, including interrupted attacks.
@@ -851,10 +853,11 @@
               if (heroId === 'maestro_noir') {
                 const aim = Math.max(entry.aimBlend || 0, p.recoil || 0);
                 const carry = Math.min(1, lc?.speed || 0)*(1-aim);
-                const reach = entry._armLen * (.87 + .07*aim - .23*carry) - .042*(p.recoil || 0);
+                const armBeat = Math.sin((lc?.phase || 0)-.35)*carry;
+                const reach = entry._armLen * (.87 + .07*aim - .23*carry + .04*armBeat) - .042*(p.recoil || 0);
                 const tgtR = [
                   shoulderR[0] + aimDir[0]*reach,
-                  shoulderR[1] + aimDir[1]*reach - .09 - .17*carry + .07*aim,
+                  shoulderR[1] + aimDir[1]*reach - .09 - .17*carry + .07*aim + .014*armBeat,
                   shoulderR[2] + aimDir[2]*reach,
                 ];
                 const poleR = [0.55, -0.35, -0.45];

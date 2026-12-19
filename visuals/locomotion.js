@@ -250,7 +250,7 @@
       this.footRollL = (rollL * fr) * A; this.footRollR = (rollR * fr) * A;
       if (maestro) {
         // Critically damped roll response to lateral acceleration and turning.
-        const target = clamp(.012*this.accelS + .047*this.turnVel*A, -.24, .24);
+        const target = clamp(.003*this.accelS + .021*this.turnVel*A, -.11, .11);
         const delta = this.bank-target, decay = Math.exp(-14*dt);
         const rate = this.bankVelocity + 14*delta;
         this.bank = target + (delta+rate*dt)*decay;
@@ -266,12 +266,13 @@
         this.stancePhaseL = this.stanceL ? (1-left*dir)*.5 : 0;
         this.stancePhaseR = this.stanceR ? (1+left*dir)*.5 : 0;
         const load = Math.cos(2*ph)*A;
-        this.bounce = -.024*load - .012*A - .035*this.brake*this.groundBlend;
-        O.Root[2] += .055*support*A;
-        O.Root[1] += .085*left*A*this.forward;
-        O.Spine[2] += this.bank*.62 - .03*support*A;
+        this.bounce = -.014*load - .012*A - .035*this.brake*this.groundBlend;
+        // Counter the base pelvis roll without cancelling dash or landing.
+        O.Root[2] += .009*support*A - .021*left*A;
+        O.Root[1] += .015*left*A*this.forward;
+        O.Spine[2] += this.bank*.62 - .009*support*A;
         O.Chest[2] += this.bank*.38;
-        O.Chest[1] -= .115*left*A*(1-.65*aimW);
+        O.Chest[1] -= .035*left*A*(1-.65*aimW);
         O.Head[2] -= .76*this.bank;
         O.Spine[0] += .065*drive*this.forward - .14*this.brake;
         O.Head[0] -= .05*drive;
@@ -291,8 +292,14 @@
         const split = .24*jk*clamp(vy/6,-1,1);
         O.ThighL[0] -= split; O.ThighR[0] += split;
         O.ShinL[0] += .18*jk;
-        O.ArmL[0] += .22*left*drive*(1-aimW);
-        O.Forearm_L[0] -= .52*drive*(1-aimW);
+        // Let the elbow trail the upper arm. Preserve the separate action layers.
+        const swing = drive*(1-.65*aimW);
+        O.ArmL[0] -= .09*left*swing;
+        O.ArmL[2] -= .08*drive;
+        O.Forearm_L[0] -= (.55 + .10*Math.sin(ph-.55))*swing;
+        O.Hand_L[0] += .045*Math.sin(ph-.85)*swing;
+        O.ArmR[0] -= right*.22*arm;
+        O.Forearm_R[0] -= .22*drive*(1-aimW);
       }
       return O;
     }

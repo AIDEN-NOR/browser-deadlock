@@ -179,7 +179,7 @@ test('Maestro banks into turns, releases both feet in flight and settles on stop
     const l = new LocomotionController('maestro_noir');
     const move = { vf:9, vs:0, maxSpeed:9.5 };
     for(let i=0;i<fps;i++) l.update(1/fps,{...move,yaw:i*2/fps});
-    assert.ok(l.bank > .05 && l.bank <= .24);
+    assert.ok(l.bank > .035 && l.bank <= .05);
     l.update(1/fps,{...move,airborne:true,vy:6});
     assert.ok(!l.stanceL && !l.stanceR);
     l.update(1/fps,{...move,landTrigger:true,landLevel:'heavy'});
@@ -187,4 +187,19 @@ test('Maestro banks into turns, releases both feet in flight and settles on stop
     run(l,2,{vf:0,vs:0,yaw:0},fps);
     assert.ok(l.stanceL && l.stanceR && Math.abs(l.bank)<.001);
   }
+});
+
+test('Maestro keeps a quiet upper body and a moving free arm during steady running', () => {
+  const l = new LocomotionController('maestro_noir');
+  const input = {vf:9.5, vs:0, yaw:0, maxSpeed:9.5};
+  run(l, 1, input);
+  let min = Infinity, max = -Infinity;
+  for (let i=0; i<60; i++) {
+    const o = l.update(1/60,input);
+    assert.ok(Math.abs(o.Root[2]) < .02);
+    assert.ok(Math.abs(o.Chest[1]) < .10);
+    min = Math.min(min,o.ArmL[0]);
+    max = Math.max(max,o.ArmL[0]);
+  }
+  assert.ok(max-min > .3 && max-min < .55);
 });

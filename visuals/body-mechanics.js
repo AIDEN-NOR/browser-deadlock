@@ -75,8 +75,13 @@
       // Lateral: shift over the stance leg; strafe accel adds; aiming stabilizes. Sulfur: avoid
       // exaggerated hip swing (bigger stab, capped width).
       const latCap = this.phys === PHYS.sister_sulfur ? 0.06 : 0.09;
-      const latTarget = clamp((left * 0.5 + (inp.vs || 0) / 9.5 * 0.35) * A * P.hip * P.lat * (1 - 0.55*aimW)
+      const baseShift = clamp((left * 0.5 + (inp.vs || 0) / 9.5 * 0.35) * A * P.hip * P.lat * (1 - 0.55*aimW)
         + latA * 0.05, -latCap, latCap);
+      // Keep the Maestro weight shift sinusoidal instead of hitting the
+      // lateral clamp twice per step. Turn banking is handled by locomotion.
+      const latTarget = P === PHYS.maestro_noir
+        ? .022*left*A*(1-.5*aimW) + .012*latA
+        : baseShift;
       this.hipSide = step(this.hipSide, latTarget, 9 * P.stab, dt);
       // Forward: pelvis leads the chest under acceleration, trails on braking.
       const fwdTarget = clamp(accel * 0.045 * P.hip - (inp.brake || 0) * 0.03, -0.07, 0.07);
