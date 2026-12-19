@@ -720,3 +720,17 @@ test('Walking across the basin slows at waist depth and recovers on either bank'
     assert.ok(Math.abs(p.vz)/p.moveSpeed>.99);
   }
 });
+
+test('Bridge runoff builds with rain and continues briefly after a storm',()=>{
+  const simulate=fps=>{
+    const road=match().road;
+    road.updateRunoff(0,0);
+    for(let i=0;i<5*fps;i++) road.updateRunoff(1/fps,1.15);
+    const peak=road.runoff;
+    assert.ok(peak>.8 && peak<1);
+    for(let i=0;i<5*fps;i++) road.updateRunoff(1/fps,0);
+    assert.ok(road.runoff<peak && road.runoff>.5);
+    return road.runoff;
+  };
+  assert.ok(Math.abs(simulate(30)-simulate(120))<1e-6);
+});

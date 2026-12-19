@@ -2170,6 +2170,7 @@ class DeadlockGame {
     this.audio.lastEventImpulse = Math.max(0, this.audio.lastEventImpulse - dt * 3.2);
     if (this.hitmarkerTimer > 0) this.hitmarkerTimer -= dt;
 
+    if (this.road?.flooded) this.road.updateRunoff(dt,this.atmosphere?.weather?.state?.rainRate ?? this.renderer.wetness ?? .6);
     this.updateBell(dt);
     this.updatePlayer(dt);
     window.CAVisuals?.HeroGestures?.tick(this);
@@ -3276,6 +3277,18 @@ class DeadlockGame {
     }
     if (this.road.flooded) {
       r.drawTRS('rainBasin',[0,.006,0],0,[24,1,18],[1,1,1,1],14);
+      if (this.visuals?.ready && r.runoffFlow>0 && Math.abs(r.camPos[2])<46) {
+        const flow=r.runoffFlow;
+        r.drawTRS('runoff',[-9.53,1.4,0],0,[1.12*flow,1,Math.sqrt(flow)],[1,1,1,1],15);
+        if (Math.abs(r.camPos[2])<16) {
+          for(let j=0;j<Math.ceil(12*flow);j++){
+            const t=(this.time*2.6+j*.618)%1, a=j*2.4, size=.014+.034*(1-t)*flow;
+            r.drawTRS('sphere',[-9.53+1.12*flow+t*(.24+.32*Math.cos(a)),
+              .02+flow*t*(1-t)*(.56+.48*Math.sin(j*4)),.43*t*Math.sin(a)],0,
+              [size,size*1.55,size],[.58,.85,.94,.67*(1-t)],4);
+          }
+        }
+      }
     }
     this.renderEffects3D(r);
     if (this.aftermath) this.aftermath.render(r);

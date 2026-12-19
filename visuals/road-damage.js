@@ -17,6 +17,15 @@ class RoadDamage {
     return -t*t*(3-2*t);
   }
 
+  // Rain reaches the outlet after collecting on the deck. Stored water
+  // drains more slowly than the gutter fills during a downpour.
+  updateRunoff(dt,rain) {
+    const target=Math.max(0,Math.min(1,rain));
+    if (this.runoff == null) this.runoff=target;
+    const seconds=target>this.runoff ? 2.5 : 12;
+    this.runoff+=(target-this.runoff)*(1-Math.exp(-dt/seconds));
+  }
+
   wading(p) {
     if (!this.flooded || p.onZipline || p.onLadder) return 0;
     const depth=Math.min(-this.bed(p.x,p.z),-p.y);

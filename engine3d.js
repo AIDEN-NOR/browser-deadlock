@@ -136,6 +136,7 @@ class CursedApple3D {
       uniform float uWetness;
       uniform vec4 uWade;
       uniform vec2 uDrift;
+      uniform float uRunoff;
 
       uniform vec4 uLightPos[8];
       uniform vec3 uLightCol[8];
@@ -217,6 +218,14 @@ class CursedApple3D {
         vec3 base = uColor.rgb;
         float alpha = uColor.a;
 
+        if (uMatType == 15) {
+          float t=vLocalPos.x;
+          float streak=valueNoise(vec2((t-uTime*1.78)*9.,vLocalPos.z*42.+t*2.));
+          float edge=pow(1.-clamp(abs(dot(N,V)),0.,1.),2.);
+          vec3 spray=mix(vec3(.13,.38,.43),vec3(.75,.94,1.),clamp(.53*streak+.62*edge+.23*t,0.,1.));
+          gl_FragColor=sceneColor(linearRGB(spray),.46+.33*streak+.16*edge);
+          return;
+        }
         if (uMatType == 14) {
           vec2 p = vWorldPos.xz;
           float d = 1.-smoothstep(3.,9.,abs(p.y));
@@ -235,6 +244,18 @@ class CursedApple3D {
             rings += ring;
             waves += q*ring*18.;
           }
+          // Follow the ballistic stream, then carry fine foam towards the grating.
+          float flow=uRunoff;
+          vec2 splash=p-vec2(-9.53+1.12*flow,0.);
+          float range=length(splash)+waves.x*.045;
+          float pulse=sin(range*18.-uTime*10.)*exp(-range*1.35)*flow;
+          waves+=splash*pulse*9.;
+          float foam=(1.-smoothstep(.06,.68,range))*flow;
+          float streamNoise=valueNoise(vec2(p.x*1.5-uTime*1.7,p.y*8.+waves.y*.42));
+          float drain=smoothstep(7.,10.5,p.x);
+          float runnel=exp(-abs(p.y+.17*waves.y)*(1.25+drain))*smoothstep(0.,1.,splash.x)*flow;
+          runnel*=(1.+drain)*(1.-smoothstep(10.3,10.6,p.x));
+          waves.y+=runnel*(streamNoise-.5)*3.;
           vec2 delta=p-uWade.xy;
           float radius=length(delta+uDrift*.74)+.056*waves.x;
           float trail=1.-smoothstep(-.25,.25,dot(delta,uDrift));
@@ -255,6 +276,8 @@ class CursedApple3D {
           float glint=pow(max(0.,dot(ray,normalize(vec3(-.32,.62,.73)))),32.);
           water+=vec3(.32,.54,.67)*(rings*.42+max(wake,0.)+.38*glint);
           water+=vec3(.17,.28,.31)*smoothstep(.86,1.,sin(radius*17.-uTime*9.))*exp(-radius)*uWade.z*trail*.52;
+          water+=vec3(.63,.82,.86)*(foam*(.44+.72*streamNoise)+.35*max(pulse,0.)
+               +runnel*.29*smoothstep(.57,.89,streamNoise));
           gl_FragColor=sceneColor(linearRGB(water),smoothstep(.0,.12,d)*(.38+.38*d+.15*fresnel));
           return;
         }
@@ -570,6 +593,7 @@ class CursedApple3D {
       uFogFar: gl.getUniformLocation(prog, 'uFogFar'),
       uSkyTop: gl.getUniformLocation(prog, 'uSkyTop'),
       uSkyHorizon: gl.getUniformLocation(prog, 'uSkyHorizon'),
+      uRunoff: gl.getUniformLocation(prog,'uRunoff'),
       uDrift: gl.getUniformLocation(prog,'uDrift'),
       uWade: gl.getUniformLocation(prog,'uWade'),
       uWetness: gl.getUniformLocation(prog, 'uWetness'),
@@ -714,6 +738,19 @@ class CursedApple3D {
       bi.push(base, base + 1, base + 2, base, base + 2, base + 3);
     });
     this.meshes.box = this.createMesh(bp, bn, bi);
+    // A metre-scale gravity arc: flight time is fixed by the 1.4 m outlet height.
+    const jet=[], normals=[], jetFaces=[];
+    for(let i=0;i<=24;i++){
+      const t=i/24, radius=.197/Math.sqrt(1+1.8*t);
+      for(let j=0;j<16;j++){
+        const a=j*Math.PI/8, y=Math.cos(a), z=Math.sin(a);
+        jet.push(t,-1.4*t*t+radius*y,z*radius);
+        normals.push(2.8*t*y,y,z);
+        const k=i*16+j, next=i*16+(j+1)%16;
+        if(i<24) jetFaces.push(k,next,k+16,next,next+16,k+16);
+      }
+    }
+    this.meshes.runoff=this.createMesh(jet,normals,jetFaces);
     this.meshes.rainBasin = this.createMesh([-.5,0,-.5,-.5,0,.5,.5,0,.5,.5,0,-.5],
       [0,1,0,0,1,0,0,1,0,0,1,0],[0,1,2,0,2,3]);
 
@@ -882,8 +919,11 @@ class CursedApple3D {
     if (this.flooded) {
       const p=game.player;
       gl.uniform2f(this.locs.uDrift,p.vx*.085,p.vz*.085);
-      gl.uniform4f(this.locs.uWade,p.x,p.z,Math.min(1,Math.hypot(p.vx,p.vz)/4)*game.road.wading(p),
-        Math.min(1,game.atmosphere?.weather?.state?.rainRate ?? this.wetness));
+      const rain=Math.min(1,Math.max(0,game.atmosphere?.weather?.state?.rainRate ?? this.wetness));
+      const stored=game.road.runoff ?? rain;
+      this.runoffFlow=stored<.005 ? 0 : Math.sqrt(stored);
+      gl.uniform1f(this.locs.uRunoff,this.runoffFlow);
+      gl.uniform4f(this.locs.uWade,p.x,p.z,Math.min(1,Math.hypot(p.vx,p.vz)/4)*game.road.wading(p),rain);
     }
     gl.uniform4fv(this.locs.uLightPos, this.pointLightsPos);
     gl.uniform3fv(this.locs.uLightCol, this.pointLightsCol);

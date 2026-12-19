@@ -15,6 +15,48 @@
     const bi = z => { for (let i = 0; i < SL.length; i++) if (z < SL[i][1]) return i; return SL.length - 1; };
     const dyn = { manholes: [], fires: [] };
 
+    // Bridge deck scupper, riveted downpipe and opposite overflow screen.
+    if (mgr.districtId === 'brass_bridge') {
+      const b=B[bi(0)], brass=[.67,.41,.16], bronze=[.22,.35,.33];
+      const tube=(a,c,r,col=bronze,end=r)=>b.tube(a,c,r,end,col,{sides:20,m:MAT.brass});
+      const x=-10.38;
+      // A sloping lateral also feeds the collector from the adjacent rooftop.
+      const roof=game.buildings.find(b=>b.side===-1 && b.z===2);
+      if (roof) {
+        const wall=roof.x+roof.w*.5+.32;
+        tube([wall,9.25,1.9],[wall,roof.h,1.9],.155);
+        tube([wall,roof.h-.25,1.9],[wall-.48,roof.h,1.9],.18,bronze,.33);
+        tube([wall,9.25,1.9],[x,8.72,0],.166);
+        b.ball(wall,9.25,1.9,.2,.2,.2,brass,{seg:10,m:MAT.brass});
+        for(let y=10;y<roof.h;y+=2) tube([wall,y,1.9],[wall,y+.105,1.9],.19,brass);
+      }
+      tube([x,8.94,0],[x,9.64,0],.25,bronze,.54);
+      tube([x,9.43,0],[x,9.55,0],.56,brass);
+      tube([x,1.81,0],[x,9.04,0],.245);
+      for(const y of [2.05,3.8,5.55,7.3,8.94]){
+        b.box(-10.68,y,0,.4,.18,.64,IRON);
+        tube([x,y-.062,0],[x,y+.062,0],.293,brass);
+      }
+      // Quarter-circle elbow into the open mouth.
+      let prev=[x,1.84,0];
+      for(let j=1;j<=8;j++){
+        const a=j*PI/16, next=[x+.44*(1-Math.cos(a)),1.84-.44*Math.sin(a),0];
+        tube(prev,next,.25);
+        b.ball(...next,.25,.25,.25,bronze,{seg:12,m:MAT.metal});
+        prev=next;
+      }
+      tube(prev,[-9.58,1.4,0],.25,bronze,.30);
+      tube([-9.7,1.4,0],[-9.54,1.4,0],.36,brass);
+      tube([-9.54,1.4,0],[-9.527,1.4,0],.264,[.017,.026,.031]);
+      for(let i=0;i<10;i++){
+        const a=i*PI/5;
+        tube([-9.54,1.4+.314*Math.cos(a),.314*Math.sin(a)],[-9.51,1.4+.314*Math.cos(a),.314*Math.sin(a)],.023,IRON);
+      }
+      b.box(10.72,.23,0,.18,1.03,1.78,[.018,.027,.035]);
+      for(const y of [.04,.76]) b.box(10.54,y,0,.26,.092,1.83,brass,{m:MAT.brass});
+      for(let j=-5;j<=5;j++) tube([10.51,-.08,j*.16],[10.51,.76,j*.16],.037,j%5?bronze:brass);
+    }
+
     // ---------------------------------------------------------------- art-deco street lamps
     for (const sl of game.streetLamps) {
       const b = B[bi(sl.z)], x = sl.x, z = sl.z, s = Math.sign(x);
