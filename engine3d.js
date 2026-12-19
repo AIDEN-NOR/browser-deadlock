@@ -35,7 +35,9 @@ class CursedApple3D {
 
     this.initShaders();
     this.initMeshes();
-    this.shadows = new MoonShadows(this);
+    this.shadows = (typeof window !== 'undefined' && window.CAVisuals && window.CAVisuals.DynamicShadows)
+      ? new window.CAVisuals.DynamicShadows(this)
+      : new MoonShadows(this);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
@@ -94,6 +96,7 @@ class CursedApple3D {
       uniform sampler2D uMoonDepth;
       uniform mat4 uLightVP;
       uniform float uTexel;
+      uniform vec4 uShadowParams; // x: texel, y: pcfRadius, z: fadeStart, w: fadeEnd
       uniform sampler2D uAtlas;
       uniform vec4 uAtlasRect;
       uniform vec4 uColor;
@@ -140,15 +143,28 @@ class CursedApple3D {
 
       float visibility(vec3 n) {
         if (uTexel == 0.0) return 1.0;
-        vec3 q = (uLightVP * vec4(vWorldPos + n * 0.045, 1.0)).xyz * 0.5 + 0.5;
-        float edge = max(abs(q.x-0.5), abs(q.y-0.5));
+        vec3 Ldir = normalize(vec3(-0.31, 0.87, -0.39));
+        float ndl = max(dot(n, Ldir), 0.0);
+        // Normal-offset + slope-scale depth bias prevents shadow acne & peter-panning
+        float nOff = mix(0.065, 0.025, ndl);
+        vec3 q = (uLightVP * vec4(vWorldPos + n * nOff, 1.0)).xyz * 0.5 + 0.5;
+        float edge = max(abs(q.x - 0.5), abs(q.y - 0.5));
         if (edge >= 0.5 || q.z <= 0.0 || q.z >= 1.0) return 1.0;
+        float bias = max(0.00018, 0.00062 * (1.0 - ndl));
+        float stepUV = uTexel * max(0.75, uShadowParams.y);
         float lit = 0.0;
-        for (int x=-1; x<=1; x++) for (int y=-1; y<=1; y++) {
-          float depth = texture2D(uMoonDepth, q.xy + vec2(float(x),float(y))*uTexel).r;
-          lit += step(q.z-0.00025,depth);
+        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
+          float depth = texture2D(uMoonDepth, q.xy + vec2(float(x), float(y)) * stepUV).r;
+          lit += step(q.z - bias, depth);
         }
-        return mix(lit/9.0,1.0,smoothstep(0.41,0.5,edge));
+        float shadow = lit / 9.0;
+        // Smooth edge & distance-based fade so shadow frustum borders never pop
+        float edgeFade = smoothstep(0.40, 0.50, edge);
+        float camDist = length(vWorldPos - uCamPos);
+        float distFade = (uShadowParams.w > uShadowParams.z)
+          ? smoothstep(uShadowParams.z, uShadowParams.w, camDist)
+          : 0.0;
+        return mix(shadow, 1.0, max(edgeFade, distFade));
       }
 
       // Cook-Torrance with GGX, Schlick Fresnel and Smith masking.
@@ -324,11 +340,11 @@ class CursedApple3D {
           float centerStripe = smoothstep(0.22, 0.14, abs(vWorldPos.x)) * step(0.4, fract(vWorldPos.z * 0.18));
           base = mix(base, vec3(0.58, 0.42, 0.18), centerStripe * 0.7);
 
-          // Wet reflections of overhead golden zipline & streetlamps in puddles
-          float zipRefl = exp(-abs(vWorldPos.x) * 0.30) * (0.18 + 0.34 * puddleMask);
-          float lampWave = exp(-pow(abs(abs(vWorldPos.x) - 10.6), 1.4) * 0.45) * (0.12 + 0.32 * puddleMask);
-          windowGlow += vec3(0.95, 0.70, 0.25) * (zipRefl + lampWave * 0.85);
-          windowGlow += vec3(0.25, 0.85, 0.78) * ripRing * puddleMask * 0.12;
+          // Subtle base wet sheen (detailed neon/streetlamp/storefront reflections handled by WetReflections)
+          float zipRefl = exp(-abs(vWorldPos.x) * 0.34) * (0.07 + 0.14 * puddleMask);
+          float lampWave = exp(-pow(abs(abs(vWorldPos.x) - 10.6), 1.4) * 0.45) * (0.05 + 0.12 * puddleMask);
+          windowGlow += vec3(0.95, 0.70, 0.25) * (zipRefl + lampWave * 0.75);
+          windowGlow += vec3(0.25, 0.85, 0.78) * ripRing * puddleMask * 0.08;
           // Damaged pavement carries hero colour, fracture weight and impact time.
           if (vCol.a > 0.001) {
             vec2 q = vWorldPos.xz * 1.55;
@@ -468,6 +484,7 @@ class CursedApple3D {
       uMoonDepth: gl.getUniformLocation(prog, 'uMoonDepth'),
       uLightVP: gl.getUniformLocation(prog, 'uLightVP'),
       uTexel: gl.getUniformLocation(prog, 'uTexel'),
+      uShadowParams: gl.getUniformLocation(prog, 'uShadowParams'),
       uAtlas: gl.getUniformLocation(prog, 'uAtlas'),
       uAtlasRect: gl.getUniformLocation(prog, 'uAtlasRect'),
       uVP: gl.getUniformLocation(prog, 'uVP'),
@@ -743,6 +760,10 @@ class CursedApple3D {
     gl.uniform1i(this.locs.uLinearScene, game?.postProcess?.capturing ? 1 : 0);
     gl.uniform1i(this.locs.uMoonDepth, 3);
     gl.uniform1f(this.locs.uTexel, active ? 1/shadows.size : 0);
+    if (this.locs.uShadowParams) {
+      const sp = shadows.shadowParams || [active ? 1/shadows.size : 0, 1.0, 42.0, 62.0];
+      gl.uniform4fv(this.locs.uShadowParams, sp);
+    }
     gl.uniformMatrix4fv(this.locs.uLightVP, false, shadows.matrix);
     gl.uniformMatrix4fv(this.locs.uVP, false, this.vpMat);
     gl.uniform3fv(this.locs.uCamPos, this.camPos);

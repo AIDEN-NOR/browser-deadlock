@@ -74,6 +74,9 @@ class DeadlockGame {
     this.landmarks = (typeof window !== 'undefined' && window.CAVisuals && window.CAVisuals.CityLandmarks)
       ? new window.CAVisuals.CityLandmarks(this.renderer)
       : null;
+    this.wetReflections = (typeof window !== 'undefined' && window.CAVisuals && window.CAVisuals.WetReflections)
+      ? new window.CAVisuals.WetReflections(this.renderer)
+      : null;
     this.interiors = typeof InteriorsSystem === 'function'
       ? new InteriorsSystem(this)
       : null;
@@ -3007,6 +3010,7 @@ class DeadlockGame {
     }
     this.renderEffects3D(r);
     if (this.aftermath) this.aftermath.render(r);
+    if (this.wetReflections) this.wetReflections.render(r, this);
     if (this.landmarks) this.landmarks.render(r);
     if (this.destruction) this.destruction.render(r);
     if (this.combatFeel) this.combatFeel.render3D(r);
