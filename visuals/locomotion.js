@@ -14,7 +14,7 @@
     // splay: outward thigh angle (rad) so legs never cross; footroll: heel->toe amplitude;
     // stanceYaw: hip turn-out for a grounded base stance.
     maestro_noir:      { stride: 1.16, cadence: 0.94, lean: 0.85, arm: 0.90, inertia: 1.00, settle: 6.5, breathe: 1.00, splay: 0.055, footroll: 0.30, stanceYaw: 0.05 },
-    sister_sulfur:     { stride: 0.92, cadence: 1.15, lean: 1.05, arm: 0.32, inertia: 0.80, settle: 8.0, breathe: 0.85, splay: 0.075, footroll: 0.34, stanceYaw: 0.03 },
+    sister_sulfur:     { stride: 0.92, cadence: 1.15, lean: 1.05, arm: 0.52, inertia: 0.80, settle: 8.0, breathe: 0.85, splay: 0.075, footroll: 0.34, stanceYaw: 0.03 },
     cobb_the_drowning: { stride: 0.80, cadence: 0.78, lean: 1.20, arm: 0.62, inertia: 1.55, settle: 4.4, breathe: 0.70, splay: 0.135, footroll: 0.40, stanceYaw: 0.10 },
   };
 

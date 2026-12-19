@@ -9,7 +9,7 @@
 
   const HERO_GLB_PATHS = {
     maestro_noir: { path: 'assets/heroes/maestro.glb?v=73', height: 1.94 },
-    sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=73', height: 1.88 },
+    sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=74', height: 1.88 },
     cobb_the_drowning: { path: 'assets/heroes/cobb.glb?v=73', height: 2.12 },
   };
 
@@ -627,9 +627,10 @@
       entry.wasAir = airborneNow;
       entry.prevVy = p.vy;
       let clip = 'idle';
-      if (p.dashTimer > 0) clip = 'dash';
+      if (p.onZipline) clip = 'idle';
+      else if (p.dashTimer > 0) clip = 'dash';
       else if (game.combatFeel && game.combatFeel.meleeSwing > 0) clip = 'melee';
-      else if ((airborneNow || p.onLadder) && !p.onZipline) clip = 'jump';
+      else if (airborneNow || p.onLadder) clip = 'jump';
       // Maestro already has additive combat recoil and hand IK. Switching the
       // whole rig to the shoot clip on each shot snaps the free arm forward.
       else if (p.recoil > 0.3 && !(heroId === 'maestro_noir' && entry.locomotion && entry.combat)) clip = 'shoot';
@@ -928,9 +929,8 @@
         }
       }
 
-      // The revolver is one-handed. Keep the off hand independent of the
-      // trigger, including between shots, but allow authored two-arm actions.
-      const hanging = heroId === 'maestro_noir' && p.onZipline && p.hp > 0;
+      // Anchor the hero's free hand directly to the overhead zipline rail during travel.
+      const hanging = p.onZipline && p.hp > 0 && !!asset.skin;
       if (hanging) {
         entry.previousPose = null;
         const trail = (p.ziplineDir || 1)*Math.cos(yaw);
@@ -943,9 +943,9 @@
         },1);
         animator.rebuildSkin();
       }
-      if (heroId === 'maestro_noir' && p.hp > 0 && (hanging ||
-          (!p.onLadder && !airborneNow && !p.slideTimer && !p.dashTimer &&
-           !p.reloadTimer && !game.combatFeel?.meleeSwing && !_abRes?.key && !p.coverBlend))) {
+      if ((hanging || (heroId === 'maestro_noir' && p.hp > 0 &&
+          !p.onLadder && !airborneNow && !p.slideTimer && !p.dashTimer &&
+          !p.reloadTimer && !game.combatFeel?.meleeSwing && !_abRes?.key && !p.coverBlend))) {
         const shoulder = animator.nodeWorldPos('ArmL');
         if (shoulder) {
           const gait = entry.locomotion;
