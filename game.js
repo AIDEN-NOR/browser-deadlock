@@ -442,6 +442,23 @@ class DeadlockGame {
       );
     }
 
+    this.teleportPads = [
+      { id: 'base',  label: 'БАЗА',        x: -8.4, z: -68, destX:  8.4, destZ:  16, destLabel: 'ФЛАНГ ЛИНИИ' },
+      { id: 'flank', label: 'ФЛАНГ ЛИНИИ', x:  8.4, z:  16, destX: -8.4, destZ: -68, destLabel: 'БАЗА' },
+    ];
+    this.teleport = {
+      active: false,
+      mode: null, // 'pad' | 'recall'
+      timer: 0,
+      duration: 2.0,
+      destX: 0,
+      destZ: -70,
+      destLabel: 'БАЗА',
+      cd: 0,
+      fxAcc: 0,
+    };
+    this.inBaseSanctuary = false;
+
     this.creeps = [];
     this.soulOrbs = [];
     this.bullets = [];
@@ -548,6 +565,7 @@ class DeadlockGame {
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.triggerDash();
       if (e.code === 'ControlLeft' || e.code === 'KeyC') this.triggerSlide();
       if (e.code === 'KeyF') this.handleJumpOrZipline();
+      if (e.code === 'KeyX') this.triggerTeleport();
       if (e.code === 'KeyG' && this.cover) {
         this.cover.toggleCover();
       }
@@ -1332,6 +1350,145 @@ class DeadlockGame {
     p.pendingSlam = slam;
   }
 
+  getNearestTeleportPad() {
+    const p = this.player;
+    if (!p || !this.teleportPads) return null;
+    for (const pad of this.teleportPads) {
+      if (Math.hypot(p.x - pad.x, p.z - pad.z) <= 2.35 && p.y < 1.2) return pad;
+    }
+    return null;
+  }
+
+  triggerTeleport() {
+    const p = this.player;
+    const tp = this.teleport;
+    if (!p || !tp || p.hp <= 0 || p.onZipline || p.onLadder) return false;
+    if (tp.active) {
+      tp.active = false;
+      this.addFloatingText(p.x, p.y + 2.4, p.z, 'ТЕЛЕПОРТ ОТМЕНЁН', '#d8b468', 1.0);
+      return false;
+    }
+    if (tp.cd > 0) {
+      this.addFloatingText(p.x, p.y + 2.4, p.z, `⏳ ТЕЛЕПОРТ ${tp.cd.toFixed(1)} с`, '#82d4ff', 0.95);
+      return false;
+    }
+    const pad = this.getNearestTeleportPad();
+    tp.active = true;
+    tp.timer = 0;
+    tp.fxAcc = 0;
+    if (pad) {
+      tp.mode = 'pad';
+      tp.duration = 1.15;
+      tp.destX = pad.destX;
+      tp.destZ = pad.destZ;
+      tp.destLabel = pad.destLabel;
+    } else {
+      tp.mode = 'recall';
+      tp.duration = 2.2;
+      tp.destX = 0;
+      tp.destZ = -70;
+      tp.destLabel = 'ЗОЛОТАЯ БАЗА';
+    }
+    p.vx = p.vz = p.dashTimer = p.slideTimer = 0;
+    this.audio.playAbility('R', [p.x, p.y + 1.2, p.z]);
+    if (this.abilityVfx && this.abilityVfx.magic) {
+      this.abilityVfx.magic.spawnShockwave({
+        x: p.x, y: 0.08, z: p.z, r0: 0.4, r1: 3.2,
+        colorA: [0.30, 0.96, 1.0], colorB: [0.68, 0.36, 1.0],
+        alpha: 0.88, distort: 0.5, maxAge: 0.55,
+      });
+      this.abilityVfx.addTempLight(p.x, p.y + 1.5, p.z, 13.0, [0.32, 0.92, 1.0], 0.45);
+    }
+    return true;
+  }
+
+  updateTeleportAndBase(dt) {
+    const p = this.player;
+    const tp = this.teleport;
+    if (!p || p.hp <= 0) return;
+
+    // 1. Player Base Golden Sanctuary healing fountain (z <= -66, |x| <= 8.0)
+    const inBase = p.z <= -66 && Math.abs(p.x) <= 8.0 && !p.onZipline;
+    this.inBaseSanctuary = inBase;
+    if (inBase) {
+      if (p.hp < p.maxHp) {
+        p.hp = Math.min(p.maxHp, p.hp + 75 * dt);
+      }
+      p.stamina = Math.min(p.maxStamina, p.stamina + 1.5 * dt);
+      if (p.ammo < p.maxAmmo && !p.reloadTimer) p.ammo = p.maxAmmo;
+      this._baseFxAcc = (this._baseFxAcc || 0) + dt;
+      if (this._baseFxAcc >= 0.22 && this.abilityVfx && this.abilityVfx.particles) {
+        this._baseFxAcc = 0;
+        const a = Math.random() * Math.PI * 2;
+        this.abilityVfx.particles.spawn({
+          kind: 'heal_mote',
+          x: p.x + Math.cos(a) * 0.85, y: p.y + 0.2, z: p.z + Math.sin(a) * 0.85,
+          vy: 1.8, drag: 0.7, size0: 0.20, size1: 0.08,
+          color: [0.46, 1.0, 0.82], alpha: 0.85, maxAge: 0.75,
+        });
+      }
+    }
+
+    // 2. Teleport cooldown & active channel
+    if (!tp) return;
+    if (tp.cd > 0) tp.cd = Math.max(0, tp.cd - dt);
+    if (!tp.active) return;
+
+    // Cancel if player sprints/dashes/jumps away during channel
+    if (p.dashTimer > 0 || p.slideTimer > 0 || p.onZipline || Math.hypot(p.vx, p.vz) > 4.2) {
+      tp.active = false;
+      this.addFloatingText(p.x, p.y + 2.4, p.z, 'ТЕЛЕПОРТ ПРЕРВАН', '#ff9b71', 1.05);
+      return;
+    }
+
+    tp.timer += dt;
+    tp.fxAcc += dt;
+    if (tp.fxAcc >= 0.09 && this.abilityVfx && this.abilityVfx.particles) {
+      tp.fxAcc = 0;
+      const prog = Math.min(1, tp.timer / tp.duration);
+      for (let i = 0; i < 3; i++) {
+        const a = this.time * 7.0 + i * 2.094;
+        const rad = 1.35 * (1.0 - prog * 0.55);
+        this.abilityVfx.particles.spawn({
+          kind: 'heal_mote',
+          x: p.x + Math.cos(a) * rad, y: p.y + 0.15 + prog * 1.4, z: p.z + Math.sin(a) * rad,
+          vx: -Math.sin(a) * 1.6, vy: 2.2, vz: Math.cos(a) * 1.6,
+          drag: 1.0, size0: 0.22, size1: 0.08,
+          color: i % 2 === 0 ? [0.28, 0.96, 1.0] : [0.74, 0.44, 1.0],
+          alpha: 0.92, maxAge: 0.42,
+        });
+      }
+    }
+
+    if (tp.timer >= tp.duration) {
+      const fromX = p.x, fromZ = p.z;
+      tp.active = false;
+      tp.cd = tp.mode === 'pad' ? 10.0 : 16.0;
+      p.x = tp.destX;
+      p.y = 0;
+      p.z = tp.destZ;
+      p.vx = p.vy = p.vz = 0;
+      p.yaw = tp.destZ < 0 ? 0 : Math.PI * 0.15;
+      this.audio.playAbility('E', [p.x, p.y + 1.4, p.z]);
+      this.addFloatingText(p.x, p.y + 2.6, p.z, `✦ ${tp.destLabel}`, '#63ffe1', 1.35);
+      if (this.abilityVfx) {
+        if (this.abilityVfx.magic) {
+          this.abilityVfx.magic.spawnShockwave({
+            x: fromX, y: 0.08, z: fromZ, r0: 0.4, r1: 3.8,
+            colorA: [0.34, 0.96, 1.0], colorB: [0.68, 0.36, 1.0],
+            alpha: 0.9, distort: 0.7, maxAge: 0.5,
+          });
+          this.abilityVfx.magic.spawnShockwave({
+            x: p.x, y: 0.08, z: p.z, r0: 0.5, r1: 4.5,
+            colorA: [0.42, 1.0, 0.92], colorB: [0.68, 0.38, 1.0],
+            alpha: 0.95, distort: 0.8, maxAge: 0.58,
+          });
+        }
+        this.abilityVfx.addTempLight(p.x, p.y + 1.6, p.z, 16.0, [0.34, 0.96, 1.0], 0.55);
+      }
+    }
+  }
+
   castPyromancy() {
     const p = this.player;
     if (p.qCd > 0) return false;
@@ -1793,6 +1950,7 @@ class DeadlockGame {
     if (this.hitmarkerTimer > 0) this.hitmarkerTimer -= dt;
 
     this.updatePlayer(dt);
+    this.updateTeleportAndBase(dt);
     this.footTrails?.update(this,dt);
     this.updateOutposts(dt);
     this.updateWavesAndCreeps(dt);
@@ -3094,6 +3252,16 @@ class DeadlockGame {
       r.drawTRS('sphere', [orb.x, orb.y, orb.z], 0, [s * 0.55, s * 0.55, s * 0.55], [1.0, 0.95, 0.65, 1.0], 4);
     }
 
+    // Glowing Occult Teleport Pad Portal Rings
+    if (this.teleportPads) {
+      for (const pad of this.teleportPads) {
+        const bob = 1.25 + Math.sin(this.time * 3.2 + pad.x) * 0.14;
+        const ready = !(this.teleport && this.teleport.cd > 0);
+        const col = ready ? [0.26, 0.94, 1.0, 0.62] : [0.52, 0.34, 0.72, 0.28];
+        r.drawTRS('torus', [pad.x, bob, pad.z], this.time * 1.8, [1.55, 0.22, 1.55], col, 4);
+      }
+    }
+
     if (this.abilityVfx) {
       this.abilityVfx.render(r);
     } else {
@@ -3417,6 +3585,25 @@ class DeadlockGame {
     if (!this.directorActive && !this.shopOpen && !this.victory) {
       this.progress.draw(ctx);
       if (p.ward > 0) this.drawPill(ctx, 960, 773, `ЩИТ ${Math.ceil(p.ward)} · ${p.wardTime.toFixed(1)} с`, '#63ffe1');
+      if (this.teleport && this.teleport.active) {
+        const pct = Math.min(1, this.teleport.timer / this.teleport.duration);
+        const rem = Math.max(0, this.teleport.duration - this.teleport.timer).toFixed(1);
+        this.drawPill(ctx, 960, 725, `✦ ТЕЛЕПОРТ → ${this.teleport.destLabel} · ${rem} с`, '#63ffe1');
+        ctx.fillStyle = 'rgba(10, 14, 24, 0.78)';
+        ctx.fillRect(820, 746, 280, 8);
+        ctx.fillStyle = '#4ef2ff';
+        ctx.fillRect(820, 746, 280 * pct, 8);
+      } else {
+        const nearPad = this.getNearestTeleportPad();
+        if (nearPad) {
+          const msg = this.teleport.cd > 0
+            ? `⏳ ПОРТАЛ (${this.teleport.cd.toFixed(1)} с)`
+            : `[X] ПОРТАЛ → ${nearPad.destLabel}`;
+          this.drawPill(ctx, 960, 725, msg, '#4ef2ff');
+        } else if (this.inBaseSanctuary) {
+          this.drawPill(ctx, 960, 725, '✦ ЗОЛОТАЯ БАЗА · ВОССТАНОВЛЕНИЕ', '#6ef7b2');
+        }
+      }
     }
     // 8. Curiosity Shop Modal (3 Color Branches!)
     if (this.shopOpen) {

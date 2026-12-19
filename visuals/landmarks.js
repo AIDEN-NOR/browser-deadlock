@@ -13,22 +13,31 @@
   const TINT = [1, 1, 1, 1];
 
   const ASSET_DEFS = {
-    eagle:    { url: 'assets/landmarks/artdeco_eagle_pillar.glb?v=1', targetHeight: 5.5 },
-    obelisk:  { url: 'assets/landmarks/midlane_obelisk_arch.glb?v=1', targetHeight: 6.8 },
-    gargoyle: { url: 'assets/landmarks/guardian_gargoyle.glb?v=1',    targetHeight: 5.8 },
+    eagle:      { url: 'assets/landmarks/artdeco_eagle_pillar.glb?v=1', targetHeight: 5.5 },
+    obelisk:    { url: 'assets/landmarks/midlane_obelisk_arch.glb?v=1', targetHeight: 6.8 },
+    gargoyle:   { url: 'assets/landmarks/guardian_gargoyle.glb?v=1',    targetHeight: 5.8 },
+    playerBase: { url: 'assets/landmarks/player_base_sanctum.glb?v=1',  targetHeight: 15.5 },
+    enemyBase:  { url: 'assets/landmarks/enemy_base_citadel.glb?v=1',   targetHeight: 20.5 },
+    telePad:    { url: 'assets/landmarks/teleport_pad.glb?v=1',         targetHeight: 2.65 },
   };
 
-  // Placed strictly outside the |x| <= 11.2 gameplay corridor along the sidewalks
+  // Placed strictly outside the |x| <= 11.2 gameplay corridor along the sidewalks & lane ends
   const PLACEMENTS = [
+    // 0. Grand Bases framing both ends of the avenue
+    { kind: 'playerBase', x:   0.0, y: 0.0, z: -85, yaw: Math.PI, scale: 1.0, maxDist: 185 },
+    { kind: 'enemyBase',  x:   0.0, y: 0.0, z:  91, yaw: Math.PI, scale: 1.0, maxDist: 185 },
+    // 0b. Linked Occult Teleport Pads (Base <-> Forward Flank)
+    { kind: 'telePad',    x:  -8.4, y: 0.0, z: -68, yaw:  0.4,    scale: 1.0, maxDist: 110 },
+    { kind: 'telePad',    x:   8.4, y: 0.0, z:  16, yaw: -2.4,    scale: 1.0, maxDist: 110 },
     // 1. Player Base Gate — Art-Deco Winged Eagles welcoming the hero onto the avenue
-    { kind: 'eagle',    x: -12.1, y: 0.0, z: -52, yaw:  0.42, scale: 1.0 },
-    { kind: 'eagle',    x:  12.1, y: 0.0, z: -52, yaw: -0.42, scale: 1.0 },
+    { kind: 'eagle',      x: -12.1, y: 0.0, z: -52, yaw:  0.42,   scale: 1.0 },
+    { kind: 'eagle',      x:  12.1, y: 0.0, z: -52, yaw: -0.42,   scale: 1.0 },
     // 2. Mid-Lane Crossroads — Occult Sunburst Pylons marking center lane
-    { kind: 'obelisk',  x: -12.3, y: 0.0, z:  -2, yaw:  0.22, scale: 1.0 },
-    { kind: 'obelisk',  x:  12.3, y: 0.0, z:  -2, yaw: -0.22, scale: 1.0 },
+    { kind: 'obelisk',    x: -12.3, y: 0.0, z:  -2, yaw:  0.22,   scale: 1.0 },
+    { kind: 'obelisk',    x:  12.3, y: 0.0, z:  -2, yaw: -0.22,   scale: 1.0 },
     // 3. Guardian Approach — Gothic Sentinel Gargoyles staring down approaching heroes
-    { kind: 'gargoyle', x: -12.0, y: 0.0, z:  46, yaw:  2.62, scale: 1.0 },
-    { kind: 'gargoyle', x:  12.0, y: 0.0, z:  46, yaw: -2.62, scale: 1.0 },
+    { kind: 'gargoyle',   x: -12.0, y: 0.0, z:  46, yaw:  2.62,   scale: 1.0 },
+    { kind: 'gargoyle',   x:  12.0, y: 0.0, z:  46, yaw: -2.62,   scale: 1.0 },
   ];
 
   function bakeAssetToBatchMesh(r, asset) {
@@ -141,7 +150,7 @@
         const mesh = this.meshes[pl.kind];
         if (!mesh) continue;
         // Distance cull far landmarks behind/beyond fog
-        if (Math.abs(pl.z - camZ) > 95) continue;
+        if (Math.abs(pl.z - camZ) > (pl.maxDist || 95)) continue;
         CursedApple3D.mat4TRS(M4, [pl.x, pl.y, pl.z], 0, pl.yaw, 0, [pl.scale, pl.scale, pl.scale]);
         ren.drawBatchMesh(mesh, M4, TINT, 9);
       }
