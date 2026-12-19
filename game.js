@@ -502,6 +502,7 @@ class DeadlockGame {
         const tree = e.code === 'KeyT';
         this.shopOpen = e.code !== 'Escape' && (!this.shopOpen || tree !== this.progress.open);
         this.progress.open = this.shopOpen && tree;
+        this.progress.hover=null;
         this.mouseDown = false;
         this.keys = {};
         if (this.shopOpen && document.pointerLockElement) document.exitPointerLock();
@@ -568,6 +569,11 @@ class DeadlockGame {
     });
 
     window.addEventListener('mousemove', e => {
+      if (this.progress.open) {
+        const rect=this.glCanvas.getBoundingClientRect();
+        this.progress.hover=this.progress.target((e.clientX-rect.left)*this.width/rect.width,(e.clientY-rect.top)*this.height/rect.height);
+        return;
+      }
       if (this.shopOpen && this.talentTree) {
         this.talentTree.onMouseMove(e.clientX, e.clientY);
         return;
@@ -1369,14 +1375,14 @@ class DeadlockGame {
         const dist = Math.hypot(vx, vz);
         if (c.team === 1 && dist < 19) {
           // Heal allied creeps!
-          const heal = Math.round(90 * p.spiritMult);
+          const heal = Math.round((90 + (this.progress.bonus.allyHeal||0)) * p.spiritMult);
           c.hp = Math.min(c.maxHp, c.hp + heal);
           this.spawnBurstParticles(c.x, c.y + 1.3, c.z, [0.35, 0.98, 0.74], 10, 4.5, 0.2);
           this.addFloatingText(c.x, c.y + 2.4, c.z, `+${heal} ♥`, '#5ce6b8', 1.0);
         } else if (c.team === -1 && dist < qRange - 2 && (vx * fx + vz * fz) / (dist || 1) > 0.68) {
           hitCount++;
           this.damageCreep(c, dmg * 0.88, true, '☠ ');
-          c.poisonTimer = 4.5 * durMult;
+          c.poisonTimer = (4.5 + (this.progress.bonus.poison||0)) * durMult;
           c.poisonTick = 0.2;
           this.spawnBurstParticles(c.x, c.y + 1.2, c.z, [0.34, 0.96, 0.72], 12, 5.0, 0.22);
         }
@@ -1399,8 +1405,8 @@ class DeadlockGame {
       const lungeDist = 3.2;
       p.x = Math.max(-11.2, Math.min(11.2, p.x + fx * lungeDist));
       p.z = Math.max(-88, Math.min(76, p.z + fz * lungeDist));
-      const cleaveR = 4.6 * (p.ownedItems.has('w4') ? 1.25 : 1.0);
-      const cleaveDmg = dmg * 1.15;
+      const cleaveR = (4.6 + (this.progress.bonus.cleave||0)) * (p.ownedItems.has('w4') ? 1.25 : 1.0);
+      const cleaveDmg = dmg * 1.15 * (1+(this.progress.bonus.cleavePower||0));
       const arcCos = 0.35; // ~70° half-angle cone in front
       this.spawnBurstParticles(p.x + fx * 2.2, 1.0, p.z + fz * 2.2, [0.22, 0.84, 1.0], 30, 10.5, 0.3);
       if (this.abilityVfx && this.abilityVfx.spawnCobbCleave) this.abilityVfx.spawnCobbCleave(p.x, p.y, p.z, baseYaw, cleaveR);
@@ -1469,7 +1475,7 @@ class DeadlockGame {
       if (dist < qRange && (vx * fx + vz * fz) / (dist || 1) > 0.72) {
         mHits++;
         this.damageCreep(c, dmg, true, '🔥 ');
-        c.burnTimer = 4.0 * durMult;
+        c.burnTimer = (4 + (this.progress.bonus.burn||0)) * durMult;
         // Acoustic brass knockback
         c.x = Math.max(-10.5, Math.min(10.5, c.x + (vx / (dist || 1)) * 2.8));
         c.z = Math.max(-72, Math.min(72, c.z + (vz / (dist || 1)) * 2.8));
@@ -1499,8 +1505,8 @@ class DeadlockGame {
       this.destruction?.onAbility('cobb_the_drowning', 'E', p.x, p.y, p.z, p.yaw, 7.2);
       p.eCd = 7.5 * p.cdMult * (1 - .06*this.progress.ranks[1]);
       const v1Shield = p.ownedItems.has('v1') ? 90 : 0;
-      p.ward = Math.round(240 * p.spiritMult) + v1Shield;
-      p.wardTime = 5.0;
+      p.ward = Math.round((240 + (this.progress.bonus.shield||0)) * p.spiritMult) + v1Shield;
+      p.wardTime = 5 + (this.progress.bonus.shieldTime||0);
       if (p.ownedItems.has('w3')) p.ammo = Math.min(p.maxAmmo, p.ammo + 3);
       const dmg = 68 * p.spiritMult * eDmgMult;
       // Melee bruiser rework: tight chain YANK pulls nearby foes straight into melee reach.
@@ -1564,11 +1570,11 @@ class DeadlockGame {
         if (this.abilityVfx) this.abilityVfx.spawnSiphonOrb(tPos);
         if (target.isGuardian) {
           this.damageGuardian(dmg * 1.15);
-          totalHeal += dmg * 0.55;
+          totalHeal += dmg * (0.55 + (this.progress.bonus.siphon||0));
         } else {
-          target.markedTimer = 5.0;
+          target.markedTimer = 5 + (this.progress.bonus.mark||0);
           this.damageCreep(target, dmg, true, '💉 ');
-          totalHeal += dmg * 0.55;
+          totalHeal += dmg * (0.55 + (this.progress.bonus.siphon||0));
         }
       }
       const healed = Math.round(totalHeal);
@@ -1611,7 +1617,7 @@ class DeadlockGame {
       current = best;
     }
     p.ammo = Math.min(p.maxAmmo, p.ammo + visited.size);
-    p.tempoTimer = 3.5;
+    p.tempoTimer = 3.5 + (this.progress.bonus.tempo||0);
     this.addFloatingText(p.x, p.y + 2.5, p.z, `♪ ТАКТ +${visited.size} ПАТР.`, '#ffd166', 1.15);
     return true;
   }
@@ -1636,8 +1642,8 @@ class DeadlockGame {
     }
 
     const hasS4 = p.ownedItems.has('s4');
-    const bonusR = hasS4 ? 3 : 0;
-    const bonusDur = hasS4 ? 2.0 : 0;
+    const bonusR = (hasS4 ? 3 : 0) + (this.progress.bonus.zone||0);
+    const bonusDur = (hasS4 ? 2.0 : 0) + (this.progress.bonus.duration||0);
     let kind = 'maestro_march';
     let radius = 10.5 + bonusR;
     let maxAge = 5.2 + bonusDur;

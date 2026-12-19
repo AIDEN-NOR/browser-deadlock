@@ -18,16 +18,32 @@ class Progression {
     this.flash = 0;
     this.nodes = [];
     const hero = game.selectedHeroId;
-    const paths = {
-      maestro_noir: [['Дуэлянт','bulletDmg',4,'урона пули'],['Дирижёр','chainBounces',1,'цель цепи'],['Пиромант','spiritMult',.1,'силы умений']],
-      sister_sulfur: [['Целитель','maxHp',55,'здоровья'],['Алхимик','fireRateMult',.09,'темпа огня'],['Чумной доктор','spiritMult',.12,'силы умений']],
-      cobb_the_drowning: [['Бастион','armor',.04,'брони'],['Разрушитель','bulletDmg',5,'урона пули'],['Повелитель приливов','moveSpeed',.45,'скорости']]
+    // Each path contains a skill, two parallel upgrades, a junction and a mastery.
+    const book = {
+      maestro_noir: [
+        ['Дуэлянт','Искра', ['Меткий глаз','bulletDmg',4,'урона пули'],['Ловкий палец','fireRateMult',.08,'к темпу огня'],['Латунная гильза','maxAmmo',2,'патрона'],['Канонада','burn',3,'с горения от Q']],
+        ['Дирижёр','Отзвук', ['Резонанс','chainBounces',1,'цель цепи E'],['Аллегро','moveSpeed',.4,'м/с скорости'],['Камертон','spiritMult',.08,'к силе умений'],['Бис','tempo',4,'с ускорения от E']],
+        ['Пиромант','Увертюра', ['Жар рампы','spiritMult',.1,'к силе умений'],['Бархат','maxHp',50,'здоровья'],['Сцена','zone',.8,'м радиуса R'],['Крещендо','duration',3,'с действия R']]
+      ],
+      sister_sulfur: [
+        ['Целитель','Настой', ['Перевязка','maxHp',55,'здоровья'],['Антидот','allyHeal',20,'к лечению союзников Q'],['Полевой врач','moveSpeed',.45,'м/с скорости'],['Реанимация','allyHeal',120,'к лечению союзников Q']],
+        ['Алхимик','Реакция', ['Катализатор','fireRateMult',.09,'к темпу огня'],['Токсин','poison',.65,'с отравления от Q'],['Экстракт','siphon',.1,'к доле лечения E'],['Приговор','mark',5,'с метки от E']],
+        ['Чумной доктор','Седация', ['Концентрат','spiritMult',.12,'к силе умений'],['Изоляция','armor',.03,'брони'],['Карантин','duration',.7,'с действия R'],['Лазарет','zone',5,'м радиуса купола R']]
+      ],
+      cobb_the_drowning: [
+        ['Бастион','Прибой', ['Чугун','armor',.04,'брони'],['Балласт','maxHp',70,'здоровья'],['Солевой панцирь','shield',50,'к щиту E'],['Волнорез','shieldTime',5,'с действия щита E']],
+        ['Разрушитель','Закалка', ['Тяжёлый якорь','bulletDmg',5,'базового урона'],['Абордаж','lifesteal',.035,'вампиризма'],['Широкий замах','cleave',.5,'м радиуса Q'],['Крушение','cleavePower',.6,'урона удара Q']],
+        ['Прилив','Глубина', ['Быстрина','moveSpeed',.45,'м/с скорости'],['Напор','spiritMult',.09,'к силе умений'],['Водоворот','zone',.8,'м радиуса R'],['Бездна','duration',3,'с действия R']]
+      ]
     };
-    this.paths = paths[hero] || paths.maestro_noir;
+    this.paths = book[hero] || book.maestro_noir;
     this.growth = hero === 'cobb_the_drowning' ? 22 : 14;
-    this.ranks = Array(9).fill(0);
+    // IDs 0–2 are shared with cooldown calculations and Alt shortcuts.
+    this.ranks = Array(15).fill(0);
+    this.bonus = Object.create(null);
+    this.hover = null;
+    this.focus = 0;
   }
-
   gain(amount) {
     const g = this.game, p = g.player;
     if (g.directorActive || g.victory || p.level === 25) return;
@@ -62,86 +78,141 @@ class Progression {
     c.maxHp += hp;
   }
 
+  talent(i) {
+    const path=this.paths[i%3];
+    if(i<3)return [path[1], 'cooldown', .06, 'к сокращению отката '+ 'QER'[i]];
+    return path[[0,2,5,3,4][Math.floor(i/3)]];
+  }
+
+  cap(i) { return [5,3,1,3,2][Math.floor(i/3)]; }
+
   requirement(i) {
-    const row = Math.floor(i/3), rank = this.ranks[i];
-    if (rank === (row===2 ? 1 : 5)) return 'Изучено';
-    const min = [1,2,5,4,4,4,10,10,10][i] + rank;
-    if (this.game.player.level < min) return 'Уровень '+min;
-    if (row && this.ranks[i-3] < 2) return '2 ранга в узле выше';
-    if (row===2 && this.ranks.slice(6).some(Boolean)) return 'Путь уже выбран';
+    const col=i%3, rank=this.ranks[i];
+    if(rank>=this.cap(i))return 'Изучено';
+    if(i>=6 && i<9 && this.ranks.slice(6,9).some(Boolean))return 'Мастерство уже выбрано';
+    const min=[1,2,5,4,4,5,10,10,10,4,4,5,7,7,7][i]+rank;
+    if(this.game.player.level<min)return 'Нужен уровень '+min;
+    if(i<3)return '';
+    if(i>=6 && i<9 && !this.ranks[col+12])return 'Нужен талант «'+this.talent(col+12)[0]+'»';
+    if(this.ranks[col]<2)return 'Нужно 2 ранга «'+this.talent(col)[0]+'»';
+    if(i>=12 && Math.max(this.ranks[col+3],this.ranks[col+9])<2)
+      return 'Нужно 2 ранга в одном из двух ответвлений';
     return '';
   }
 
   learn(i) {
-    const p = this.game.player;
-    if (!Number.isInteger(i) || i<0 || i>=9 || !p.points || this.requirement(i)) return false;
+    const p=this.game.player;
+    if(!Number.isInteger(i)||i<0||i>=this.ranks.length||!p.points||this.requirement(i))return false;
+    this.focus=i;
     p.points--;
     this.ranks[i]++;
-    if (i>=3) {
-      const [,stat,amount] = this.paths[i%3];
-      const delta = amount*(i>=6 ? 3 : 1);
-      p[stat] += delta;
-      if (stat==='maxHp') p.hp += delta;
+    if(i>=3){
+      const [,stat,amount]=this.talent(i);
+      if(typeof p[stat]==='number'){
+        p[stat]+=amount;
+        if(stat==='maxHp')p.hp+=amount;
+        if(stat==='maxAmmo')p.ammo+=amount;
+      }else this.bonus[stat]=(this.bonus[stat]||0)+amount;
     }
     this.game.audio.playBuy();
     return true;
   }
 
-  click(x,y) {
+  target(x,y){
     const g=this.game, scale=Math.min(g.width/1920,g.height/1080);
     x=(x-g.width/2)/scale+960;
     y=(y-g.height/2)/scale+540;
-    if (x>=1610 && x<=1710 && y>=70 && y<=160) {
-      this.open=g.shopOpen=false;
-      return;
-    }
-    const node=this.nodes.find(n=>x>=n.x && x<n.x+460 && y>=n.y && y<n.y+152);
-    if (node) this.learn(node.i);
+    if(x>=1710 && x<=1810 && y>=42 && y<=137)return -1;
+    return this.nodes.find(n=>Math.abs(x-n.x)<101 && y>=n.y-49 && y<=n.y+68)?.i ?? null;
   }
 
-  draw(ctx) {
+  click(x,y){
+    const i=this.target(x,y);
+    if(i===-1){this.open=this.game.shopOpen=false;return;}
+    if(i!==null){this.focus=this.hover=i;this.learn(i);}
+  }
+
+  draw(c) {
     const g=this.game,p=g.player;
-    const gold='#ffcf79', mint='#7df4d7', ivory='#fff0ce';
-    ctx.save();
-    ctx.textAlign='center';
-    ctx.textBaseline='middle';
-    const label=(s,x,y,size,color=ivory)=> {
-      ctx.font='bold '+size+'px Arial';
-      ctx.fillStyle=color;
-      ctx.fillText(s,x,y);
-    };
-    const panel=(x,y,w,h,col)=>g.drawPanel(ctx,x,y,w,h,'rgba(9,15,28,.96)',col);
-    const xp=p.level===25?'МАКС.':p.xp+' / '+Progression.cost(p.level);
-    if (!this.open) {
-      if(this.flash>g.time) g.drawPill(ctx,960,730,this.notice,gold);
-    } else {
-      ctx.fillStyle='rgba(4,8,17,.82)';
-      ctx.fillRect(0,0,1920,1080);
-      panel(205,70,1510,940,gold);
-      label('×',1660,118,48,gold);
-      label(g.getHeroData().name.toUpperCase()+'    /    РАЗВИТИЕ',960,133,40);
-      label('Уровень '+p.level+'   ·   Опыт '+xp+'   ·   Очков развития '+p.points,960,193,27,mint);
-      this.nodes=[];
-      this.ranks.forEach((rank,i)=>{
-        const col=i%3,row=Math.floor(i/3),x=245+485*col,y=250+211*row;
-        const key='QER'[col], [name,,amount,unit]=this.paths[col];
-        const reason=this.requirement(i), ready=!reason && p.points;
-        const color=ready?gold:rank?mint:'#8391aa';
-        const title=[key+'   '+g.getHeroData().abilities[key].name,name,'Мастерство · '+name][row];
-        const desc=row ? '+'+Number((amount*(row===2?3:1)).toFixed(2))+' '+unit : '−6% времени перезарядки';
-        if (row) {
-          ctx.fillStyle=color;
-          ctx.fillRect(x+228,y-59,4,59);
-        }
-        panel(x,y,460,152,color);
-        label(title,x+230,y+34,22,color);
-        label(desc,x+230,y+77,22);
-        label(rank+'/'+(row===2?1:5)+'   ·   '+(reason || (ready?'Изучить за 1 очко':'Нет очков')),x+230,y+119,20,color);
-        this.nodes.push({x,y,i});
-      });
-      label('Выберите одно мастерство за матч. Каждый ранг усиливает указанный эффект.',960,880,22);
-      label('[T] Закрыть     ·     [B] Лавка     ·     Alt + Q / E / R   Быстрый ранг',960,948,22,gold);
+    if(!this.open){
+      if(this.flash>g.time)g.drawPill(c,960,730,this.notice,'#ffcf79');
+      return;
     }
-    ctx.restore();
+    const gold='#ffd58b',cream='#fff0d3',quiet='#abb4c6',ink='#101521';
+    const colors=['#ffaf66','#66e4c4','#c29aff'];
+    const text=(s,x,y,size,color=cream,align='center',max=1500,font='Arial')=>{
+      c.font='bold '+size+'px '+font;c.textAlign=align;c.fillStyle=color;c.fillText(s,x,y,max);
+    };
+    const line=(x,y,X,Y,color,w=2)=>{
+      c.strokeStyle=color;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke();
+    };
+    const disc=(x,y,r,fill,edge,w=2)=>{
+      c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=fill;c.fill();
+      c.lineWidth=w;c.strokeStyle=edge;c.stroke();
+    };
+    c.save();c.textBaseline='middle';
+    c.fillStyle='#030610ce';c.fillRect(0,0,1920,1080);
+    g.drawPanel(c,115,35,1690,1010,'#0c101cf7','#b28e56');
+    text('Древо талантов',164,91,46,gold,'left',470,'Georgia');
+    text(g.getHeroData().name.toUpperCase()+'   /   УР. '+p.level,960,80,27);
+    text(p.level===25?'Высший уровень':p.xp+' / '+Progression.cost(p.level)+' опыта',960,115,20,quiet);
+    text('Очки развития   '+p.points,1660,94,29,gold,'right');
+    text('×',1760,90,44,quiet);
+    this.nodes=[];
+    const active=this.hover>=0 && this.hover!==null?this.hover:this.focus;
+    const icons={bulletDmg:'w2',maxAmmo:'w3',fireRateMult:'w1',moveSpeed:'v3',maxHp:'v1',
+      armor:'v1',shield:'v1',shieldTime:'s3',allyHeal:'v4',poison:'v2',lifesteal:'v2',
+      mark:'w4',siphon:'v2',chainBounces:'s2',tempo:'w1',burn:'s1',spiritMult:'s1',
+      duration:'s3',zone:'s4',cleave:'w4',cleavePower:'w2'};
+    for(let b=0;b<3;b++){
+      const x=440+b*520,col=colors[b];
+      g.drawPanel(c,x-248,151,496,713,col+'0b',col+'50');
+      text(this.paths[b][0].toUpperCase(),x,195,31,col,'center',458,'Georgia');
+      text('QER'[b]+'   ·   '+g.getHeroData().abilities['QER'[b]].name,x,233,19,quiet,'center',450);
+      const points=[[b,x,309],[b+3,x-119,476],[b+9,x+119,476],[b+12,x,630],[b+6,x,788]];
+      const connect=(a,d,on)=>{
+        const [,ax,ay]=points[a],[,dx,dy]=points[d];
+        const mid=(ay+dy)/2+11;
+        c.beginPath();c.moveTo(ax,ay);c.bezierCurveTo(ax,mid,dx,mid,dx,dy);
+        c.strokeStyle=on?col:'#465064';c.lineWidth=on?5:3;c.stroke();
+      };
+      for(const k of [1,2]){
+        connect(0,k,this.ranks[b]>=2);
+        connect(k,3,this.ranks[points[k][0]]>=2);
+      }
+      connect(3,4,this.ranks[b+12]>=1);
+      for(const [i,nx,ny] of points){
+        this.nodes.push({i,x:nx,y:ny});
+        const rank=this.ranks[i],master=i===b+6;
+        const locked=!!this.requirement(i)&&!rank;
+        const edge=locked?'#596377':rank?col:gold;
+        c.save();c.translate(nx,ny);
+        if(i===active||rank){c.shadowBlur=19;c.shadowColor=edge;}
+        if(master){
+          c.save();c.rotate(Math.PI/4);c.fillStyle=ink;c.fillRect(-38,-38,76,76);
+          c.strokeStyle=edge;c.lineWidth=3;c.strokeRect(-38,-38,76,76);c.restore();
+        }
+        disc(0,0,42,ink,edge,i===active?5:2);c.shadowBlur=0;
+        disc(0,0,36,col+(locked?'09':'24'),edge+'88');
+        if(i<3 && g.talentTree)g.drawAbilityIcon(c,0,0,g.selectedHeroId+'_'+'QER'[b],locked?quiet:col);
+        else g.talentTree?._drawTalentIcon(c,0,0,icons[this.talent(i)[1]],locked?quiet:col,locked);
+        c.fillStyle=ink;c.fillRect(12,17,53,27);
+        text(rank+'/'+this.cap(i),38,31,20,edge);
+        c.fillStyle='#121725';c.fillRect(-91,47,182,26);
+        text(this.talent(i)[0],0,60,21,locked?quiet:cream,'center',180);
+        c.restore();
+      }
+    }
+    const [name,stat,amount,unit]=this.talent(active);
+    const percent=['cooldown','armor','fireRateMult','lifesteal','siphon','cleavePower','spiritMult'].includes(stat);
+    const value=percent?Math.round(amount*1000)/10+'%':amount;
+    const desc='+'+String(value).replace('.',',')+' '+unit;
+    const reason=this.requirement(active);
+    text(name,175,907,31,colors[active%3],'left',371,'Georgia');
+    text(desc+' за ранг',175,951,24,cream,'left',810);
+    text(reason||(p.points?'Изучить   ·   1 очко':'Нет свободных очков'),1745,920,25,reason?quiet:gold,'right',700);
+    line(165,982,1755,982,'#544a3e');
+    text('Одна вершина на матч    ·    ЛКМ  Изучить    ·    Alt + Q / E / R  Быстрый ранг    ·    B  Лавка    ·    T  Закрыть',960,1013,21,quiet);
+    c.restore();
   }
 }

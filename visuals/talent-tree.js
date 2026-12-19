@@ -90,17 +90,11 @@
       ctx.textAlign = 'left';
       ctx.font = '900 28px "Georgia", serif';
       ctx.fillStyle = '#ffe3a8';
-      ctx.fillText('ДЕРЕВО ТАЛАНТОВ · КОНТРАКТ 1949', sx + 36, sy + 50);
+      ctx.fillText('ЛАВКА · КОНТРАКТ 1949', sx + 36, sy + 50);
 
       ctx.font = '700 13px "Georgia", serif';
       ctx.fillStyle = '#a89f8e';
-      const eUnl = g.isAbilityUnlocked ? g.isAbilityUnlocked('E') : true;
-      const rUnl = g.isAbilityUnlocked ? g.isAbilityUnlocked('R') : true;
-      const unlockHint = !eUnl
-        ? '1-й талант откроет умение [E] · 2-й талант откроет ультимейт [R] · [B] или [ESC] — закрыть'
-        : (!rUnl
-          ? 'Умение [E] открыто! Ещё 1 талант откроет ультимейт [R] · [B] или [ESC] — закрыть'
-          : 'Все умения [Q / E / R] открыты! Усиливайте их синергиями · [B] или [ESC] — закрыть');
+      const unlockHint = 'Покупки за души   ·   [T] Древо талантов   ·   [B] или [ESC] Закрыть';
       ctx.fillText(unlockHint, sx + 36, sy + 74);
 
       // Souls counter pill
@@ -112,7 +106,7 @@
       const totalOwned = p.ownedItems.size;
       ctx.font = '700 13px "Georgia", serif';
       ctx.fillStyle = '#cbbba2';
-      ctx.fillText(`ИЗУЧЕНО ТАЛАНТОВ: ${totalOwned} / ${g.shopCatalog.length}`, sx + sw - 36, sy + 74);
+      ctx.fillText(`КУПЛЕНО ПРЕДМЕТОВ: ${totalOwned} / ${g.shopCatalog.length}`, sx + sw - 36, sy + 74);
 
       // Divider line
       ctx.strokeStyle = 'rgba(217, 168, 78, 0.32)';
@@ -345,10 +339,10 @@
         ctx.font = '900 18px "Georgia", serif';
         if (owned) {
           ctx.fillStyle = '#6ef7a3';
-          ctx.fillText('✓ ТАЛАНТ ИЗУЧЕН (РАНГ 1/1)', tipX + tipW - 24, tipY + 52);
+          ctx.fillText('✓ ПРЕДМЕТ КУПЛЕН', tipX + tipW - 24, tipY + 52);
         } else if (locked) {
           ctx.fillStyle = '#ff8a75';
-          ctx.fillText(`🔒 ЗАБЛОКИРОВАНО · ИЗУЧИТЕ 2 ТАЛАНТА ВЕТКИ «${hoveredPos.branch.title}»`, tipX + tipW - 24, tipY + 52);
+          ctx.fillText(`🔒 ЗАБЛОКИРОВАНО · КУПИТЕ 2 ПРЕДМЕТА ВЕТКИ «${hoveredPos.branch.title}»`, tipX + tipW - 24, tipY + 52);
         } else if (missing > 0) {
           ctx.fillStyle = '#f2a65a';
           ctx.fillText(`СТОИМОСТЬ: ${hoveredItem.cost} ДУШ (НУЖНО ЕЩЁ ${missing})`, tipX + tipW - 24, tipY + 52);
@@ -360,7 +354,7 @@
         ctx.textAlign = 'center';
         ctx.font = '700 16px "Georgia", serif';
         ctx.fillStyle = '#b9b0a0';
-        ctx.fillText('Наведите курсор на любой узел дерева, чтобы увидеть описание и требования, или кликните для изучения таланта.', tipX + tipW * 0.5, tipY + 52);
+        ctx.fillText('Наведите курсор на любой узел дерева, чтобы увидеть описание и требования, или кликните для покупки предмета.', tipX + tipW * 0.5, tipY + 52);
       }
     }
 

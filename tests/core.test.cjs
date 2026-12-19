@@ -297,9 +297,9 @@ test('Hero paths enforce dependencies, one mastery, cap and reset', () => {
     assert.equal(g.player.level,25);
     assert.equal(g.player.points,24);
     assert.equal(t.learn(3),false);
-    for(const i of [0,0,3,3,6,1,1,4,4]) assert.ok(t.learn(i));
+    for(const i of [0,0,3,3,12,6,1,1,4,4,13]) assert.ok(t.learn(i));
     assert.equal(t.learn(7),false);
-    assert.equal(g.player.points,15);
+    assert.equal(g.player.points,13);
     g.resetMatch();
     assert.equal(g.player.level,1);
     assert.equal(g.player.points,0);
@@ -595,4 +595,40 @@ test('Scars survive overlapping impacts until reset without turning soot into a 
   assert.ok(r.broken(0,0));
   g.resetMatch();
   assert.equal(g.road.scarred(0,0),false);
+});
+
+test('Each hero can reach every mastery through either fork without spending souls',()=>{
+  const names=new Set();
+  for(const id of ['maestro_noir','sister_sulfur','cobb_the_drowning']){
+    for(let b=0;b<3;b++)for(const offset of [3,9]){
+      const g=match(id),t=g.progress,p=g.player;
+      t.gain(10000);
+      const souls=p.souls;
+      for(let i=0;i<15;i++)names.add(t.talent(i)[0]);
+      const side=b+offset;
+      for(const i of [b,b,side])assert.ok(t.learn(i));
+      assert.equal(t.learn(b+12),false);
+      assert.ok(t.learn(side));
+      assert.equal(t.learn(b+6),false);
+      assert.ok(t.learn(b+12));
+      assert.ok(t.learn(b+6));
+      assert.equal(t.learn(b+6),false);
+      assert.equal(p.points,18);
+      assert.equal(p.souls,souls);
+    }
+  }
+  assert.equal(names.size,45);
+});
+
+test('Hero masteries change actual casts and expire at match reset',()=>{
+  for(const [id,radius,seconds] of [['maestro_noir',11.3,8.2],['sister_sulfur',17,6.7],['cobb_the_drowning',9.3,8.5]]){
+    const g=match(id);
+    g.progress.gain(10000);
+    for(const i of [2,2,5,5,14,8])assert.ok(g.progress.learn(i));
+    assert.ok(g.castOccultStorm([0,0]));
+    assert.equal(g.storms[0].radius,radius);
+    assert.equal(g.storms[0].maxAge,seconds);
+    g.resetMatch();
+    assert.equal(Object.keys(g.progress.bonus).length,0);
+  }
 });
