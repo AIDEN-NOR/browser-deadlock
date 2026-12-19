@@ -218,6 +218,28 @@ class DeadlockAudio {
     }
   }
 
+  playLaneBell(team) {
+    if (!this.ctx) return;
+    const dest = this._route(null, 12, 90);
+    // Two strikes, rising for allies and falling for enemies.
+    const notes = team === 1 ? [294, 440] : [294, 196];
+    const start = this.ctx.currentTime + 0.12;
+    notes.forEach((note, i) => {
+      const t = start + i * .29;
+      [1, 2.01, 2.71, 4.12].forEach((ratio, j) => {
+        const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+        const end = t + 1.65 / (1 + .4*j);
+        osc.frequency.value = note * ratio;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(.17 / (1+j), t+.006);
+        gain.gain.exponentialRampToValueAtTime(.0001, end);
+        osc.connect(gain).connect(dest);
+        osc.start(t);
+        osc.stop(end);
+      });
+    });
+  }
+
   playSoulSecure(pos = null) {
     this.triggerVisualPulse(1.0);
     if (!this.ctx) return;

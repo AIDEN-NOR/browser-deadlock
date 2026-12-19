@@ -347,6 +347,7 @@ class DeadlockGame {
     this.matchTime = 0;
     this.victory = false;
     this.front = 0;
+    this.bell = { ally:0, enemy:0, goal:4, owner:0, remaining:0, duration:15 };
     this.outposts = [
       { name: 'Фонарная площадь', x: -2, z: -16, duration: 14, reward: 300 },
       { name: 'Таможня', x: 2, z: 37, duration: 20, reward: 500 },
@@ -718,6 +719,67 @@ class DeadlockGame {
     }
   }
 
+  // Only resolved lane orbs count. Rewards and XP remain independent of the bell.
+  chargeBell(side) {
+    const b = this.bell;
+    if (!b || b.owner || this.directorActive || this.victory || this.menuMode) return;
+    const key = side === 1 ? 'ally' : 'enemy';
+    if (++b[key] < b.goal) return;
+    b.owner = side;
+    b.remaining = b.duration;
+    this.audio?.playLaneBell?.(side);
+    this.pushNarrative(side === 1 ? 'КОЛОКОЛ ДУШ · НАШ НАТИСК' : 'КОЛОКОЛ ДУШ · ВРАЖЕСКИЙ НАТИСК',
+      (side === 1 ? 'Союзные' : 'Вражеские') + ' крипы идут и стреляют на 30% быстрее · 15 с',
+      side === 1 ? '#66ffd4' : '#ff8966', 3);
+  }
+
+  updateBell(dt) {
+    const b = this.bell;
+    if (!b?.owner || this.directorActive || this.victory || this.menuMode) return;
+    b.remaining = Math.max(0, b.remaining - dt);
+    if (!b.remaining) b.owner = b.ally = b.enemy = 0;
+  }
+
+  drawBell(ctx) {
+    const b = this.bell;
+    if (!b || this.directorActive || this.victory) return;
+    const teal = '#60ffda', coral = '#ff8069';
+    const tint = b.owner === 1 ? teal : b.owner ? coral : '#ffda87';
+    ctx.save();
+    ctx.translate(36, 90);
+    ctx.beginPath();
+    ctx.moveTo(0,0); ctx.lineTo(298,0); ctx.lineTo(314,16);
+    ctx.lineTo(314,73); ctx.lineTo(0,73); ctx.closePath();
+    ctx.fillStyle = '#09111de0'; ctx.fill();
+    ctx.fillStyle = tint; ctx.fillRect(0,0,3,73);
+    ctx.strokeStyle = tint; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(15,41); ctx.bezierCurveTo(23,35,15,21,29,21);
+    ctx.bezierCurveTo(43,21,35,35,43,41); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(29,46,3,0,Math.PI*2); ctx.fill();
+    ctx.textAlign = 'left'; ctx.font = '800 18px "Segoe UI", sans-serif';
+    ctx.fillText(!b.owner ? 'КОЛОКОЛ ДУШ' : b.owner === 1 ? 'НАШ НАТИСК' : 'ВРАЖЕСКИЙ НАТИСК',55,25);
+    if (b.owner) {
+      ctx.textAlign = 'right'; ctx.fillText(Math.ceil(b.remaining)+' с',297,25);
+      ctx.fillStyle = '#39404e'; ctx.fillRect(56,35,240,5);
+      ctx.fillStyle = tint; ctx.fillRect(56,35,240*b.remaining/b.duration,5);
+    } else {
+      for (let i=0; i<b.goal; i++) {
+        for (const side of [1,-1]) {
+          const lit = i < (side === 1 ? b.ally : b.enemy);
+          ctx.strokeStyle = ctx.fillStyle = side === 1 ? teal : coral;
+          ctx.globalAlpha = lit ? 1 : .55;
+          ctx.beginPath(); ctx.arc(side === 1 ? 62+i*24 : 289-i*24,40,5,0,Math.PI*2);
+          if (lit) ctx.fill(); else ctx.stroke();
+        }
+      }
+    }
+    ctx.globalAlpha = 1; ctx.textAlign = 'left'; ctx.fillStyle = '#fff2d6';
+    ctx.font = '600 15px "Segoe UI", sans-serif';
+    ctx.fillText(b.owner ? 'Крипы · +30% к ходу и стрельбе' : '4 души для натиска · бей по сферам', 14,64);
+    ctx.restore();
+  }
+
   spawnSoulOrb(x, y, z, value = 75, allowEnemyDeny = true, denyDelay = 1.65) {
     const orb = {
       id: this.nextId++,
@@ -878,8 +940,7 @@ class DeadlockGame {
       const vx = orb.x - p.x, vz = orb.z - p.z;
       const dist = Math.hypot(vx, vz);
       if (dist <= range + 1.8) {
-        if (orb.team === 1) this.collectSoulOrb(orb, true);
-        else this.denySoulOrb(orb);
+        this.secureSoulOrb(orb);
         hitCount++;
       }
     }
@@ -1130,6 +1191,7 @@ class DeadlockGame {
   secureSoulOrb(orb, automatic = false) {
     if (!orb.alive) return;
     orb.alive = false;
+    if (orb.side) this.chargeBell(1);
     if (orb.side) this.progress.gain(automatic ? 5 : orb.side === -1 ? 20 : 15);
     if (!automatic && orb.gift === 'heal') {
       this.player.hp = Math.min(this.player.maxHp,this.player.hp + 80);
@@ -1151,6 +1213,7 @@ class DeadlockGame {
     if (!orb.alive) return;
     orb.alive = false;
     this.progress.train(-1,20);
+    if (orb.side) this.chargeBell(-1);
     this.player.orbsDenied++;
     this.audio.playSoulDeny([orb.x, orb.y, orb.z]);
     if (shooterPos) {
@@ -1956,6 +2019,7 @@ class DeadlockGame {
     this.audio.lastEventImpulse = Math.max(0, this.audio.lastEventImpulse - dt * 3.2);
     if (this.hitmarkerTimer > 0) this.hitmarkerTimer -= dt;
 
+    this.updateBell(dt);
     this.updatePlayer(dt);
     this.updateTeleportAndBase(dt);
     this.footTrails?.update(this,dt);
@@ -2410,8 +2474,9 @@ class DeadlockGame {
         if (dg < 22) { bestDist = dg; bestTarget = this.guardian; }
       }
 
+      const haste = !this.directorActive && !this.victory && this.bell?.owner === c.team ? 1.3 : 1;
       if (bestTarget && bestDist < 15.5) {
-        c.shootCd -= dt;
+        c.shootCd -= dt * haste;
         if (c.shootCd <= 0) {
           c.shootCd = 1.05 + Math.random() * 0.45;
           const p1 = this.getCreepMuzzlePos(c, bestTarget);
@@ -2439,7 +2504,7 @@ class DeadlockGame {
         const slowMult = c.slowTimer > 0 ? 0.35 : 1.0;
         const marchLimit = c.post && c.post === this.objective ? c.post.z + 1 : (c.team === 1 ? 70 : -72);
         if ((c.team === 1 && c.z < marchLimit) || (c.team === -1 && c.z > marchLimit)) {
-          c.z += c.team * 4.4 * slowMult * dt;
+          c.z += c.team * 4.4 * slowMult * haste * dt;
           if (i < count) targets?.write(i, c);
         }
       }
@@ -2623,7 +2688,7 @@ class DeadlockGame {
       if (orb.age >= orb.maxAge) {
         if (orb.side === 1) this.secureSoulOrb(orb,true);
         else {
-          if (orb.side === -1) this.progress.train(-1,15);
+          if (orb.side === -1) { this.progress.train(-1,15); this.chargeBell(-1); }
           orb.alive=false;
         }
       }
@@ -3363,6 +3428,10 @@ class DeadlockGame {
       ctx.fillRect(px - bw * 0.5 - 1, py - 1, bw + 2, bh + 2);
       ctx.fillStyle = c.team === 1 ? '#3bf0c9' : '#ff543b';
       ctx.fillRect(px - bw * 0.5, py, bw * Math.max(0, c.hp / c.maxHp), bh);
+      if (this.bell?.owner === c.team && !this.directorActive && !this.victory) {
+        ctx.fillStyle = '#ffdb83';
+        ctx.fillRect(px-bw*.5, py+bh+2, bw*this.bell.remaining/this.bell.duration, 2);
+      }
       if (c.burnTimer > 0) {
         ctx.font = '800 13px "Segoe UI", sans-serif';
         ctx.fillStyle = '#ff9838';
@@ -3466,6 +3535,7 @@ class DeadlockGame {
     const heroData = this.getHeroData();
     const distData = this.getDistrictData();
     BattleHUD.draw(ctx,this,heroData,distData);
+    this.drawBell(ctx);
     ctx.save();
     ctx.translate(0,28);
     const site = this.objective;
