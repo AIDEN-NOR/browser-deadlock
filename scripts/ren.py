@@ -19,7 +19,10 @@ def start():
 def finish(name):
     mesh=b.data.meshes.new(name);mesh.from_pydata([(x,-z,y) for x,y,z in vs],[],fs)
     for m in mats: mesh.materials.append(m)
-    for f,i in zip(mesh.polygons,ms): f.material_index=i
+    for f,i in zip(mesh.polygons,ms):
+        f.material_index=i
+        # Interpolate turned shells, preserve the chisel cuts and blade edges.
+        f.use_smooth=len(f.vertices)==4 and name!='katana'
     mesh.update();o=b.data.objects.new(name,mesh);b.context.collection.objects.link(o)
 def face(ids,m):
     # Blender removes duplicate polygons sharing indices on two-sided sheets.

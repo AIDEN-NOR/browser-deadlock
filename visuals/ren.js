@@ -4,7 +4,7 @@
   const ID='ren', PI=Math.PI, {sin,cos}=Math;
   const models=new WeakMap();
   async function load(r) {
-    const response=await fetch('assets/heroes/ren.glb?v=2');
+    const response=await fetch('assets/heroes/ren.glb?v=99');
     if(!response.ok) throw Error(response.statusText);
     const asset=await window.CursedAppleGLTF.parseGLB(await response.arrayBuffer());
     const parts={};

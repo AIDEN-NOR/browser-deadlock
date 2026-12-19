@@ -19,7 +19,7 @@ palette=[
  ('Verdigris','227e79',.51,.48,.12),('Deep steel','15394a',.58,.4,.08),
  ('Canvas','252337',.05,.74,.03),('Rubber','141320',.08,.57,.03),
  ('Brass','efb05d',.63,.37,.22),('Rust','9e4924',.51,.52,.13),
- ('Nickel','8cbcc0',.68,.37,.14),('Abyss','1ffff6',.21,.23,1.35)]
+ ('Nickel','8cbcc0',.68,.37,.14),('Abyss','24ded6',.21,.23,.91)]
 vs=[]; fs=[]; ms=[]; weights=[]
 def vertex(v):
     x,y,z=v
@@ -44,7 +44,12 @@ def oval(x,y,z,w,h,d,m,n=12):
     suit([(x,y+h*sin(t),z,w*cos(t),d*cos(t)) for t in (-1.38,-.81,-.32,.32,.81,1.38)],m,n)
 def pipe(a,b,r,m,end=None,n=7):
     a=Vector(a);b=Vector(b);w=(b-a).normalized();u=w.orthogonal().normalized();v=w.cross(u)
-    ringstack([[p+scale*(u*cos(i*2*pi/n)+v*sin(i*2*pi/n)) for i in range(n)] for p,scale in [(a,r),(b,end if end!=None else r)]],m)
+    profile=[(a,r),(b,end if end is not None else r)]
+    if n>=12 and (b-a).length>.022 and r>.035 and profile[1][1]>.032:
+        tip=profile[1][1]
+        bevel=min(.006,(b-a).length*.24)
+        profile=[(a,r-bevel),(a+w*bevel,r),(b-w*bevel,tip),(b,tip-bevel)]
+    ringstack([[p+scale*(u*cos(i*2*pi/n)+v*sin(i*2*pi/n)) for i in range(n)] for p,scale in profile],m)
 def line(pts,r,m,n=5):
     for a,b in zip(pts,pts[1:]):pipe(a,b,r,m,n=n)
 def arc(x,y,z,r,m,width=.004,a=0,b=2*pi,n=16):
@@ -74,7 +79,7 @@ for y,r,m in [(.972,.278,5),(1,.284,3),(1.065,.281,4),(1.713,.268,5),(1.75,.256,
     dress([(y,r,.221),(y+(.064 if m==3 else .028),r,.221)],m)
 def medal(x,y,z,r,sign):
     def disk(t,k,m):
-        pipe((x,y,z+sign*r*t),(x,y,z+sign*r*(t+.09)),r*k,m,n=24)
+        pipe((x,y,z+sign*r*t),(x,y,z+sign*r*(t+.09)),r*k,m,n=32)
     disk(0,1,5);disk(.085,.91,4);disk(.17,.79,3);disk(.25,.68,7)
     for i in range(8):
         a=i*pi/4
@@ -103,7 +108,7 @@ def chain(points):
 chain([(-.318+.053*i,1.301+.009*(i-6)**2,.294-.0029*(i-6)**2) for i in range(13)])
 chain([(.053*i,.86+.004*i*i,-.232+.003*i*i) for i in range(-5,6)])
 bind='Head'
-oval(0,1.918,0,.222,.232,.211,0,28)
+oval(0,1.918,0,.222,.232,.211,0,36)
 medal(0,1.93,.153,.178,1)
 for i in range(-2,3):
     h=(.125**2-(.044*i)**2)**.5
@@ -124,7 +129,7 @@ for s,L in [(-1,'L'),(1,'R')]:
     wrist=Vector((-.568,.92,.218) if s<0 else (.445,1.042,-.051))
     bind='Clavicle_'+L
     x=.342*s
-    suit([(x,y,0,w,w*1.05) for y,w in [(1.51,.167),(1.567,.208),(1.682,.197),(1.766,.142),(1.799,.061)]],0,18)
+    suit([(x,y,0,w,w*1.05) for y,w in [(1.51,.167),(1.567,.208),(1.682,.197),(1.766,.142),(1.799,.061)]],0,28)
     for y,r,m in [(1.53,.207,5),(1.556,.215,4),(1.642,.207,1)]:
         pipe((x,y,0),(x,y+.025,0),r,m,n=20)
     for i in range(10):

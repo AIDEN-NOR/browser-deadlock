@@ -8,9 +8,9 @@
   'use strict';
 
   const HERO_GLB_PATHS = {
-    maestro_noir: { path: 'assets/heroes/maestro.glb?v=94', height: 1.94 },
-    sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=95', height: 1.88 },
-    cobb_the_drowning: { path: 'assets/heroes/cobb.glb?v=96', height: 2.12 },
+    maestro_noir: { path: 'assets/heroes/maestro.glb?v=99', height: 1.94 },
+    sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=99', height: 1.88 },
+    cobb_the_drowning: { path: 'assets/heroes/cobb.glb?v=99', height: 2.12 },
   };
 
   const CREEP_GLB_PATHS = {
@@ -155,10 +155,10 @@
           return mix(step(q.z - 0.0004, d), 1.0, smoothstep(0.41, 0.5, edge));
         }
 
-        float hash31(vec3 p) {
-          p = fract(p * 0.1031);
-          p += dot(p, p.yzx + 33.33);
-          return fract((p.x + p.y) * p.z);
+        // Smooth variation in bind space. No quantised cells or moving noise.
+        float grain(vec3 p) {
+          vec3 q = sin(p + sin(p.zxy * 1.37 + uHeroSeed));
+          return .5 + dot(q, vec3(.23, .16, .11));
         }
 
         vec3 ggxBrdf(vec3 n, vec3 v, vec3 l, vec3 albedo, float metal, float rough) {
@@ -182,13 +182,12 @@
           vec3 source = texCol.rgb * uBaseColor.rgb;
           float classId = clamp(uMaterialClass, 0.0, 1.0);
           // Object-space detail keeps untextured GLBs readable without per-frame texture work.
-          float broad = hash31(floor(vLocalPos * vec3(18.0, 26.0, 18.0) + uHeroSeed));
-          float fine = hash31(floor(vLocalPos * vec3(72.0, 96.0, 72.0) + uHeroSeed * 1.7));
-          float wear = mix(0.92, 1.08, broad) * mix(0.97, 1.03, fine);
-          vec3 palette = mix(vec3(1.0), uHeroPalette, 0.30);
-          vec3 accent = mix(vec3(1.0), uHeroAccent, smoothstep(0.66, 0.96, broad) * (0.18 + classId * 0.15));
+          float broad = grain(vLocalPos * vec3(24., 37., 29.));
+          float fine = grain(vLocalPos.zxy * vec3(177., 213., 154.));
+          float wear = 1.0 + (broad-.5)*mix(.08,.22,classId) + (fine-.5)*.045;
+          vec3 palette = mix(vec3(1.0), uHeroPalette, .19);
+          vec3 accent = mix(vec3(1.0), uHeroAccent, smoothstep(.5,.91,broad)*.15*classId);
           vec3 albedo = linearRGB(source * palette * accent * wear) * uHurtTint;
-          if (classId > 0.5) albedo *= mix(vec3(0.94), vec3(1.04, 1.02, 0.96), fine);
           float alpha = texCol.a * uBaseColor.a;
           if (alpha < 0.1) discard;
 
@@ -205,7 +204,13 @@
           lit += ggxBrdf(N, V, Ldir, albedo, metal, rough) * vec3(1.35, 1.42, 1.72) * moonVis(N);
 
           float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0);
-          lit += vec3(0.12, 0.16, 0.28) * rim;
+          // Cool sky and a warm, wide reflection from the street below.
+          vec3 R = reflect(-V,N);
+          float sky = smoothstep(-.32,.68,R.y);
+          vec3 bounce = mix(vec3(.29,.145,.074),vec3(.17,.28,.42),sky);
+          lit += bounce * albedo * metal * (.56-.31*rough);
+          lit += albedo * vec3(.12,.071,.044) * max(0.,-N.y) * (1.-metal);
+          lit += vec3(.075,.104,.16)*rim*(.62+.52*metal);
 
           // 8 Dynamic Point Lights
           for (int i = 0; i < 8; i++) {

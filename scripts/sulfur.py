@@ -19,7 +19,7 @@ palette=[
  ('Velvet','48723c',.03,.78,.045),('Satin','084a45',.11,.48,.035),
  ('Midnight','422634',.1,.52,.025),('Ink','100e1a',.06,.53,.01),
  ('Gold','ffca68',.65,.29,.26),('Bronze','a4562d',.56,.36,.15),
- ('Ivory','fff0c8',.04,.63,.17),('Skin','edac80',0,.66,.29),
+ ('Ivory','fff0c8',.04,.63,.17),('Skin','df997a',0,.58,.21),
  ('Shadow','ae6246',0,.7,.25),('Steel','657485',.7,.3,.1),
  ('Jade','36ffca',.26,.27,.68),('Wine','bb2640',.07,.6,.16),('Amber','ff961d',.1,.24,.63),('Copper hair','9c341e',.06,.58,.21)]
 vs=[]; fs=[]; ms=[]; weights=[]
@@ -46,7 +46,12 @@ def oval(x,y,z,w,h,d,m,n=12):
     suit([(x,y+h*sin(t),z,w*cos(t),d*cos(t)) for t in (-1.38,-.81,-.32,.32,.81,1.38)],m,n)
 def pipe(a,b,r,m,end=None,n=7):
     a=Vector(a);b=Vector(b);w=(b-a).normalized();u=w.orthogonal().normalized();v=w.cross(u)
-    ringstack([[p+scale*(u*cos(i*2*pi/n)+v*sin(i*2*pi/n)) for i in range(n)] for p,scale in [(a,r),(b,end if end!=None else r)]],m)
+    profile=[(a,r),(b,end if end is not None else r)]
+    if n>=12 and r>.035 and profile[1][1]>.032:
+        tip=profile[1][1]
+        bevel=min(.006,(b-a).length*.24)
+        profile=[(a,r-bevel),(a+w*bevel,r),(b-w*bevel,tip),(b,tip-bevel)]
+    ringstack([[p+scale*(u*cos(i*2*pi/n)+v*sin(i*2*pi/n)) for i in range(n)] for p,scale in profile],m)
 def line(pts,r,m,n=5):
     for a,b in zip(pts,pts[1:]):pipe(a,b,r,m,n=n)
 def arc(x,y,z,r,m,width=.004,a=0,b=2*pi,n=16):
@@ -103,23 +108,23 @@ for z,y in [(-.301,1.454),(.171,1.09)]:
     dz=z+(.018 if z>0 else -.018)
     for x,h in [(.03,0),(0,.03)]:pipe((-x,y-h,dz),(x,y+h,dz),.009,6)
 bind='Head'
-suit([(0,y,z,w,d) for y,z,w,d in [(1.74,.092,.032,.039),(1.78,.045,.086,.102),(1.84,.022,.118,.123),(1.915,.006,.124,.135),(1.99,0,.108,.118),(2.024,0,.064,.08)]],7,24)
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from portrait import portrait
+portrait(True,ringstack,oval,pipe)
 oval(0,1.914,-.056,.144,.151,.131,13,18)
-oval(0,1.822,.15,.014,.021,.015,7)
-line([(-.027,1.795,.142),(0,1.79,.15),(.028,1.799,.142)],.006,11)
 for s in [-1,1]:
-    oval(s*.051,1.861,.136,.032,.014,.008,6)
-    oval(s*.049,1.86,.143,.012,.014,.005,1)
-    oval(s*.048,1.86,.148,.007,.01,.004,3)
-    oval(s*.045,1.865,.152,.003,.003,.002,6,6)
-    line([(s*.018,1.865,.146),(s*.058,1.876,.142),(s*.091,1.873,.117)],.005,3)
-    line([(s*.022,1.884,.143),(s*.064,1.901,.134),(s*.09,1.898,.115)],.007,13)
     for j in range(3):
-        oval(s*(.055+j*.012),1.839+j*.003,.138-j*.006,.003,.003,.003,8,6)
         pipe((s*(.06+j*.032),1.955,.118-j*.035),(s*(.106+j*.015),1.787+j*.013,.087-j*.025),.034,13,.003)
     arc(s*.126,1.794,.045,.023,4,n=10)
-for i in range(7):
-    oval(.104+.021*cos(i*pi),1.894-i*.039,-.153,.051-i*.003,.048,.045,13,10)
+# Three tapered interlacing locks replace the segmented ponytail.
+for strand in range(3):
+    rows=[]
+    for i in range(29):
+        t=i/28
+        a=strand*2*pi/3+11*t
+        rows.append((.094+.022*sin(a)+.012*t,1.912-.27*t,-.162+.019*sin(2*a)-.021*t,.029-.012*t,.027-.011*t))
+    suit(rows[::-1],13,9)
 oval(.108,1.644,-.154,.037,.019,.04,4)
 suit([(x,y,0,w,d) for x,y,w,d in [(0,1.928,.157,.165),(.004,1.96,.169,.17),(-.035,2.006,.178,.177),(-.05,2.048,.142,.145),(-.048,2.067,.075,.08)]],0,28)
 dress([(1.925,.158,.17),(1.949,.163,.174)],2)

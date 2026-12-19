@@ -19,7 +19,7 @@ palette=[
  ('Velvet','138369',.03,.78,.045),('Satin','084a45',.11,.48,.035),
  ('Midnight','222037',.1,.52,.025),('Ink','100e1a',.06,.53,.01),
  ('Gold','ffca68',.65,.29,.26),('Bronze','a4562d',.56,.36,.15),
- ('Ivory','fff0c8',.04,.63,.17),('Skin','edac80',0,.66,.29),
+ ('Ivory','fff0c8',.04,.63,.17),('Skin','df997a',0,.58,.21),
  ('Shadow','ae6246',0,.7,.25),('Steel','657485',.7,.3,.1),
  ('Jade','36ffca',.26,.27,.68),('Wine','bc234a',.07,.6,.16)]
 vs=[]; fs=[]; ms=[]; weights=[]
@@ -46,7 +46,12 @@ def oval(x,y,z,w,h,d,m,n=12):
     suit([(x,y+h*sin(t),z,w*cos(t),d*cos(t)) for t in (-1.38,-.81,-.32,.32,.81,1.38)],m,n)
 def pipe(a,b,r,m,end=None,n=7):
     a=Vector(a);b=Vector(b);w=(b-a).normalized();u=w.orthogonal().normalized();v=w.cross(u)
-    ringstack([[p+scale*(u*cos(i*2*pi/n)+v*sin(i*2*pi/n)) for i in range(n)] for p,scale in [(a,r),(b,end if end!=None else r)]],m)
+    profile=[(a,r),(b,end if end is not None else r)]
+    if n>=12 and r>.035 and profile[1][1]>.032:
+        tip=profile[1][1]
+        bevel=min(.006,(b-a).length*.24)
+        profile=[(a,r-bevel),(a+w*bevel,r),(b-w*bevel,tip),(b,tip-bevel)]
+    ringstack([[p+scale*(u*cos(i*2*pi/n)+v*sin(i*2*pi/n)) for i in range(n)] for p,scale in profile],m)
 def line(pts,r,m,n=5):
     for a,b in zip(pts,pts[1:]):pipe(a,b,r,m,n=n)
 def arc(x,y,z,r,m,width=.004,a=0,b=2*pi,n=16):
@@ -124,13 +129,13 @@ for s in [-1,1]:
         bind=tails
         def hem(t,u):
             a=u*2.39+.076+.023*t
-            f=.228+.116*t+.013*layer
+            f=.228+.116*t+.02*layer
             h=1.014-t*(.655-.174*layer-.186*u**2+.047*sin(u*pi*2))
-            return (s*(f*sin(a)+t*.045+.012*layer*u),h,-(.167+.113*t+.012*layer)*cos(a)-.053*t+.012*t*sin(u*pi*5)-.011*layer*(1-u))
+            return (s*(f*sin(a)+t*.045+.012*layer*u),h,-(.167+.113*t+.023*layer)*cos(a)-.053*t+.012*t*sin(u*pi*5)-.011*layer*(1-u))
         rows=[]
         for i in range(8):
             row=[Vector(hem(i/7,j/20)) for j in range(21)]
-            rows.append(row+[v+Vector((-s*.006,0,.005)) for v in row[::-1]])
+            rows.append(row+[Vector((v.x*.965,v.y,v.z*.965)) for v in row[::-1]])
         ringstack(rows if s==1 else rows[::-1],1 if layer==0 else 0)
         for t in [1,.952]:
             line([hem(t,j/20) for j in range(21)],.006,4 if t==1 else 5)
@@ -142,26 +147,26 @@ for s in [-1,1]:
                 oval(*hem(.89,u),.012,.018,.012,4,6)
 # Portrait: recessed temples, high cheekbones, hollow cheeks, cut jaw and swept hair.
 bind='Head'
-suit([(0,y,z,w,d) for y,z,w,d in [(1.592,.083,.045,.045),(1.618,.049,.081,.099),(1.657,.023,.104,.124),(1.713,.017,.117,.127),(1.758,.008,.111,.129),(1.81,0,.123,.131),(1.89,0,.097,.097)]],7,24)
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from portrait import portrait
+portrait(False,ringstack,oval,pipe)
 oval(0,1.767,-.059,.132,.152,.117,3,18)
 for s in [-1,1]:
     oval(s*.113,1.697,.002,.023,.044,.026,7)
     oval(s*.112,1.74,-.023,.024,.094,.069,3)
     for i in range(4):
         pipe((s*(.109-.012*i),1.81,.06+.017*i),(s*(.122-.005*i),1.694+.017*i,.04+.012*i),.014,9,.002)
-    oval(s*.053,1.738,.128,.045,.017,.011,8)
-    oval(s*.052,1.737,.139,.028,.009,.006,6)
-    oval(s*.049,1.738,.145,.009,.01,.004,3,8)
-    oval(s*.049,1.74,.149,.004,.004,.003,10,6)
-    oval(s*.094,1.72,.088,.017,.054,.03,8,10)
-    line([(s*.016,1.75,.15),(s*.067,1.766,.132),(s*.098,1.759,.092)],.009,3)
-    leaf([(s*.029,1.716,.145),(s*.104,1.727,.084),(s*.088,1.668,.093)],(s*.069,1.704,.126),7)
-    pipe((s*.005,1.676,.154),(s*.052,1.665,.138),.009,3,.005)
-    pipe((s*.052,1.665,.138),(s*.076,1.683,.133),.006,3,.001)
-    pipe((s*.098,1.668,.083),(s*.025,1.609,.131),.008,3,.016)
-leaf([(-.016,1.744,.139),(-.019,1.69,.15),(.019,1.69,.15),(.016,1.744,.139)],(0,1.699,.184),7)
-line([(-.032,1.653,.145),(0,1.652,.153),(.033,1.657,.147)],.003,8)
-pipe((0,1.624,.136),(0,1.575,.134),.024,3,.003)
+    # Follow the cheek and jaw instead of straight edges across the face.
+    for i in range(10):
+        def curl(t):
+            return (s*(.004+.069*t),1.675-.01*sin(pi*t)+.006*t**5,.155-.025*t*t)
+        def beard(t):
+            return (s*(.101-.089*t),1.674-.057*sin(t*1.52),.079+.055*sin(t*1.62))
+        t=i/10
+        pipe(curl(t),curl(t+.1),.0085-.007*t,3,.0085-.007*(t+.1))
+        pipe(beard(t),beard(t+.1),.005+.008*t,3,.005+.008*(t+.1))
+suit([(0,1.582,.128,.004,.004),(0,1.604,.129,.024,.009),(0,1.622,.133,.029,.012),(0,1.633,.14,.012,.007)],3,14)
 arc(-.053,1.736,.153,.037,4,n=20)
 line([(-.09,1.739,.151),(-.135,1.673,.101),(-.112,1.611,.052)],.0025,4)
 # Fedora with rolled brim, grosgrain ribbon, fan of feather barbs and a treble clef.

@@ -7,3 +7,5 @@ phase10.patch
 phase9-*.zip
 phase9.patch
 *.tmp
+
+__pycache__/
