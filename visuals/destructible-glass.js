@@ -153,6 +153,18 @@
       return true;
     }
 
+    // Melee reaction: breaks glass in a single decisive cleave with directional impulse
+    hitByMelee(pane, hitPoint, swingDir) {
+      if (!pane || pane.state === 'broken') return false;
+      pane.hp = 0;
+      const pt = hitPoint || [pane.x, pane.y, pane.z];
+      const dx = swingDir ? swingDir[0] : pane.normalX;
+      const dz = swingDir ? swingDir[2] : 0;
+      this._shatter(pane, pt, [dx * 7.2, 1.8, dz * 7.2], 18);
+      if (this.game && this.game.combatFeel) this.game.combatFeel.addShake(0.09);
+      return true;
+    }
+
     // AoE blast shatter (from Q, R, or high-ground Drop-Slam)
     blastRadius(x, z, radius) {
       for (const pane of this.panes) {
@@ -170,19 +182,46 @@
 
     _shatter(pane, origin, impulse, count) {
       pane.state = 'broken';
-      for (let i = 0; i < count; i++) {
-        const sy = pane.y + (Math.random() - 0.5) * pane.h * 0.85;
-        const sz = pane.z + (Math.random() - 0.5) * pane.w * 0.85;
-        this._spawnShard(
-          pane.x + (Math.random() - 0.5) * 0.15,
-          sy,
-          sz,
-          impulse[0] * (0.5 + Math.random() * 0.8) + (Math.random() - 0.5) * 3.4,
-          impulse[1] + (Math.random() - 0.3) * 2.8,
-          impulse[2] * (0.5 + Math.random() * 0.8) + (Math.random() - 0.5) * 3.4,
-          i % 3 === 0 ? [1.05, 1.2, 1.3] : pane.tint,
-          0.75 + Math.random() * 0.65
-        );
+      const dest = this.game && this.game.destruction;
+      if (dest && dest.debris) {
+        // Primary irregular triangular glass shards + fine secondary glass chips
+        for (let i = 0; i < count; i++) {
+          const sy = pane.y + (Math.random() - 0.5) * pane.h * 0.85;
+          const sz = pane.z + (Math.random() - 0.5) * pane.w * 0.85;
+          const isFine = i % 3 === 0;
+          dest.debris.spawn({
+            material: 'glass',
+            shape: 'glass_shard',
+            x: pane.x + (Math.random() - 0.5) * 0.14,
+            y: sy,
+            z: sz,
+            vx: impulse[0] * (0.55 + Math.random() * 0.8) + (Math.random() - 0.5) * 3.2,
+            vy: impulse[1] + (Math.random() - 0.25) * 2.6,
+            vz: impulse[2] * (0.55 + Math.random() * 0.8) + (Math.random() - 0.5) * 3.2,
+            scale: isFine ? (0.10 + Math.random() * 0.08) : (0.20 + Math.random() * 0.18),
+            color: isFine ? [0.95, 1.0, 1.0] : pane.tint,
+            alpha: isFine ? 0.82 : 0.66,
+            maxAge: 2.8 + Math.random() * 1.4,
+          });
+        }
+        if (dest.vfx) {
+          dest.vfx.spawnDust(origin[0], origin[1], origin[2], [pane.normalX, 0.2, 0], 6, [0.76, 0.92, 0.98]);
+        }
+      } else {
+        for (let i = 0; i < count; i++) {
+          const sy = pane.y + (Math.random() - 0.5) * pane.h * 0.85;
+          const sz = pane.z + (Math.random() - 0.5) * pane.w * 0.85;
+          this._spawnShard(
+            pane.x + (Math.random() - 0.5) * 0.15,
+            sy,
+            sz,
+            impulse[0] * (0.5 + Math.random() * 0.8) + (Math.random() - 0.5) * 3.4,
+            impulse[1] + (Math.random() - 0.3) * 2.8,
+            impulse[2] * (0.5 + Math.random() * 0.8) + (Math.random() - 0.5) * 3.4,
+            i % 3 === 0 ? [1.05, 1.2, 1.3] : pane.tint,
+            0.75 + Math.random() * 0.65
+          );
+        }
       }
       if (this.game && this.game.audio && typeof this.game.audio.playPropBreak === 'function') {
         this.game.audio.playPropBreak('glass', origin);
@@ -240,16 +279,21 @@
         // Subtle diagonal specular reflection sheen across intact glass
         r.drawTRS('box', [pane.x + pane.normalX * 0.03, pane.y + 0.25, pane.z - 0.35], 0, [0.015, pane.h * 0.72, 0.32], [1.1, 1.25, 1.35, 0.16], 4, 0.45, 0);
 
-        // Visible glowing spiderweb cracks when damaged!
+        // Visible procedural spiderweb fracture pattern (radial + cross-ring cracks) when damaged!
         if (pane.state === 'cracked') {
           const cx = pane.x + pane.normalX * 0.04;
           const cy = pane.y + pane.crackY;
           const cz = pane.z + pane.crackZ;
-          r.drawTRS('sphere', [cx, cy, cz], 0, [0.05, 0.14, 0.14], [1.2, 1.35, 1.45, 0.85], 4);
-          for (let k = 0; k < 5; k++) {
-            const ang = pane.crackSeed + k * 1.24;
-            const len = 0.85 + (k % 2) * 0.45;
-            r.drawTRS('box', [cx, cy, cz], 0, [0.02, 0.045, len], [1.15, 1.35, 1.45, 0.82], 4, ang, 0);
+          r.drawTRS('sphere', [cx, cy, cz], 0, [0.04, 0.12, 0.12], [1.15, 1.32, 1.42, 0.82], 4);
+          for (let k = 0; k < 7; k++) {
+            const ang = pane.crackSeed + k * 0.89 + (k % 2) * 0.14;
+            const len = 0.65 + (k % 3) * 0.36;
+            r.drawTRS('box', [cx, cy, cz], 0, [0.016, 0.028, len], [1.1, 1.32, 1.42, 0.78], 4, ang, 0);
+            // Cross-ring fracture segment partway along radial crack
+            const midR = len * 0.32;
+            const my = cy + Math.sin(ang) * midR;
+            const mz = cz + Math.cos(ang) * midR;
+            r.drawTRS('box', [cx, my, mz], 0, [0.014, 0.022, 0.34], [1.0, 1.25, 1.38, 0.62], 4, ang + 1.45, 0);
           }
         }
       }
