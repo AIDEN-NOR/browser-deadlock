@@ -18,10 +18,28 @@
     cobb_the_drowning: { stride: 0.80, cadence: 0.78, lean: 1.20, arm: 0.62, inertia: 1.55, settle: 4.4, breathe: 0.70, splay: 0.135, footroll: 0.40, stanceYaw: 0.10 },
   };
 
+  // Two velocity filters isolate a change of direction without a one-frame impulse.
+  class Momentum {
+    constructor() { this.reset(); }
+    reset() { this.fastX=this.fastZ=this.slowX=this.slowZ=this.x=this.z=this.brace=0; }
+    update(dt,x,z,inertia,grounded) {
+      if (!grounded) { this.reset(); return; }
+      this.fastX=step(this.fastX,x,30,dt);
+      this.fastZ=step(this.fastZ,z,30,dt);
+      this.slowX=step(this.slowX,x,8/inertia,dt);
+      this.slowZ=step(this.slowZ,z,8/inertia,dt);
+      this.x=clamp(this.slowX-this.fastX,-1,1);
+      this.z=clamp(this.slowZ-this.fastZ,-1,1);
+      this.brace=clamp(Math.hypot(this.x,this.z),0,1);
+    }
+  }
+  V.GaitMomentum = Momentum;
+
   class LocomotionController {
     constructor(heroId) {
       this.style = STYLE[heroId] || STYLE.maestro_noir;
       this.phase = 0;
+      this.momentum = new Momentum();
       this.bank = this.bankVelocity = this.groundBlend = 0;
       this.t = 0;
       this.forward = 1; this.side = 0;
@@ -55,6 +73,7 @@
       this.vs = step(this.vs, vs, 12, dt);
       this.accelF = step(this.accelF, clamp((vf - this.prevVf) / dt, -35, 35), 9, dt);
       this.accelS = step(this.accelS, clamp((vs - this.prevVs) / dt, -35, 35), 9, dt);
+      const alignment = (vf*this.prevVf + vs*this.prevVs) / Math.max(.001,rawSpeed*this.prevSpeedRaw);
       this.prevVf = vf; this.prevVs = vs;
 
       // ---- dynamic transition detection: start (0->move), stop (move->0), reversal (dir flip).
@@ -62,7 +81,7 @@
       const dirSign = vf < -0.2 ? -1 : 1;
       if (this.prevSpeedRaw < 0.6 && rawSpd > 1.2) this.startK = 1;           // starting to move
       if (this.prevSpeedRaw > 1.2 && rawSpd < 0.5) this.stopK = 1;            // stopping
-      if (this.prevSpeedRaw > 1.2 && dirSign !== this.moveDirSign && rawSpd > 1.0) this.reversalK = 1;
+      if (this.prevSpeedRaw > 1.2 && alignment < -.35 && rawSpd > 1.0) this.reversalK = 1;
       if (rawSpd > 1.2) this.moveDirSign = dirSign;
       this.prevSpeedRaw = rawSpd;
       this.startK = Math.max(0, this.startK - dt / 0.32);
@@ -140,16 +159,26 @@
       set('ThighL', -hipL*this.forward, 0, -sideStep - splayL);
       set('ThighR', -hipR*this.forward, 0, sideStep + splayR);
       set('ShinL', kneeL, 0, 0); set('ShinR', kneeR, 0, 0);
-      // Foot roll: +roll = toe-up (heel strike), -roll = toe-down (toe-off). Drive by gait phase so
-      // the plant reads as a heel-strike -> flat -> toe-off sequence.
-      const rollL = (Math.cos(ph + 0.6) * 0.5 + 0.5) * 2 - 1;   // -1..1 across stride
-      const rollR = (Math.cos(ph + PI + 0.6) * 0.5 + 0.5) * 2 - 1;
-      const fr = s.footroll;
-      set('Foot_L', (rollL * fr) * A + (-0.10 * stanceL) * A, 0, 0);
-      set('Foot_R', (rollR * fr) * A + (-0.10 * stanceR) * A, 0, 0);
-      // Toe-off: toe bone curls up at the end of stance (push), relaxed in swing.
-      set('Toe_L', (0.30 * Math.max(0, stanceL) * A) + (0.10 * Math.max(0, left) * A), 0, 0);
-      set('Toe_R', (0.30 * Math.max(0, stanceR) * A) + (0.10 * Math.max(0, right) * A), 0, 0);
+      const dir = vf < -.25 ? -1 : 1;
+      const support = sweep*dir;
+      const momentum = this.momentum;
+      momentum.update(dt,-vs/cap,vf/cap,s.inertia,grounded);
+      const drive = grounded ? Math.min(A,1)*this.forward : 0;
+      // +Z is forward. Positive X rotation lowers the toe. Keep the sole
+      // flat through mid-stance, then lift the heel while the toe flexes.
+      const rear = Math.max(0,-left);
+      const front = Math.max(0,left);
+      const toeL = rear**4 * clamp(1-support*2,0,1);
+      const toeR = front**4 * clamp(1+support*2,0,1);
+      const roll = s.footroll*drive*(s===STYLE.cobb_the_drowning ? .68 : 1);
+      this.footRollL = roll*(toeL-.56*front**4);
+      this.footRollR = roll*(toeR-.56*rear**4);
+      this.heelL = .16*Math.max(0,this.footRollL);
+      this.heelR = .16*Math.max(0,this.footRollR);
+      set('Foot_L',this.footRollL,0,0);
+      set('Foot_R',this.footRollR,0,0);
+      set('Toe_L',-.86*roll*toeL,0,0);
+      set('Toe_R',-.86*roll*toeR,0,0);
 
       // ---- pelvis / spine: counter-rotation, weight transfer, forward lean, braking settle.
       const pelvisRoll = 0.028 * Math.sin(ph) * A - this.lateral * 0.5;
@@ -240,14 +269,15 @@
       }
       this.bounce = moving ? 0.012 * (0.5 + 0.5 * Math.cos(ph * 2)) * A - this.brake * 0.006 : -this.brake * 0.004;
       this.stride = A; this.cadence = 0.9 + 0.5 * this.speed;
-      // Stance windows (gait phase). Slight overlap keeps a double-support moment.
-      this.stanceL = moving ? (sweep < .08) : true;
-      this.stanceR = moving ? (-sweep < .08) : true;
-      this.airborne = air;
-      // Contact phase 0..1 within each foot's stance window (0=heel strike,1=toe-off) for foot IK.
-      this.stancePhaseL = moving ? clamp((1-left)*.5, 0, 1) : 0;
-      this.stancePhaseR = moving ? clamp((1-right)*.5, 0, 1) : 0;
-      this.footRollL = (rollL * fr) * A; this.footRollR = (rollR * fr) * A;
+      this.stanceL = grounded && (!moving || support < .08);
+      this.stanceR = grounded && (!moving || -support < .08);
+      this.stancePhaseL = this.stanceL && moving ? (1-left*dir)*.5 : 0;
+      this.stancePhaseR = this.stanceR && moving ? (1+left*dir)*.5 : 0;
+      O.Spine[2] -= .085*momentum.x;
+      O.Chest[0] += .066*momentum.z;
+      O.Head[2] += .058*momentum.x;
+      O.ShinL[0] += .12*momentum.brace*stanceL;
+      O.ShinR[0] += .12*momentum.brace*stanceR;
       if (maestro) {
         // Critically damped roll response to lateral acceleration and turning.
         const target = clamp(.003*this.accelS + .021*this.turnVel*A, -.11, .11);
@@ -257,8 +287,7 @@
         this.bankVelocity = (this.bankVelocity-14*rate*dt)*decay;
         const run = clamp((this.speed-.32)/.64,0,1);
         const drive = A*run;
-        const dir = vf < -.25 ? -1 : 1;
-        const support = sweep*dir;
+
         // Walk has double support, running has a short flight interval.
         const contact = .12-.47*run;
         this.stanceL = grounded && (!moving || support < contact);

@@ -8,9 +8,9 @@
   'use strict';
 
   const HERO_GLB_PATHS = {
-    maestro_noir: { path: 'assets/heroes/maestro.glb?v=102', height: 1.94 },
-    sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=102', height: 1.88 },
-    cobb_the_drowning: { path: 'assets/heroes/cobb.glb?v=102', height: 2.12 },
+    maestro_noir: { path: 'assets/heroes/maestro.glb?v=103', height: 1.94 },
+    sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=103', height: 1.88 },
+    cobb_the_drowning: { path: 'assets/heroes/cobb.glb?v=103', height: 2.12 },
   };
 
   const CREEP_GLB_PATHS = {
@@ -783,7 +783,7 @@
         if (entry.bodyMech) {
           const lc = entry.locomotion;
           const bm = entry.bodyMech.update(dt, {
-            speed, A: lc.stride, phase: lc.phase,
+            speed, A: lc.stride, phase: lc.phase, momentum: lc.momentum,
             vf: locoIn.vf, vs: locoIn.vs,
             accelF: lc.accelF, accelS: lc.accelS,
             lean: lc.lean, brake: lc.brake, turn: lc.turn, pelvisYaw: lc.offsets.Root ? lc.offsets.Root[1] : 0,
@@ -910,6 +910,8 @@
             for (const leg of res.ikLegs) {
               if (leg.weight <= 0.005) { leg.weight = 0; continue; }
               anyW += leg.weight;
+              // Raise the ankle around the planted forefoot before the IK solve.
+              if (lc) leg.target[1] += s*(leg.foot === 'Foot_L' ? lc.heelL : lc.heelR) || 0;
               FIK.transformPoint(sk.tmp, sk.worldInv, leg.target);
               leg.target[0]=sk.tmp[0]; leg.target[1]=sk.tmp[1]; leg.target[2]=sk.tmp[2];
             }

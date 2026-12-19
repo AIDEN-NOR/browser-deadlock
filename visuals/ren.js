@@ -46,11 +46,14 @@
     const bow=p.gesture?sin(PI*Math.min(1,(t-p.gesture.start)/2.35))**2:0;
     // Settle into a measured blade salute and follow the edge with the eyes.
     const salute=window.CAVisuals.HeroGestures?.rest?.(g,u<1 || air>.02) || 0;
+    const inertia=p.renMomentum ||= new window.CAVisuals.GaitMomentum();
+    inertia.update(dt,strafe*run,(p.vz*cos(yaw)+p.vx*sin(yaw))/7,.92,!zip&&!slide&&!air&&p.hp>0);
+    const shift=-.033*cos(cycle)*dir*run*(1-air)+.029*inertia.x;
     const lift=zip ? 0.12:slide?-.47:Math.abs(cos(cycle))*.083*run-.048*run-.068*weight;
     const M=window.CursedApple3D, unit=[1,1,1];
     let next=0;
     const root=parts.transforms[next++];
-    M.mat4TRS(root,[x,y+lift,z],0,yaw+spin,0,unit);
+    M.mat4TRS(root,[x+shift*cos(yaw),y+lift-.029*inertia.brace,z-shift*sin(yaw)],0,yaw+spin,0,unit);
     function joint(name,parent,a,b,c,rx,ry=0,rz=0){
       const out=parts.transforms[next++];
       M.mat4TRS(out,[a,b,c],rx,ry,rz,unit);
@@ -61,7 +64,7 @@
     }
     const stance=zip||slide?0:1-run;
     const twist=-.29*stance+.17*run*sin(cycle)+.66*cut+.08*sin(t*1.8);
-    const chest=joint('chest',root,0,1.04,0,.45*bow+.19*run+.11*swing+.025*sin(3*t)-.22*slide+.12*salute,twist-.19*salute);
+    const chest=joint('chest',root,0,1.04,0,.45*bow+.064*inertia.z+.19*run+.11*swing+.025*sin(3*t)-.22*slide+.12*salute,twist-.19*salute,-.08*inertia.x);
     joint('helm',chest,0,1.6,0,bow*.2-.14*run+.026*cos(t*2),-.78*twist-.33*salute);
     for(const s of [-1,1]){
       const L=s<0?'R':'L', step=sin(cycle)*s*run;
@@ -69,7 +72,8 @@
       const thigh=zip?-.42:slide?-1.27:-.28*air-.67*step*(1-.65*Math.abs(strafe))-.49*bend;
       const hip=joint('hip'+L,root,s*.133,.993,0,thigh,-.2*s*stance,.045*s+.142*s*stance+step*strafe*.49);
       const knee=joint('knee'+L,hip,s*.133,.508,0,bend);
-      joint('foot'+L,knee,s*.133,.124,0,-thigh-bend+.32*bend);
+      const push=Math.max(0,-sin(cycle)*s)**4*run*(1-air)*(1-Math.abs(strafe));
+      joint('foot'+L,knee,s*.133,.124,0,-thigh-bend+.27*bend+.19*push);
       joint('tail'+L,chest,0,1.56,-.174,-.94+.63*run+.12*sin(5*t+s),.52*s+.18*sin(3*t),0);
       const sword=s<0, hook=zip&&!sword;
       const shoulder=hook?-PI:sword?-.49-.56*salute+.18*step-.93*swing-.54*guard:.57*step-.61*bow+.32*swing-.62*guard;

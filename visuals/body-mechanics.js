@@ -72,23 +72,20 @@
       const landAmt = (inp.landK || 0) * (inp.landLevel === 'heavy' ? 1 : inp.landLevel === 'medium' ? 0.6 : 0.3);
       const hipDropTarget = gaitBob * A * 0.022 * P.hip * P.bob + landAmt * 0.085 + (inp.slideK || 0) * 0.05 + (inp.jumpK || 0) * 0.02;
       this.hipDrop = step(this.hipDrop, hipDropTarget, 12 * P.stab * P.recover, dt);
-      // Lateral: shift over the stance leg; strafe accel adds; aiming stabilizes. Sulfur: avoid
-      // exaggerated hip swing (bigger stab, capped width).
-      const latCap = this.phys === PHYS.sister_sulfur ? 0.06 : 0.09;
-      const baseShift = clamp((left * 0.5 + (inp.vs || 0) / 9.5 * 0.35) * A * P.hip * P.lat * (1 - 0.55*aimW)
-        + latA * 0.05, -latCap, latCap);
-      // Keep the Maestro weight shift sinusoidal instead of hitting the
-      // lateral clamp twice per step. Turn banking is handled by locomotion.
-      const latTarget = P === PHYS.maestro_noir
-        ? .022*left*A*(1-.5*aimW) + .012*latA
-        : baseShift;
-      this.hipSide = step(this.hipSide, latTarget, 9 * P.stab, dt);
-      // Forward: pelvis leads the chest under acceleration, trails on braking.
-      const fwdTarget = clamp(accel * 0.045 * P.hip - (inp.brake || 0) * 0.03, -0.07, 0.07);
-      this.hipFwd = step(this.hipFwd, fwdTarget, 8 * P.stab, dt);
+      // Shift toward the supporting leg, anticipating the smoothing delay.
+      const dir = inp.vf < -.25 ? -1 : 1;
+      const support = Math.cos(ph+.48*dir)*dir;
+      const momentum = inp.momentum;
+      const side = momentum ? momentum.x : -latA*.4;
+      const carry = momentum ? momentum.z : accel*.4;
+      const shift = .038*support*A*P.hip*P.lat*(1-.45*aimW);
+      const latTarget = grounded ? clamp(shift+.031*side,-.068,.068) : 0;
+      this.hipSide = step(this.hipSide, latTarget, 16*P.stab, dt);
+      const fwdTarget = grounded ? clamp(carry*.046*P.hip,-.06,.06) : 0;
+      this.hipFwd = step(this.hipFwd, fwdTarget, 13 * P.stab, dt);
       const T = this.trn.Root;
       T[0] = this.hipSide;          // lateral weight shift (X = right axis)
-      T[1] = -this.hipDrop * 0.55;  // vertical bob (down positive compression)
+      T[1] = -this.hipDrop * 0.55 - .026*(momentum?.brace || 0);  // vertical bob (down positive compression)
       T[2] = this.hipFwd;           // forward/back displacement
 
       // ============ SPINE (distributed, counter-rotating) ============
