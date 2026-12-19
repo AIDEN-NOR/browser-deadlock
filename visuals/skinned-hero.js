@@ -928,6 +928,35 @@
         }
       }
 
+      // The revolver is one-handed. Keep the off hand independent of the
+      // trigger, including between shots, but allow authored two-arm actions.
+      const hanging = heroId === 'maestro_noir' && p.onZipline && p.hp > 0;
+      if (hanging) {
+        entry.previousPose = null;
+        const trail = (p.ziplineDir || 1)*Math.cos(yaw);
+        const swing = .06*Math.sin(game.time*4);
+        animator.applyJointOffsets({
+          Spine:[-.10*trail,0,.06], ArmR:[.12,0,.12],
+          ThighL:[.26*trail + swing - .18,0,-.08],
+          ThighR:[.26*trail - swing - .38,0,.08],
+          ShinL:[.36,0,0], ShinR:[.65,0,0]
+        },1);
+        animator.rebuildSkin();
+      }
+      if (heroId === 'maestro_noir' && p.hp > 0 && (hanging ||
+          (!p.onLadder && !airborneNow && !p.slideTimer && !p.dashTimer &&
+           !p.reloadTimer && !game.combatFeel?.meleeSwing && !_abRes?.key && !p.coverBlend))) {
+        const shoulder = animator.nodeWorldPos('ArmL');
+        if (shoulder) {
+          const gait = entry.locomotion;
+          const beat = gait ? Math.sin(gait.phase-.25)*gait.stride : 0;
+          const target = hanging
+            ? [shoulder[0]+.13, shoulder[1]+.73, shoulder[2]+.08*(p.ziplineDir || 1)*Math.cos(yaw)]
+            : [shoulder[0]-.115, shoulder[1]-.65+.055*beat*beat, shoulder[2]+.07-.22*beat];
+          animator.applyArmIK([{thigh:'ArmL', shin:'Forearm_L', foot:'Hand_L',
+            target, pole:hanging ? [-1,0,-.3] : [-.5,0,-1], weight:1}]);
+        }
+      }
       if (entry.previousPose) {
         entry.transition = Math.min(1,entry.transition + dt*9);
         const t = entry.transition;
@@ -951,6 +980,15 @@
       const m = this._modelMat;
       for (let k=0;k<3;k++) {
         m[12+k] -= m[k]*asset.bounds.centerX + m[4+k]*asset.bounds.minY + m[8+k]*asset.bounds.centerZ;
+      }
+      if (hanging) {
+        // Anchor the evaluated wrist, not the player origin. Preserve gameplay
+        // coordinates while the camera turns and the zipline simulation bobs.
+        const hand = animator.nodeWorldPos('Hand_L');
+        if (hand) {
+          const grip = [0,8.62,z];
+          for (let k=0;k<3;k++) m[12+k] = grip[k] - m[k]*hand[0] - m[4+k]*hand[1] - m[8+k]*hand[2];
+        }
       }
       const gl = this.gl;
       const linearScene = Boolean(game.postProcess && game.postProcess.capturing);
