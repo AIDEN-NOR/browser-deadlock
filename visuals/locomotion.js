@@ -11,9 +11,11 @@
 
   // Per-hero personality. All values are cosmetic scaling only.
   const STYLE = {
-    maestro_noir:      { stride: 1.16, cadence: 0.94, lean: 0.85, arm: 0.90, inertia: 1.00, settle: 6.5, breathe: 1.00 },
-    sister_sulfur:     { stride: 0.92, cadence: 1.15, lean: 1.05, arm: 0.32, inertia: 0.80, settle: 8.0, breathe: 0.85 },
-    cobb_the_drowning: { stride: 0.80, cadence: 0.78, lean: 1.20, arm: 0.62, inertia: 1.55, settle: 4.4, breathe: 0.70 },
+    // splay: outward thigh angle (rad) so legs never cross; footroll: heel->toe amplitude;
+    // stanceYaw: hip turn-out for a grounded base stance.
+    maestro_noir:      { stride: 1.16, cadence: 0.94, lean: 0.85, arm: 0.90, inertia: 1.00, settle: 6.5, breathe: 1.00, splay: 0.055, footroll: 0.30, stanceYaw: 0.05 },
+    sister_sulfur:     { stride: 0.92, cadence: 1.15, lean: 1.05, arm: 0.32, inertia: 0.80, settle: 8.0, breathe: 0.85, splay: 0.075, footroll: 0.34, stanceYaw: 0.03 },
+    cobb_the_drowning: { stride: 0.80, cadence: 0.78, lean: 1.20, arm: 0.62, inertia: 1.55, settle: 4.4, breathe: 0.70, splay: 0.135, footroll: 0.40, stanceYaw: 0.10 },
   };
 
   class LocomotionController {
@@ -29,6 +31,9 @@
       // Jump / landing / dash / slide procedural state (visual only).
       this.jumpK = 0; this.landK = 0; this.landLevel = 'light'; this.dashDirK = [0,0];
       this.dashK = 0; this.slideK = 0; this.airTime = 0;
+      // Dynamic transition state (C2): start push-off, stop brace, reversal plant.
+      this.startK = 0; this.stopK = 0; this.reversalK = 0; this.prevSpeedRaw = 0;
+      this.moveDirSign = 1;
       this._extra = Object.create(null);
       for (const n of ['Root','Spine','Chest','Head','ArmL','ArmR','Forearm_L','Forearm_R','ThighL','ThighR','ShinL','ShinR','Foot_L','Foot_R']) this._extra[n] = [0,0,0];
       this.offsets = Object.create(null);
@@ -50,6 +55,18 @@
       this.accelF = step(this.accelF, clamp((vf - this.prevVf) / dt, -35, 35), 9, dt);
       this.accelS = step(this.accelS, clamp((vs - this.prevVs) / dt, -35, 35), 9, dt);
       this.prevVf = vf; this.prevVs = vs;
+
+      // ---- dynamic transition detection: start (0->move), stop (move->0), reversal (dir flip).
+      const rawSpd = rawSpeed;
+      const dirSign = vf < -0.2 ? -1 : 1;
+      if (this.prevSpeedRaw < 0.6 && rawSpd > 1.2) this.startK = 1;           // starting to move
+      if (this.prevSpeedRaw > 1.2 && rawSpd < 0.5) this.stopK = 1;            // stopping
+      if (this.prevSpeedRaw > 1.2 && dirSign !== this.moveDirSign && rawSpd > 1.0) this.reversalK = 1;
+      if (rawSpd > 1.2) this.moveDirSign = dirSign;
+      this.prevSpeedRaw = rawSpd;
+      this.startK = Math.max(0, this.startK - dt / 0.32);
+      this.stopK = Math.max(0, this.stopK - dt / 0.40);
+      this.reversalK = Math.max(0, this.reversalK - dt / 0.36);
 
       const yaw = inp.yaw || 0;
       let yawRate = 0;
@@ -101,19 +118,29 @@
       const O = this.offsets;
       const set = (n, x, y, z) => { const o = O[n]; if (o) { o[0] = x; o[1] = y; o[2] = z; } };
 
-      // ---- legs: alternating gait with stance compression, toe-off and swing recovery.
+      // ---- legs: heel-strike -> mid-stance -> toe-off -> swing, with anatomical stance splay.
       const hipL = (left * 0.42 + (back ? 0.10 : 0.16)) * A - 0.16 * back;
       const hipR = (right * 0.42 + (back ? 0.10 : 0.16)) * A - 0.16 * back;
       const stanceL = Math.max(0, Math.cos(ph)), stanceR = Math.max(0, Math.cos(ph + PI));
       const kneeL = (0.06 + 0.62 * Math.max(0, -left) + 0.18 * stanceL) * A + 0.14 * back;
       const kneeR = (0.06 + 0.62 * Math.max(0, -right) + 0.18 * stanceR) * A + 0.14 * back;
       const sideStep = 0.32 * A * this.side * left;
-      set('ThighL', -hipL*this.forward, 0, -sideStep);
-      set('ThighR', -hipR*this.forward, 0, sideStep);
+      // Outward stance splay: scales from a small grounded base at idle to full gait width while
+      // moving (prevents legs crossing from front/rear views without dancing idle).
+      const splayL = s.splay * (0.25 + 0.75 * A), splayR = s.splay * (0.25 + 0.75 * A);
+      set('ThighL', -hipL*this.forward, 0, -sideStep - splayL);
+      set('ThighR', -hipR*this.forward, 0, sideStep + splayR);
       set('ShinL', kneeL, 0, 0); set('ShinR', kneeR, 0, 0);
-      set('Foot_L', (-0.12 * left - 0.20 * stanceL) * A, 0, 0);
-      set('Foot_R', (-0.12 * right - 0.20 * stanceR) * A, 0, 0);
-      set('Toe_L', 0.16 * Math.max(0, left) * A, 0, 0); set('Toe_R', 0.16 * Math.max(0, right) * A, 0, 0);
+      // Foot roll: +roll = toe-up (heel strike), -roll = toe-down (toe-off). Drive by gait phase so
+      // the plant reads as a heel-strike -> flat -> toe-off sequence.
+      const rollL = (Math.cos(ph + 0.6) * 0.5 + 0.5) * 2 - 1;   // -1..1 across stride
+      const rollR = (Math.cos(ph + PI + 0.6) * 0.5 + 0.5) * 2 - 1;
+      const fr = s.footroll;
+      set('Foot_L', (rollL * fr) * A + (-0.10 * stanceL) * A, 0, 0);
+      set('Foot_R', (rollR * fr) * A + (-0.10 * stanceR) * A, 0, 0);
+      // Toe-off: toe bone curls up at the end of stance (push), relaxed in swing.
+      set('Toe_L', (0.30 * Math.max(0, stanceL) * A) + (0.10 * Math.max(0, left) * A), 0, 0);
+      set('Toe_R', (0.30 * Math.max(0, stanceR) * A) + (0.10 * Math.max(0, right) * A), 0, 0);
 
       // ---- pelvis / spine: counter-rotation, weight transfer, forward lean, braking settle.
       const pelvisRoll = 0.028 * Math.sin(ph) * A - this.lateral * 0.5;
@@ -182,12 +209,36 @@
         O.Spine[0] += sk2 * (-0.35); O.Chest[0] += sk2 * (-0.15);
         O.Head[0] += sk2 * 0.28;                                // keep gaze forward
       }
+      // ---- transition shaping: start push-off (forward lean + plant), stop brace, reversal step.
+      const sk = this.startK, stk = this.stopK, rk = this.reversalK;
+      if (sk > 0.001) {
+        const push = Math.sin(sk * Math.PI) * sk;
+        O.Spine[0] += sk * 0.10; O.Chest[0] += sk * 0.05;         // lean into the stride
+        O.ThighL[0] -= sk * 0.10; O.ThighR[0] += sk * 0.06;       // push off support leg
+        O.ArmL[0] += sk * 0.12; O.ArmR[0] += sk * 0.12;           // arm counter
+      }
+      if (stk > 0.001) {
+        // brace leading leg, torso settles back slightly (momentum)
+        O.ThighL[0] += stk * 0.14; O.ShinL[0] += stk * 0.16;
+        O.Spine[0] -= stk * 0.07; O.Chest[0] -= stk * 0.04;
+        O.ArmL[0] -= stk * 0.10; O.ArmR[0] -= stk * 0.10;
+      }
+      if (rk > 0.001) {
+        // plant, rotate hips + counter-rotate shoulders for the turn-around
+        const rs = this.moveDirSign;
+        O.Root[1] += rk * 0.14 * rs; O.Chest[1] -= rk * 0.10 * rs;
+        O.ThighL[0] += rk * 0.10; O.ThighR[0] -= rk * 0.10;
+      }
       this.bounce = moving ? 0.012 * (0.5 + 0.5 * Math.cos(ph * 2)) * A - this.brake * 0.006 : -this.brake * 0.004;
       this.stride = A; this.cadence = 0.9 + 0.5 * this.speed;
       // Stance windows (gait phase). Slight overlap keeps a double-support moment.
       this.stanceL = moving ? (Math.cos(ph) > -0.35) : true;
       this.stanceR = moving ? (Math.cos(ph + PI) > -0.35) : true;
       this.airborne = air;
+      // Contact phase 0..1 within each foot's stance window (0=heel strike,1=toe-off) for foot IK.
+      this.stancePhaseL = moving ? clamp((Math.cos(ph) + 0.35) / 1.35, 0, 1) : 0;
+      this.stancePhaseR = moving ? clamp((Math.cos(ph + PI) + 0.35) / 1.35, 0, 1) : 0;
+      this.footRollL = (rollL * fr) * A; this.footRollR = (rollR * fr) * A;
       return O;
     }
   }

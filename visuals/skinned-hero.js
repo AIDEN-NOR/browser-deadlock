@@ -8,9 +8,9 @@
   'use strict';
 
   const HERO_GLB_PATHS = {
-    maestro_noir: { path: 'assets/heroes/maestro.glb', height: 1.94 },
-    sister_sulfur: { path: 'assets/heroes/sulfur.glb', height: 1.88 },
-    cobb_the_drowning: { path: 'assets/heroes/cobb.glb', height: 2.12 },
+    maestro_noir: { path: 'assets/heroes/maestro.glb?v=73', height: 1.94 },
+    sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=73', height: 1.88 },
+    cobb_the_drowning: { path: 'assets/heroes/cobb.glb?v=73', height: 2.12 },
   };
 
   const CREEP_GLB_PATHS = {
@@ -381,7 +381,14 @@
         return b;
       };
 
-      for (const prim of asset.primitives) {
+      // Maestro v2 ends with five box primitives for the old baked pistol.
+      // Keep the glove and holster; only the socketed revolver follows aim.
+      const parts = asset.primitives;
+      const bakedPistol = heroId === 'maestro_noir' && parts.length === 10 &&
+        parts.slice(5).every(part => part.vCount === 24 && part.indices?.length === 36 &&
+          part.pos.every((v,i) => i%3 === 0 ? v > .24 && v < .35 :
+            i%3 === 1 ? v > .57 && v < 1.04 : v > .13 && v < .4));
+      for (const prim of bakedPistol ? parts.slice(0,5) : parts) {
         let tex = this.whiteTex;
         let ownsTex = false;
         if (prim.baseColorImage) {
@@ -728,6 +735,8 @@
           airborne: airborneNow, vy: p.vy, dash: p.dashTimer > 0, slide: p.slideTimer > 0,
           zip: p.onZipline, ladder: p.onLadder, debug: window.CAVisuals.__ikDebug === true,
           stanceL: lc ? lc.stanceL : undefined, stanceR: lc ? lc.stanceR : undefined,
+          footRollL: lc ? lc.footRollL : 0, footRollR: lc ? lc.footRollR : 0,
+          kneeSpread: heroId === 'cobb_the_drowning' ? 0.28 : 0.18,
         });
         if (res) {
           pelvisDrop = (res.pelvisDrop || 0) + .36 * (entry.locomotion?.slideK || 0);
@@ -747,52 +756,84 @@
             }
             if (anyW > 0.005) { animator.applyLegIK(res.ikLegs); }
           }
-          // ---- Arm IK: main hand toward aim direction, support hand to weapon grip (2h).
+          // ---- Milestone D: weapon handling & arm IK driven by measured skeleton dimensions.
           if (entry.armIK) {
             let relYaw = (p.yaw || 0) - yaw; relYaw = Math.atan2(Math.sin(relYaw), Math.cos(relYaw));
-            // Model-space aim direction (character faces +Z at relYaw=0).
             const pitch = p.pitch || 0;
             const aimDir = [ Math.sin(relYaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(relYaw) * Math.cos(pitch) ];
             const shoulderR = animator.nodeWorldPos('Clavicle_R');   // model space
-            const handR0 = animator.nodeWorldPos('Hand_R');
-            if (shoulderR && handR0) {
-              const armLen = 0.55; // model-space (upper+lower ~0.55m in bind units)
-              // Two-handed rifle hold (Sister Sulfur) tucks the trigger hand closer to the chest
-              // so the left support hand can actually reach the foregrip without overstretching.
-              const reach = heroId === 'sister_sulfur' ? 0.24 : armLen * 0.92;
-              const rxAim = Math.cos(relYaw), rzAim = -Math.sin(relYaw);
-              const tuck = heroId === 'sister_sulfur' ? -0.09 : 0;
-              const tgtR = [
-                shoulderR[0] + rxAim * tuck + aimDir[0] * reach,
-                shoulderR[1] + aimDir[1] * reach - 0.12,
-                shoulderR[2] + rzAim * tuck + aimDir[2] * reach,
-              ];
-              let tgtL = null;
-              if (heroId === 'sister_sulfur' && entry.weaponMesh) {
-                // Compute foregrip target from the aimed right-hand position (tgtR), NOT pre-IK Weapon_R!
-                const info = window.CAVisuals.Weapons.CANON[entry.weaponKind];
-                if (info) {
-                  const cy = Math.cos(relYaw), sy2 = Math.sin(relYaw);
-                  const fz = [sy2*Math.cos(pitch), Math.sin(pitch), cy*Math.cos(pitch)];
-                  let up = [0,1,0]; const d = fz[0]*up[0]+fz[1]*up[1]+fz[2]*up[2];
-                  let ux = up[0]-fz[0]*d, uy = up[1]-fz[1]*d, uz = up[2]-fz[2]*d;
-                  const ul = Math.hypot(ux,uy,uz)||1; ux/=ul; uy/=ul; uz/=ul;
-                  const rx0=uy*fz[2]-uz*fz[1], ry0=uz*fz[0]-ux*fz[2], rz0=ux*fz[1]-uy*fz[0];
-                  const g = info.foregrip;
-                  tgtL = [ tgtR[0] + rx0*g[0]+ux*g[1]+fz[0]*g[2],
-                           tgtR[1] + ry0*g[0]+uy*g[1]+fz[1]*g[2],
-                           tgtR[2] + rz0*g[0]+uz*g[1]+fz[2]*g[2] ];
+            const shoulderL = animator.nodeWorldPos('Clavicle_L');
+            if (shoulderR && shoulderL) {
+              // Real bone lengths from the actual skeleton (Phase 7D pivot fix makes these true).
+              if (!entry._armLen) {
+                const er = animator.nodeWorldPos('Forearm_R'), hr = animator.nodeWorldPos('Hand_R');
+                entry._armLen = Math.hypot(er[0]-shoulderR[0], er[1]-shoulderR[1], er[2]-shoulderR[2])
+                              + Math.hypot(hr[0]-er[0], hr[1]-er[1], hr[2]-er[2]);
+              }
+              const info = window.CAVisuals.Weapons.CANON ? window.CAVisuals.Weapons.CANON[entry.weaponKind] : null;
+              // ---- MAESTRO: one-handed gunslinger aim. Full arm reach toward aim, slight bend.
+              if (heroId === 'maestro_noir') {
+                const reach = entry._armLen * 0.90;
+                const tgtR = [
+                  shoulderR[0] + aimDir[0]*reach,
+                  shoulderR[1] + aimDir[1]*reach - 0.10,
+                  shoulderR[2] + aimDir[2]*reach,
+                ];
+                const poleR = [0.55, -0.35, -0.45];
+                let armW = 0.8;
+                if (entry._abilityRes?.armIKScale !== undefined) armW *= entry._abilityRes.armIKScale;
+                if (entry._combatRes?.armIKScale !== undefined) armW *= entry._combatRes.armIKScale;
+                if (p.hp <= 0) armW = 0;
+                entry.armIK.solve(animator, dt, { right: tgtR, left: null }, armW, { poleR, poleL: poleR });
+              }
+              // ---- SISTER SULFUR: two-handed rifle system. Trigger hand grips; support hand on
+              // the actual foregrip point derived from the weapon frame (never assumed).
+              else if (heroId === 'sister_sulfur' && info) {
+                // Rifle stock sits near the right shoulder; grip point in front of chest.
+                const grip = [
+                  shoulderR[0]*0.45 + shoulderL[0]*0.55 + aimDir[0]*0.30,
+                  shoulderR[1]*0.45 + shoulderL[1]*0.55 + aimDir[1]*0.30 - 0.06,
+                  Math.max(shoulderR[2], shoulderL[2]) + aimDir[2]*0.30,
+                ];
+                // weapon frame at grip with aim orientation
+                const fz = aimDir;
+                let up = [0,1,0]; const d = fz[0]*up[0]+fz[1]*up[1]+fz[2]*up[2];
+                let ux = up[0]-fz[0]*d, uy = up[1]-fz[1]*d, uz = up[2]-fz[2]*d;
+                const ul = Math.hypot(ux,uy,uz)||1; ux/=ul; uy/=ul; uz/=ul;
+                const rx0=uy*fz[2]-uz*fz[1], ry0=uz*fz[0]-ux*fz[2], rz0=ux*fz[1]-uy*fz[0];
+                const g = info.foregrip, muz = info.muzzle;
+                const pt = (v) => [ grip[0]+rx0*v[0]+ux*v[1]+fz[0]*v[2],
+                                    grip[1]+ry0*v[0]+uy*v[1]+fz[1]*v[2],
+                                    grip[2]+rz0*v[0]+uz*v[1]+fz[2]*v[2] ];
+                const tgtR = pt([0, -0.03, 0.05]);            // trigger hand just under receiver
+                const tgtL = pt(g);                            // support hand on the foregrip socket
+                const poleR = [0.55, -0.35, -0.45];
+                const poleL = [-0.55, -0.35, -0.45];
+                let armW = 0.85;
+                if (entry._abilityRes?.armIKScale !== undefined) armW *= entry._abilityRes.armIKScale;
+                if (entry._combatRes?.armIKScale !== undefined) armW *= entry._combatRes.armIKScale;
+                if (p.hp <= 0) armW = 0;
+                entry.armIK.solve(animator, dt, { right: tgtR, left: tgtL }, armW, { poleR, poleL });
+                // expose muzzle/grip world anchor for Phase-5 muzzle queries (model-space here)
+                entry.weaponGrip = pt([0,0,0]);
+              }
+              // ---- COBB: melee brawler. No pistol aim pose; light two-hand anchor support during
+              // melee swings only (heavy weapon both-hands feel), free-guard otherwise.
+              else if (heroId === 'cobb_the_drowning') {
+                const meleeW = (game.combatFeel && game.combatFeel.meleeSwing > 0) ? 1 : 0;
+                if (meleeW && info) {
+                  // both hands together on the anchor shaft during a swing
+                  const grip = [
+                    shoulderR[0]*0.5 + shoulderL[0]*0.5 + 0.0,
+                    shoulderR[1]*0.5 + shoulderL[1]*0.5 - 0.16,
+                    Math.max(shoulderR[2], shoulderL[2]) + 0.24,
+                  ];
+                  entry.armIK.solve(animator, dt, { right: grip, left: [grip[0]-0.09, grip[1]-0.05, grip[2]+0.08] }, 0.7,
+                    { poleR: [0.55,-0.35,-0.45], poleL: [-0.55,-0.35,-0.45] });
+                } else {
+                  entry.armIK.solve(animator, dt, { right: null, left: null }, 0, {});
                 }
               }
-              const poleR = [ 0.55, -0.35, -0.45 ];
-              const poleL = [ -0.55, -0.35, -0.45 ];
-              // Cobb is a melee brawler — don't pull his arm into a pistol-aiming IK pose.
-              // Sulfur's mesh already has raised arms, but its IK rig rests vertically.
-              let armW = heroId === 'maestro_noir' ? 0.8 : 0;
-              if (entry._abilityRes && entry._abilityRes.armIKScale !== undefined) armW *= entry._abilityRes.armIKScale;
-              if (entry._combatRes && entry._combatRes.armIKScale !== undefined) armW *= entry._combatRes.armIKScale;
-              if (p.hp <= 0) armW = 0;
-              entry.armIK.solve(animator, dt, { right: tgtR, left: tgtL }, armW, { poleR, poleL });
             }
           }
           entry._ikDebug = res;

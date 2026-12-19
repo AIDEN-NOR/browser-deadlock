@@ -129,16 +129,16 @@ test('body mechanics: landing compresses hips, braking counter-bends the spine',
   const bm = new W.CAVisuals.BodyMechanics('cobb_the_drowning');
   let r;
   for (let i = 0; i < 30; i++) r = bm.update(1/60, { A:0, grounded:true, landK:1, landLevel:'heavy' });
-  assert.ok(r.summary.hipDrop > 0.05, 'landing compresses hips: '+r.summary.hipDrop);
+  assert.ok(r.hipDrop > 0.05, 'landing compresses hips: '+r.hipDrop);
   assert.ok(r.rot.Spine_01[0] > 0.1, 'spine flexes on landing');
   const bm2 = new W.CAVisuals.BodyMechanics('maestro_noir');
   for (let i = 0; i < 40; i++) r = bm2.update(1/60, { A:1.2, phase:i*0.3, vf:-6, accelF:-20, lean:0.15, grounded:true, pelvisYaw:0.1 });
-  assert.ok(Math.abs(r.summary.counter) > 0.02, 'spine counter-rotation against pelvis: '+r.summary.counter);
-  assert.ok(r.summary.hipFwd < 0, 'braking drives hips backward');
+  assert.ok(Math.abs(r.counter) > 0.02, 'spine counter-rotation against pelvis: '+r.counter);
+  assert.ok(r.hipFwd < 0, 'braking drives hips backward');
 });
 
 test('body mechanics is frame-rate independent', () => {
-  function run(fps){const bm=new W.CAVisuals.BodyMechanics('sister_sulfur');const dt=1/fps;let r,t=0;for(let i=0;i<Math.round(0.5*fps);i++){r=bm.update(dt,{A:1,phase:t*5,vf:5,grounded:true});t+=dt;}return r.summary.hipSide;}
+  function run(fps){const bm=new W.CAVisuals.BodyMechanics('sister_sulfur');const dt=1/fps;let r,t=0;for(let i=0;i<Math.round(0.5*fps);i++){r=bm.update(dt,{A:1,phase:t*5,vf:5,grounded:true});t+=dt;}return r.hipSide;}
   const a=run(30), b=run(60), c=run(120);
   assert.ok(Math.abs(a-b)<0.02 && Math.abs(b-c)<0.02, `30=${a} 60=${b} 120=${c}`);
 });

@@ -137,19 +137,24 @@ test('shooting while moving keeps legs animated and damps arms', () => {
 });
 
 test('strafe mirrors lateral steps and stopping freezes phase', () => {
-  const offsets = [];
+  // Milestone C: legs now carry a symmetric anatomical base stance (splay) to prevent crossing,
+  // so the *step component* mirrors between directions while the stance width is symmetric.
+  const stepL = [];
   for (const sign of [-1,1]) {
     const l = new LocomotionController('maestro_noir');
     run(l, .6, {vf:0, vs:6*sign, yaw:0, distance:.1});
     l.phase = Math.PI / 2;
     const o = l.update(1/60,{vf:0,vs:6*sign,yaw:0,distance:.1});
-    offsets.push(o.ThighL[2]);
+    // lateral step magnitude is non-trivial in both directions
     assert.ok(Math.abs(o.ThighL[2]) > .1);
-    assert.equal(o.ThighL[2], -o.ThighR[2]);
+    // stance is symmetric: the two legs are always equal & opposite (no crossing) in any direction
+    assert.ok(Math.abs(o.ThighL[2] + o.ThighR[2]) < 1e-6, 'legs mirror left/right');
+    stepL.push(o.ThighL[2]);
     const phase = l.phase;
     run(l, 1, {vf:0,vs:0,yaw:0,distance:0});
     assert.equal(l.phase,phase);
     assert.equal(l.stride,0);
   }
-  assert.equal(offsets[0], -offsets[1]);
+  // both strafe directions produce a non-trivial, opposite-signed lateral step
+  assert.ok(stepL[0] > 0.05 && stepL[1] < -0.05, 'strafe steps opposite: '+stepL);
 });

@@ -15,9 +15,11 @@
 
   // Per-hero anatomy personality (cosmetic scaling only).
   const PHYS = {
-    maestro_noir:      { hip: 0.80, spineGain: 1.00, shoulder: 0.90, stab: 1.00, inertia: 1.00, breathe: 1.00 },
-    sister_sulfur:     { hip: 1.00, spineGain: 1.05, shoulder: 0.80, stab: 1.10, inertia: 0.80, breathe: 0.85 },
-    cobb_the_drowning: { hip: 1.35, spineGain: 0.80, shoulder: 1.30, stab: 0.75, inertia: 1.55, breathe: 0.70 },
+    // bob: vertical pelvis amplitude (Cobb: massive but NOT bouncy); lat: weight-shift width;
+    // recover: spring settle speed (Cobb slower recovery = heavier body).
+    maestro_noir:      { hip: 0.80, spineGain: 1.00, shoulder: 0.90, stab: 1.00, inertia: 1.00, breathe: 1.00, bob: 0.85, lat: 0.90, recover: 1.00 },
+    sister_sulfur:     { hip: 1.00, spineGain: 1.05, shoulder: 0.80, stab: 1.10, inertia: 0.80, breathe: 0.85, bob: 0.95, lat: 0.95, recover: 1.15 },
+    cobb_the_drowning: { hip: 1.35, spineGain: 0.80, shoulder: 1.30, stab: 0.75, inertia: 1.55, breathe: 0.70, bob: 0.55, lat: 1.30, recover: 0.70 },
   };
 
   // Joints written by this layer. All names verified against the GLBs (Phase 7.1 audit).
@@ -68,11 +70,13 @@
       // Vertical: 2-bounce per stride (double support). Compress on landing.
       const gaitBob = grounded ? Math.abs(Math.sin(ph)) * 0.5 + Math.max(0, Math.cos(ph * 2)) * 0.5 : 0;
       const landAmt = (inp.landK || 0) * (inp.landLevel === 'heavy' ? 1 : inp.landLevel === 'medium' ? 0.6 : 0.3);
-      const hipDropTarget = gaitBob * A * 0.022 * P.hip + landAmt * 0.085 + (inp.slideK || 0) * 0.05 + (inp.jumpK || 0) * 0.02;
-      this.hipDrop = step(this.hipDrop, hipDropTarget, 12 * P.stab, dt);
-      // Lateral: shift over the stance leg; strafe accel adds; aiming stabilizes.
-      const latTarget = clamp((left * 0.5 + (inp.vs || 0) / 9.5 * 0.35) * A * P.hip * (1 - 0.55*aimW)
-        + latA * 0.05, -0.09, 0.09);
+      const hipDropTarget = gaitBob * A * 0.022 * P.hip * P.bob + landAmt * 0.085 + (inp.slideK || 0) * 0.05 + (inp.jumpK || 0) * 0.02;
+      this.hipDrop = step(this.hipDrop, hipDropTarget, 12 * P.stab * P.recover, dt);
+      // Lateral: shift over the stance leg; strafe accel adds; aiming stabilizes. Sulfur: avoid
+      // exaggerated hip swing (bigger stab, capped width).
+      const latCap = this.phys === PHYS.sister_sulfur ? 0.06 : 0.09;
+      const latTarget = clamp((left * 0.5 + (inp.vs || 0) / 9.5 * 0.35) * A * P.hip * P.lat * (1 - 0.55*aimW)
+        + latA * 0.05, -latCap, latCap);
       this.hipSide = step(this.hipSide, latTarget, 9 * P.stab, dt);
       // Forward: pelvis leads the chest under acceleration, trails on braking.
       const fwdTarget = clamp(accel * 0.045 * P.hip - (inp.brake || 0) * 0.03, -0.07, 0.07);
@@ -87,8 +91,8 @@
       const lean = inp.lean || 0;
       const s1Target = clamp(lean * 0.45 + accel * 0.10 + landAmt * 0.35, -0.35, 0.35) * P.spineGain;
       const s2Target = clamp(lean * 0.30 - accel * 0.06 - landAmt * 0.22, -0.30, 0.30) * P.spineGain;
-      this.s1 = step(this.s1, s1Target, 10, dt);
-      this.s2 = step(this.s2, s2Target, 10, dt);
+      this.s1 = step(this.s1, s1Target, 10 * P.recover, dt);
+      this.s2 = step(this.s2, s2Target, 10 * P.recover, dt);
       // Counter-rotation: pelvis yaw (gait) vs chest yaw (opposite). Spread across segments.
       const pelvisYaw = inp.pelvisYaw || 0;
       this.counter = step(this.counter, clamp(-pelvisYaw * 0.55 * (1 - 0.4*aimW), -0.30, 0.30), 9, dt);
@@ -114,8 +118,8 @@
       // Landing: both shoulders compress downward; jump: elevate.
       const jk = inp.jumpK || 0, lk2 = inp.landK || 0;
       const elevBase = jk * 0.10 - lk2 * 0.12;
-      this.scapL = step(this.scapL, scapGaitL + elevBase + breathe * 0.5, 11, dt);
-      this.scapR = step(this.scapR, scapGaitR + elevBase + breathe * 0.5, 11, dt);
+      this.scapL = step(this.scapL, scapGaitL + elevBase + breathe * 0.5, 11 * P.recover, dt);
+      this.scapR = step(this.scapR, scapGaitR + elevBase + breathe * 0.5, 11 * P.recover, dt);
       // x = shrug (elevation) about the clavicle's lateral axis; y = wrap forward.
       R.Clavicle_L[0] = this.scapL; R.Clavicle_L[2] = this.scapL * 0.4;
       R.Clavicle_R[0] = this.scapR; R.Clavicle_R[2] = -this.scapR * 0.4;
@@ -125,13 +129,16 @@
       R.Head[0] = breathe * 0.6;
       R.Head[1] = -this.counter * 0.15;
 
-      // expose scalar summary for debug/tests
-      this.summary = {
-        hipDrop: +this.hipDrop.toFixed(4), hipSide: +this.hipSide.toFixed(4), hipFwd: +this.hipFwd.toFixed(4),
-        s1: +this.s1.toFixed(4), s2: +this.s2.toFixed(4),
-        scapL: +this.scapL.toFixed(4), scapR: +this.scapR.toFixed(4), counter: +this.counter.toFixed(4),
-      };
-      return { rot: this.rot, trn: this.trn, summary: this.summary };
+      // Scalar summary ONLY when CAVisuals.__animDebug is set (no per-frame allocations otherwise).
+      if (V.__animDebug) {
+        this.summary = {
+          hipDrop: this.hipDrop, hipSide: this.hipSide, hipFwd: this.hipFwd,
+          s1: this.s1, s2: this.s2, scapL: this.scapL, scapR: this.scapR, counter: this.counter,
+        };
+        return { rot: this.rot, trn: this.trn, summary: this.summary };
+      }
+      this.summary = undefined;
+      return this;
     }
   }
 

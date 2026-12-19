@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cursed Apple — Animation Preview (Phase 7.3/7.4)</title>
+<style>
+  html,body{margin:0;background:#0a0e16;color:#e8dcc0;font-family:Georgia,serif;overflow:hidden}
+  #wrap{position:fixed;inset:0}
+  canvas{display:block;width:100vw;height:100vh}
+  #panel{position:absolute;top:10px;left:10px;background:rgba(10,14,22,.86);border:1px solid #b8964e;
+    border-radius:6px;padding:12px 14px;font-size:13px;max-width:300px}
+  #panel h1{font-size:15px;margin:0 0 8px;letter-spacing:2px;color:#ffe3a0}
+  #panel label{display:block;margin:6px 0 2px;color:#c9bda6;font-size:11px;letter-spacing:1px;text-transform:uppercase}
+  #panel select,#panel input{width:100%;background:#0e1522;color:#fff4db;border:1px solid #6d5a2e;border-radius:4px;padding:4px 6px;font-size:12px}
+  #panel .row{display:flex;gap:8px}
+  #panel .row>*{flex:1}
+  #panel button{background:linear-gradient(135deg,#ffd98a,#e8a63a);color:#120d05;border:0;border-radius:4px;
+    padding:7px;font-weight:900;letter-spacing:1px;cursor:pointer;margin-top:8px;width:100%}
+  #hint{position:absolute;bottom:10px;left:10px;font-size:11px;color:#8a7f6a}
+  .cam{padding:4px 8px;border:1px solid #6d5a2e;border-radius:4px;background:#0e1522;color:#e8dcc0;cursor:pointer;font-size:11px}
+  .cam.on{background:#3a2f14;border-color:#ffd98a;color:#ffe3a0}
+  #log{position:absolute;bottom:10px;right:10px;font-size:11px;color:#7f8cff;max-width:340px;text-align:right}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="glCanvas" width="1920" height="1080"></canvas></div>
+<div id="panel">
+  <h1>ANIMATION PREVIEW · 7.3 / 7.4</h1>
+  <label>Hero</label>
+  <select id="hero">
+    <option value="maestro_noir">Maestro Noir</option>
+    <option value="sister_sulfur">Sister Sulfur</option>
+    <option value="cobb_the_drowning">Cobb the Drowning</option>
+  </select>
+  <label>Animation</label>
+  <select id="anim">
+    <option value="idle">Idle</option>
+    <option value="walk">Walk</option>
+    <option value="run">Run</option>
+    <option value="strafe">Strafe</option>
+    <option value="backward">Backward</option>
+    <option value="turn">Turn in place</option>
+    <option value="jump">Jump</option>
+    <option value="land">Landing</option>
+    <option value="shoot">Shoot</option>
+    <option value="reload">Reload</option>
+    <option value="melee">Melee</option>
+  </select>
+  <label>Camera</label>
+  <div class="row" id="cams">
+    <button class="cam on" data-cam="front">Front</button>
+    <button class="cam" data-cam="rear">Rear</button>
+    <button class="cam" data-cam="side">Side</button>
+    <button class="cam" data-cam="q34">3/4</button>
+  </div>
+  <label>Time scale <span id="tsv">1.00×</span></label>
+  <input id="tscale" type="range" min="0.1" max="1.5" step="0.05" value="1" />
+  <button id="play">▶ Preview</button>
+</div>
+<div id="hint">Locally serving over http needed for GLB fetch. Drag to orbit. This is a dev-only scene.</div>
+<div id="log"></div>
+
+<script src="lore_data.js"></script>
+<script src="audio.js"></script>
+<script src="engine3d.js"></script>
+<script src="visuals/animations.js"></script>
+<script src="visuals/locomotion.js"></script>
+<script src="visuals/foot-ik.js"></script>
+<script src="visuals/upper-body.js"></script>
+<script src="visuals/arm-ik.js"></script>
+<script src="visuals/abilities.js"></script>
+<script src="visuals/combat-poses.js"></script>
+<script src="visuals/body-mechanics.js"></script>
+<script src="visuals/combat-vfx.js"></script>
+<script src="visuals/weapons.js"></script>
+<script src="visuals/gltf-loader.js"></script>
+<script src="visuals/skinned-hero.js"></script>
+<script>
+// Dev-only animation preview. Drives the SAME CursedAppleSkinnedRenderer.drawHero pipeline the
+// game uses (locomotion / body-mechanics / upper-body / arm-IK / foot-IK / weapon mount), with a
+// minimal stub "game" object. Serve this folder over http so the GLB fetch works.
+const canvas = document.getElementById('glCanvas');
+const renderer = new CursedApple3D(canvas, {});
+renderer.resize(1920,1080);
+// minimal post/atmosphere-free renderer expectations
+renderer.camPos = new Float32Array([0,1.4,4]);
+const SR = new window.CursedAppleSkinnedRenderer(renderer);
+const HERO_FILE = { maestro_noir:['maestro',1.94], sister_sulfur:['sulfur',1.88], cobb_the_drowning:['cobb',2.12] };
+const loaded = {};
+let heroId='maestro_noir', animName='idle', tscale=1, camMode='front', orbit=0, started=false;
+let last=performance.now();
+
+const RUNTIME={ menuMode:false, directorActive:true /* suppress creeps/hud drawing */, combatVfx:null, combatFeel:{meleeSwing:0,meleeMaxCd:1.25},
+  postProcess:{capturing:false}, visuals:null, road:{height:()=>0}, interiors:{getGroundHeight:()=>0},
+  selectedHeroId:heroId, time:0, player:null,
+  getHeroData(){ return { id:heroId, stats:{moveSpeed:9.5}, accentColor:[1,0.7,0.25] }; } };
+
+async function load(id){
+  if(loaded[id]) return;
+  const [file,h]=HERO_FILE[id];
+  const buf=await (await fetch('assets/heroes/'+file+'.glb')).arrayBuffer();
+  await SR.loadFromArrayBuffer(id, buf, h);
+  loaded[id]=true;
+}
+function makePlayer(){
+  return { x:0,y:0,z:0,yaw:0,pitch:0.05,vy:0,vx:0,vz:0,recoil:0,reloadTimer:0,reloadDuration:1.25,
+    dashTimer:0,slideTimer:0,onZipline:false,onLadder:false,dashDir:[0,0],hp:100,coverBlend:0,peekBlend:0,
+    peekSide:1,ammo:12,maxAmmo:12,fireCooldown:0 };
+}
+RUNTIME.player = makePlayer();
+
+function applyAnimToPlayer(dt){
+  // translate the dropdown into the gameplay flags SkinnedHero consumes (velocity, jump, recoil...)
+  const p=RUNTIME.player;
+  const speeds={ idle:0, walk:3.2, run:7.5, strafe:0, backward:0, turn:0, jump:0, land:0, shoot:0, reload:0, melee:0 };
+  const lateral={ strafe:4.5 };
+  const v = speeds[animName]||0, vs=lateral[animName]||0;
+  // integrate position so the renderer measures real velocity (it derives speed from x/z delta)
+  const fx=Math.sin(p.yaw), fz=Math.cos(p.yaw), rx=-Math.cos(p.yaw), rz=Math.sin(p.yaw);
+  if(animName==='backward'){ p.x -= fx*v*dt; p.z -= fz*v*dt; }
+  else { p.x += (fx*v + rx*vs)*dt; p.z += (fz*v + rz*vs)*dt; }
+  if(animName==='turn') p.yaw += dt*2.0;
+  if(animName==='jump'){ p.vy = 3.0; p.y = Math.max(0, Math.sin(RUNTIME.time*2)*1.2); }
+  else { p.vy=0; p.y=0; }
+  p.reloadTimer = animName==='reload' ? 0.8 : 0;
+  p.recoil = animName==='shoot' ? (0.6+0.4*Math.sin(RUNTIME.time*18)) : Math.max(0, p.recoil-dt*6);
+  RUNTIME.combatFeel.meleeSwing = animName==='melee' ? Math.max(0, 0.26 - (RUNTIME.time%0.6)*0.4) : 0;
+}
+
+function setCam(){
+  const base={ front:[0,4.2], rear:[0,-4.2], side:[4.2,0], q34:[3.0,3.0] }[camMode];
+  const ca=Math.cos(orbit), sa=Math.sin(orbit);
+  const ex=base[0]*ca+base[1]*sa, ez=-base[0]*sa+base[1]*ca;
+  RUNTIME._cam={ eye:[ex, 1.4, ez], target:[0,1.05,0] };
+}
+
+function frame(){
+  const now=performance.now(); let dt=Math.min(0.05,(now-last)/1000)*tscale; last=now;
+  if(!started){ requestAnimationFrame(frame); return; }
+  RUNTIME.time += dt;
+  applyAnimToPlayer(dt);
+  setCam();
+  if(loaded[heroId]){
+    // Force showcase camera: harness sets cameraOverride each frame via a tiny shim.
+    RUNTIME.cameraOverride = RUNTIME._cam;
+    SR.drawHero(renderer, RUNTIME, heroId, RUNTIME.player.x, RUNTIME.player.y, RUNTIME.player.z, RUNTIME.player.yaw);
+  }
+  requestAnimationFrame(frame);
+}
+
+document.getElementById('play').onclick = async () => {
+  try { await load(heroId); started=true; last=performance.now(); document.getElementById('play').textContent='▶ Playing'; }
+  catch(e){ document.getElementById('log').textContent='Load error: '+e.message+' — serve over http://localhost'; }
+};
+document.getElementById('hero').onchange = async e => { heroId=e.target.value; RUNTIME.selectedHeroId=heroId; await load(heroId); };
+document.getElementById('anim').onchange = e => { animName=e.target.value; };
+document.getElementById('tscale').oninput = e => { tscale=parseFloat(e.target.value); document.getElementById('tsv').textContent=tscale.toFixed(2)+'×'; };
+document.querySelectorAll('.cam').forEach(b=>b.onclick=()=>{ camMode=b.dataset.cam; document.querySelectorAll('.cam').forEach(x=>x.classList.remove('on')); b.classList.add('on'); });
+let dragging=false,dragX=0;
+canvas.addEventListener('pointerdown',e=>{dragging=true;dragX=e.clientX;});
+window.addEventListener('pointermove',e=>{if(dragging){orbit+=(e.clientX-dragX)*0.01;dragX=e.clientX;}});
+window.addEventListener('pointerup',()=>dragging=false);
+window.addEventListener('resize',()=>renderer.resize(1920,1080));
+document.getElementById('log').textContent='Ready. Click ▶ Preview (serve over http for GLB). Drag to orbit.';
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
