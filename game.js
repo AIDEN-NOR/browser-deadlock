@@ -98,6 +98,8 @@ class DeadlockGame {
       : null;
     // Phase: Living Night Skyline (clouds / moon halo / brass airship). Cosmetic only.
     this.nightSky = (window.CAVisuals && window.CAVisuals.NightSky) ? new window.CAVisuals.NightSky() : null;
+    // Phase 9: Living City environmental animation (isolated module; Brass Bridge only).
+    this.livingCity = (window.CALivingCity && window.CALivingCity.LivingCity) ? new window.CALivingCity.LivingCity(this) : null;
     this.bindInputs();
   }
 
@@ -234,6 +236,7 @@ class DeadlockGame {
     if (this.atmosphere) {
       this.atmosphere.setDistrict(dist.id);
     }
+    if (this.livingCity) this.livingCity.setDistrict(dist.id);
   }
 
   pushNarrative(speaker, text, color = '#e8c478', duration = 4.8) {
@@ -2098,6 +2101,7 @@ class DeadlockGame {
       const rr = this.atmosphere?.weather?.state?.rainRate;
       this.nightSky.update(dt, rr === undefined ? 0.7 : rr);
     }
+    if (this.livingCity) this.livingCity.update(dt);
     if (this.road && this.road.pos && this.visuals) this.visuals.refreshMarkings?.(null);
   }
 
@@ -2176,6 +2180,7 @@ class DeadlockGame {
     if (this.atmosphere) {
       this.atmosphere.update(dt);
     }
+    if (this.livingCity) this.livingCity.update(dt);
 
     // 3D Audio Listener & Adaptive Noir Jazz Soundtrack
     if (this.audio) {
@@ -3166,6 +3171,7 @@ class DeadlockGame {
     if (this.aftermath) this.aftermath.injectLights(r);
     if (this.interiors) this.interiors.injectLights(r);
     if (this.atmosphere) this.atmosphere.injectLights(r);
+    if (this.livingCity) this.livingCity.injectLights(r);
 
     this.postProcess?.beginScene(); // The shadow pass restores this framebuffer.
     r.beginFrame(this.time, this);
@@ -3340,6 +3346,7 @@ class DeadlockGame {
     }
 
     this.visuals?.drawDynamic(r);
+    if (this.livingCity) this.livingCity.render(r);
 
     // Volumetric light cones under Eternal Streetlamps (handled in 1 batched pass by AtmosphereManager when active)
     if (!this.atmosphere?.handlesLampCones) {

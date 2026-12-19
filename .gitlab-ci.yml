@@ -16,6 +16,7 @@ verify_sources:
     - node --check ai/targets.js
     - node --test tests/core.test.cjs
     - node --test tests/navigation.test.mjs
+    - node --test tests/living-city.test.cjs
     - for f in visuals/*.js visuals/atmosphere/*.js; do node --check "$f" || exit 1; done
     - node --check game.js
     - node --check director.js
@@ -34,6 +35,7 @@ build_bundles:
     - cp -R ai/navigation public/ai/
     - cp visuals/*.js public/visuals/
     - cp -R visuals/atmosphere public/visuals/
+    - cp -R visuals/living-city public/visuals/
     - if [ -d assets ]; then cp -R assets public/; fi
     - cp index.html styles.css lore_data.js engine3d.js postprocess.js lod.js audio.js combat_feel.js game.js director.js public/
     - cp sprint-1/index.html public/sprint-1/index.html
