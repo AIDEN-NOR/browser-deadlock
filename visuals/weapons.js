@@ -111,6 +111,12 @@
       b.ball(0, 0.08, 0.20, 0.03, 0.03, 0.04, [0.3, 1.4, 1.25], { seg: 5, g: 0.95 });
       b.ring(0, 0.02, 0.50, 0.03, 0.008, BR, 'z', { segs: 8, sides: 4, m: MAT.brass });
     },
+    carbine_warden(b) {
+      b.box(0,0,.06,.085,.102,.34,[.23,.12,.1],{m:MAT.wood});
+      b.tube([0,.02,.17],[0,.02,.68],.043,.028,GM,{sides:10,m:MAT.metal});
+      for (const z of [.24,.32,.4]) b.ring(0,.02,z,.045,.009,BR,'z',{segs:10,sides:4,m:MAT.brass});
+      b.ball(0,.081,.19,.023,.023,.036,[1.6,.15,.06],{seg:6,g:.9});
+    },
     // Enemy sentinel sniper creep — long noir rifle with glowing crimson scope (barrel along +Z)
     rifle_sniper(b) {
       b.box(0, 0.0, 0.08, 0.05, 0.07, 0.30, [0.06, 0.05, 0.07], { m: MAT.metal });
@@ -126,6 +132,7 @@
     revolver_brass: { muzzle: [0, 0, 0.42], foregrip: [-0.02, -0.06, 0.05], reach: 0.62 },
     revolver_hypo:  { muzzle: [0, 0, 0.80], foregrip: [0, -0.06, 0.26], reach: 0.95 },
     revolver_harpoon:{ muzzle: [0, 0, 0.92], foregrip: [0, -0.06, 0.18], reach: 1.05 },
+    carbine_warden: { muzzle: [0, .02, .7], foregrip: [0, -.04, .32], reach: .79 },
     carbine_ally:   { muzzle: [0, 0.02, 0.76], foregrip: [0, -0.04, 0.34], reach: 0.85 },
     rifle_sniper:   { muzzle: [0, 0.02, 1.06], foregrip: [0, -0.04, 0.42], reach: 1.15 },
   };

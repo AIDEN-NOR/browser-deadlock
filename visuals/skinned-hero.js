@@ -14,8 +14,9 @@
   };
 
   const CREEP_GLB_PATHS = {
-    ally: { path: 'assets/creeps/marshal.glb', height: 1.7 },
-    sniper: { path: 'assets/creeps/sentinel.glb', height: 1.8 },
+    ally: { path: 'assets/creeps/marshal.glb?v=81', height: 1.7 },
+    enemy: { path: 'assets/creeps/warden.glb?v=81', height: 1.7 },
+    sniper: { path: 'assets/creeps/sentinel.glb?v=81', height: 1.8 },
   };
 
   const HERO_LOOKS = {
@@ -334,7 +335,7 @@
         gpuPrims.push({ vboPos:mkBuf(prim.pos), vboNorm:mkBuf(prim.norm), vboUv:mkBuf(prim.uv), vboJoints:prim.joints?mkBuf(prim.joints):null, vboWeights:prim.weights?mkBuf(prim.weights):null, ibo, idxType, drawCount, skinned:prim.skinned, tex, ownsTex, baseColor:prim.baseColorFactor, metallic:prim.metallicFactor, roughness:prim.roughnessFactor, emissive:prim.emissiveFactor, materialClass: prim.metallicFactor>0.4?1:(prim.roughnessFactor>0.72?0.25:0) });
       }
       const animator = new window.CursedAppleGLTF.SkeletonAnimator(asset);
-      const CREEP_WEAPON = { ally: 'carbine_ally', sniper: 'rifle_sniper' };
+      const CREEP_WEAPON = { ally: 'carbine_ally', enemy: 'carbine_warden', sniper: 'rifle_sniper' };
       const weaponKind = CREEP_WEAPON[kind] || null;
       let weaponMesh = null;
       if (weaponKind && typeof window.CAVisuals !== 'undefined' && window.CAVisuals.MeshBatch && window.CAVisuals.Weapons) {
@@ -1175,7 +1176,7 @@
     }
 
     // Bind the shared skinned program and draw one primitive set using jointRows.
-    _skinDrawPrims(gpuPrims, jointRows, hasShadow, shadows, hurt = 0) {
+    _skinDrawPrims(gpuPrims, jointRows, hasShadow, shadows, hurt = 0, linearScene = false) {
       const gl = this.gl, u = this.u, a = this.a;
       gl.useProgram(this.prog);
       gl.uniformMatrix4fv(u.uVP, false, this.renderer.vpMat);
@@ -1184,9 +1185,10 @@
       gl.uniform3fv(u.uFogFar, this.renderer.fogFarCol);
       gl.uniform4fv(u.uLightPos, this.renderer.pointLightsPos);
       gl.uniform3fv(u.uLightCol, this.renderer.pointLightsCol);
-      gl.uniform1i(u.uLinearScene, 0);
+      gl.uniform1i(u.uLinearScene, linearScene ? 1 : 0);
       gl.uniform3f(u.uHurtTint, 1 + hurt * 1.35, 1 - hurt * 0.55, 1 - hurt * 0.55);
       gl.uniform1f(u.uHeroSeed, 1.0);
+      gl.uniform3f(u.uHeroPalette, 1, 1, 1); gl.uniform3f(u.uHeroAccent, 1, 1, 1);
       if (jointRows) gl.uniform4fv(u.uJointRows, jointRows);
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, hasShadow ? shadows.depth : this.whiteTex);
@@ -1237,7 +1239,7 @@
       const hasShadow = Boolean(shadows && shadows.available && shadows.enabled && shadows.depth);
       gl.useProgram(this.prog);
       gl.uniformMatrix4fv(this.u.uModel, false, mm);
-      this._skinDrawPrims(e.gpuPrims, animator.jointRows, hasShadow, shadows, creep.hurt || 0);
+      this._skinDrawPrims(e.gpuPrims, animator.jointRows, hasShadow, shadows, creep.hurt || 0, creep.linearScene);
       // Attach creep's 3D weapon to its animated right arm (ArmR) and record live world muzzle!
       if (e.weaponMesh && window.CAVisuals?.Weapons?.CANON?.[e.weaponKind]) {
         if (!animator._nameIdx) { const o={}; asset.nodes.forEach((n,i)=>{if(n.name)o[n.name]=i;}); animator._nameIdx=o; }

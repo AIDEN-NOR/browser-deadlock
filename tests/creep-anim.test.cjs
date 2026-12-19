@@ -13,7 +13,7 @@ const { parseGLB, SkeletonAnimator } = W.CursedAppleGLTF;
 const fin = a => a.every(Number.isFinite);
 async function creepAsset(n){const b=fs.readFileSync(require.resolve('../assets/creeps/'+n+'.glb'));return parseGLB(b.buffer.slice(b.byteOffset,b.byteOffset+b.length),2);}
 
-for (const name of ['marshal','sentinel']) {
+for (const name of ['marshal','sentinel','warden']) {
   test(name+' creep animator drives the 9-bone skeleton with finite offsets', async () => {
     const asset = await creepAsset(name);
     const anim = new SkeletonAnimator(asset);

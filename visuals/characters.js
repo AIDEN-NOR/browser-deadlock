@@ -502,7 +502,7 @@
         let st = this.creepMap.get(c.id);
         if (!st) { st = { rig: new V.Rig(), lastX: c.x, lastZ: c.z, lastT: game.time, lastHp: c.hp, lastShoot: c.shootCd, kind, c }; this.creepMap.set(c.id, st); }
         st.c = c;
-        // skinned-creep procedural animator (only for kinds with a loaded GLB: ally/sniper)
+        // skinned-creep procedural animator
         if (this.skinned && this.skinned.hasCreep && this.skinned.hasCreep(kind)) {
           if (!this._creepAnim) this._creepAnim = {};
           if (!this._creepAnim[c.id]) this._creepAnim[c.id] = new V.CreepAnimator(this.skinned.creeps[kind].asset);
@@ -528,7 +528,7 @@
         const dist = Math.hypot(c.x - cam[0], c.z - cam[2]);
         if (dist > 140) continue;
         const yaw = ally ? 0 : PI;
-        // Preferred: GPU-skinned creep GLB with procedural animation (marshal/sentinel).
+        // Preferred: GPU-skinned creep GLB with procedural animation (marshal/warden/sentinel).
         if (r.vpMat && st.animato && this.skinned) {
           const needStep = st.animStepT !== game.time;
           const stepDt = needStep ? (st.animDt || 0.016) : 0;
@@ -538,6 +538,7 @@
             st.animShootPending = 0;
           }
           const creepDesc = {
+            linearScene: game.postProcess?.capturing,
             kind,
             ref: c,
             dt: stepDt,
@@ -592,6 +593,10 @@
       for (const g of this.ghosts) {
         const c = g.st.c, ally = g.st.kind === 'ally', model = this.creepModel(g.st.kind);
         const f = V.clamp(g.t / 0.45, 0, 1), k = 1 - g.t / 0.8;
+        if (g.st.animato && this.skinned?.drawSkinnedCreep(r, {
+          kind: g.st.kind, animato: g.st.animato, dt: dtG,
+          animInp: { dead:true, speed:0 }, linearScene: game.postProcess?.capturing,
+        }, c.x, c.y - .16*f - 2.1*(1-k)**6, c.z, ally ? 0 : PI, null)) continue;
         this.drawModel(r, model, g.st.rig, c.x, c.y - f * 0.25, c.z, ally ? 0 : PI, [0.6 + 0.8 * k, 0.5 * k + 0.2, 0.5 * k + 0.2, 1], f * (ally ? 1 : 1), false);
       }
       return true;
