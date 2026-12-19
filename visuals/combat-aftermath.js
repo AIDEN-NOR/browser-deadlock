@@ -215,7 +215,7 @@
       d.maxAge = 26.0;
       d.r = 1.5; d.g = 0.78; d.b = 0.25;
 
-      // Stone/brick impact sparks + dust chips
+      // Stone/brick impact sparks
       for (let i = 0; i < 4; i++) {
         this.spawnSpark(
           d.x, d.y, d.z,
@@ -225,17 +225,7 @@
           [1.6, 1.05, 0.42], 0.055, 0.28 + Math.random() * 0.22
         );
       }
-      if (surfaceKind !== 'ground') {
-        for (let i = 0; i < 2; i++) {
-          this.spawnDebris(
-            d.x, d.y, d.z,
-            normal[0] * 2.0 + (Math.random() - 0.5) * 1.6,
-            1.2 + Math.random() * 1.4,
-            normal[2] * 2.0 + (Math.random() - 0.5) * 1.6,
-            [0.09, 0.08, 0.09], [0.28, 0.26, 0.28], 3, 1.4
-          );
-        }
-      }
+
     }
 
     addBloodGoldSplash(x, z, isGoldHeavy = false, scale = 1.0) {
@@ -737,10 +727,12 @@
             r.drawTRS('box', [d.x, 0.024, d.z], ang, [d.radius * 2.2, 0.01, 0.13], [0.03 + d.r * oz * crackle, 0.02 + d.g * oz * crackle, 0.05 + d.b * oz * crackle, (0.55 + 0.4 * oz) * fadeOut], 4);
           }
         } else if (d.kind === 'bullet_wall') {
-          const hot = Math.max(0, 1 - d.age / 1.4);
-          r.drawTRS('box', [d.x, d.y, d.z], d.rotY, [d.radius, d.radius, 0.03], [0.02 + hot * 1.2, 0.02 + hot * 0.65, 0.02 + hot * 0.2, 0.85 * fadeOut], 4);
-          if (hot > 0.05) {
-            r.drawTRS('box', [d.x + d.nx * 0.015, d.y, d.z + d.nz * 0.015], d.rotY, [d.radius * 1.65, d.radius * 1.65, 0.02], [d.r * hot, d.g * hot, d.b * hot, 0.5 * hot], 4);
+          // The destruction pass owns the crater, cracks and stone chips.
+          const hot = Math.max(0, 1 - d.age / .09);
+          if (hot > 0 || !this.game?.destruction?.decals) {
+            const size = .034 + .026 * hot;
+            r.drawTRS('sphere', [d.x,d.y,d.z], 0, [size,size,size],
+              [.025+hot*1.5,.02+hot*.76,.018+hot*.22,.86*fadeOut], 4);
           }
         } else if (d.kind === 'bullet_ground') {
           const hot = Math.max(0, 1 - d.age / 1.2);

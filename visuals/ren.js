@@ -4,7 +4,7 @@
   const ID='ren', PI=Math.PI, {sin,cos}=Math;
   const models=new WeakMap();
   async function load(r) {
-    const response=await fetch('assets/heroes/ren.glb?v=99');
+    const response=await fetch('assets/heroes/ren.glb?v=100');
     if(!response.ok) throw Error(response.statusText);
     const asset=await window.CursedAppleGLTF.parseGLB(await response.arrayBuffer());
     const parts={};
@@ -55,7 +55,7 @@
       M.mat4TRS(out,[a,b,c],rx,ry,rz,unit);
       for(let i=0;i<3;i++)out[12+i]-=a*out[i]+b*out[i+4]+c*out[i+8];
       M.mat4Mul(out,parent,out);
-      r.drawBatchMesh(parts[name],out);
+      r.drawBatchMesh(parts[name],out,null,13);
       return out;
     }
     const stance=zip||slide?0:1-run;
@@ -82,7 +82,7 @@
         const blade=parts.transforms[next++];
         M.mat4TRS(blade,[-.303,.83,0],.93-.18*swing-1.26*guard,-.44+.47*swing+.72*cut+1.23*guard,0,unit);
         M.mat4Mul(blade,hand,blade);
-        r.drawBatchMesh(parts.katana,blade);
+        r.drawBatchMesh(parts.katana,blade,null,13);
       }
     }
     if(r.vpMat)r.drawShadow(x,z,.81,zip ? 0.16:.45);

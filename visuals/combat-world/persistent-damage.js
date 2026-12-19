@@ -58,7 +58,7 @@
           const a = 0.10 + m.strength * 0.28;
           if (m.kind === 'scorch') r.drawTRS('disc', [m.x, 0.03, m.z], 0, [1.0 + m.strength, 1, 1.0 + m.strength], [0.03, 0.02, 0.02, a], 5);
           else if (m.kind === 'crack') r.drawTRS('box', [m.x, 0.021, m.z], (m.x * 1.7) % 3.14, [0.7, 0.01, 0.05], [0.02, 0.02, 0.03, a + 0.15], 5);
-          else r.drawTRS('box', [m.x, m.y, m.z], 0, [0.12, 0.12, 0.03], [0.02, 0.02, 0.02, a], 5);
+          else r.drawTRS('sphere', [m.x, m.y, m.z], 0, [0.045, 0.045, 0.045], [0.02, 0.02, 0.02, a], 0);
         }
       }
     }

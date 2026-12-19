@@ -192,9 +192,10 @@
 
           if (vKind < 0.5) {
             // Concrete / brick bullet hole + chipped outer rim + fine radial cracks
-            float hole = smoothstep(0.36, 0.14, d);
-            float rim = smoothstep(0.62, 0.34, d) * smoothstep(0.18, 0.35, d);
-            float crack = pow(abs(sin(ang * 3.0 + 0.5)), 16.0) * smoothstep(0.95, 0.25, d) * 0.55;
+            float edge = d*(1.0+.065*sin(ang*7.0)+.045*cos(ang*11.0));
+            float hole = 1.0-smoothstep(0.14, 0.36, edge);
+            float rim = (1.0-smoothstep(0.34, 0.62, edge)) * smoothstep(0.18, 0.35, d);
+            float crack = pow(abs(sin(ang * 3.0 + 0.5)), 16.0) * (1.0-smoothstep(0.25, 0.95, d)) * 0.55;
             rgb = mix(vCol.rgb * 1.65, vec3(0.03, 0.03, 0.035), hole);
             alpha = clamp(hole * 0.95 + rim * 0.45 + crack, 0.0, 1.0) * vCol.a;
           } else if (vKind < 1.5) {

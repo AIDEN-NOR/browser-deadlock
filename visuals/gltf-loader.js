@@ -340,6 +340,7 @@
           baseColorFactor: pbr.baseColorFactor || [1, 1, 1, 1],
           metallicFactor: pbr.metallicFactor !== undefined ? pbr.metallicFactor : 0.15,
           roughnessFactor: pbr.roughnessFactor !== undefined ? pbr.roughnessFactor : 0.65,
+          materialName: matDef?.name || "",
           emissiveFactor: (matDef && matDef.emissiveFactor) || [0, 0, 0],
           baseColorImage,
         });

@@ -20,6 +20,8 @@ palette=[
  ('Canvas','252337',.05,.74,.03),('Rubber','141320',.08,.57,.03),
  ('Brass','efb05d',.63,.37,.22),('Rust','9e4924',.51,.52,.13),
  ('Nickel','8cbcc0',.68,.37,.14),('Abyss','24ded6',.21,.23,.91)]
+leather=len(palette)
+palette.append(('Leather','52322b',.04,.64,.015))
 vs=[]; fs=[]; ms=[]; weights=[]
 def vertex(v):
     x,y,z=v
@@ -40,6 +42,12 @@ def ringstack(rows,m):
     face(rows[-1],m)
 def suit(rows,m,n=20):
     ringstack([[(x+w*cos(2*pi*i/n),y,z-d*sin(2*pi*i/n)) for i in range(n)] for x,y,z,w,d in rows],m)
+def folded_leg(rows,side):
+    rings=[]
+    for x,y,z,w,d in rows:
+        tilt=.018*side if .57<y<.65 else 0
+        rings.append([(x+w*cos(a),y+tilt*cos(a),z-d*sin(a)) for a in (i*pi/8 for i in range(16))])
+    ringstack(rings,2)
 def oval(x,y,z,w,h,d,m,n=12):
     suit([(x,y+h*sin(t),z,w*cos(t),d*cos(t)) for t in (-1.38,-.81,-.32,.32,.81,1.38)],m,n)
 def pipe(a,b,r,m,end=None,n=7):
@@ -155,8 +163,8 @@ for s,L in [(-1,'L'),(1,'R')]:
         pipe(a,a+Vector((0,-.071,-.034)),.026,1,.021)
         oval(*a,.024,.032,.031,5,8)
     bind='Thigh'+L
-    pipe((s*.13,.937,0),(s*.17,.48,0),.147,2,.115,16)
-    for y,m in [(.704,3),(.742,5),(.817,3)]:
+    folded_leg([(s*x,y,0,w,w) for x,y,w in [(.17,.48,.115),(.164,.548,.123),(.162,.576,.132),(.16,.593,.121),(.158,.618,.137),(.156,.644,.127),(.13,.937,.147)]],s)
+    for y,m in [(.704,leather),(.742,5),(.817,3)]:
         pipe((s*.15,y,0),(s*.15,y+.033,0),.147,m,n=16)
     bind='Shin'+L
     x=.17*s

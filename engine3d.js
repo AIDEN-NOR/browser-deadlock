@@ -1,5 +1,22 @@
 // Zero-Dependency WebGL 3D Renderer for Browser Deadlock ("Cursed Apple" Noir Engine)
 class CursedApple3D {
+  static get heroSurfaceGLSL() {
+    return `
+      uniform sampler2D uHeroDetail;
+      void heroSurface(vec3 p, vec3 n, float family, inout vec3 base, inout float rough) {
+        vec3 w = n*n;
+        w *= w;
+        w /= max(dot(w,vec3(1.)),.0001);
+        p *= family < 1.5 ? 5. : family < 2.5 ? 2.7 : family < 3.5 ? 4. : 1.7;
+        vec4 t = texture2D(uHeroDetail,p.zy)*w.x + texture2D(uHeroDetail,p.xz)*w.y
+               + texture2D(uHeroDetail,p.xy)*w.z;
+        float detail = (family < 1.5 ? t.r : family < 2.5 ? t.g : family < 3.5 ? t.b : t.a) - .502;
+        base *= 1. + detail * (family < 1.5 ? .68 : 1.22);
+        rough = clamp(rough - detail*.48,.12,.97);
+      }
+    `;
+  }
+
   constructor(canvas) {
     this.canvas = canvas;
     const gl = canvas.getContext('webgl', {
@@ -113,6 +130,7 @@ class CursedApple3D {
       uniform vec4 uLightPos[8];
       uniform vec3 uLightCol[8];
 
+      ${CursedApple3D.heroSurfaceGLSL}
       float hash21(vec2 p) {
         p = fract(p * vec2(123.34, 456.21));
         p += dot(p, p + 45.32);
@@ -387,12 +405,13 @@ class CursedApple3D {
           base *= (0.88 + 0.24 * envBand);
         }
         // Material 9: Vertex-coloured batched geometry (a = emissive, 1..2 = flickering emissive)
-        else if (uMatType == 9) {
+        else if (uMatType == 9 || uMatType == 13) {
           base = vCol.rgb * uColor.rgb;
           flickerOn = step(1.0, vCol.a);
           emissive = clamp(vCol.a - flickerOn, 0.0, 1.0);
           metal = clamp(vMat.x,0.0,1.0);
           rough = clamp(vMat.y,0.22,1.0);
+          if (uMatType == 13) heroSurface(vLocalPos,vLocalNorm,metal>.4 ? 4. : 2.,base,rough);
           rimBoost = 1.7;
           float gao = smoothstep(0.0, 1.6, vWorldPos.y);
           base *= mix(0.80, 1.0, gao);
@@ -511,6 +530,33 @@ class CursedApple3D {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.uniform1i(this.locs.uAtlas, 2);
+    // Linear data channels: skin, woven cloth, leather, worn metal.
+    const detail = this.heroDetailTex = gl.createTexture();
+    gl.uniform1i(gl.getUniformLocation(prog, 'uHeroDetail'), 4);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, detail);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4).fill(128));
+    if (typeof Image !== 'undefined') {
+      const image = new Image();
+      image.onload = () => {
+        if (detail !== this.heroDetailTex || gl.isContextLost()) return;
+        const unit = gl.getParameter(gl.ACTIVE_TEXTURE);
+        gl.activeTexture(gl.TEXTURE4);
+        const previous = gl.getParameter(gl.TEXTURE_BINDING_2D);
+        const flags = [gl.UNPACK_FLIP_Y_WEBGL,gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,gl.UNPACK_COLORSPACE_CONVERSION_WEBGL];
+        const saved = flags.map(k=>gl.getParameter(k));
+        flags.forEach(k=>gl.pixelStorei(k,0));
+        gl.bindTexture(gl.TEXTURE_2D,detail);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+        flags.forEach((k,i)=>gl.pixelStorei(k,saved[i]));
+        gl.bindTexture(gl.TEXTURE_2D,previous);
+        gl.activeTexture(unit);
+        this.heroDetailReady = true;
+      };
+      image.src = 'assets/heroes/surfaces.png?v=100';
+    }
     gl.uniform4f(this.locs.uAtlasRect, 0, 0, 1, 1);
     gl.activeTexture(gl.TEXTURE0);
   }
@@ -754,6 +800,7 @@ class CursedApple3D {
     CursedApple3D.mat4Mul(this.vpMat, this.projMat, this.viewMat);
 
     gl.useProgram(this.prog);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D,this.heroDetailTex);
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, active ? shadows.depth : this.atlasTex);
     gl.activeTexture(gl.TEXTURE0);
@@ -856,7 +903,7 @@ class CursedApple3D {
   }
 
   // Draw an oriented 3D beam / cable / lightning segment between two 3D points
-  drawBeam(p1, p2, thickness, color, matType = 4) {
+  drawBeam(p1, p2, thickness, color, matType = 4, shape = 'box') {
     const dx = p2[0] - p1[0], dy = p2[1] - p1[1], dz = p2[2] - p1[2];
     const len = Math.hypot(dx, dy, dz);
     if (len < 0.001) return;
@@ -882,7 +929,7 @@ class CursedApple3D {
     m[4] = ux * len;       m[5] = uy * len;       m[6] = uz * len;       m[7] = 0;
     m[8] = fx * thickness; m[9] = fy * thickness; m[10] = fz * thickness; m[11] = 0;
     m[12] = mx;            m[13] = my;            m[14] = mz;            m[15] = 1;
-    this.drawMesh('box', m, color, matType);
+    this.drawMesh(shape, m, color, matType);
   }
 
   projectToScreen(x, y, z) {

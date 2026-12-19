@@ -111,19 +111,19 @@
     }
 
     render(r, liveMuzzle=null) {
-      // Tracers (bright stretched box between p1,p2)
+      // Tracers (tapered streak between p1,p2)
       for (const t of this.tracers.items) {
         if (t.age >= t.maxAge) continue;
         const a = 1 - t.age / t.maxAge;
         const dx = t.p2[0]-t.p1[0], dy = t.p2[1]-t.p1[1], dz = t.p2[2]-t.p1[2];
         const len = Math.hypot(dx,dy,dz); if (len < 1e-4) continue;
         if (typeof r.drawBeam === 'function') {
-          r.drawBeam(liveMuzzle || t.p1, t.p2, t.thick * Math.sqrt(a), [t.col[0], t.col[1], t.col[2], a], 4);
+          r.drawBeam(liveMuzzle || t.p1, t.p2, t.thick * Math.sqrt(a), [t.col[0], t.col[1], t.col[2], a], 4, 'sphere');
         } else {
           const mx = (t.p1[0]+t.p2[0])*0.5, my=(t.p1[1]+t.p2[1])*0.5, mz=(t.p1[2]+t.p2[2])*0.5;
           const yaw = Math.atan2(dx, dz);
           const pitch = -Math.asin(Math.max(-1, Math.min(1, dy/len)));
-          r.drawTRS('box', [mx,my,mz], yaw, [t.thick, t.thick, len*0.5], [t.col[0],t.col[1],t.col[2],a], 4, pitch, 0);
+          r.drawTRS('sphere', [mx,my,mz], yaw, [t.thick, t.thick, len], [t.col[0],t.col[1],t.col[2],a], 4, pitch, 0);
         }
       }
       // Muzzle flash glow (bright, brief)

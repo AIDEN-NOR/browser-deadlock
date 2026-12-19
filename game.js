@@ -3638,7 +3638,7 @@ class DeadlockGame {
     // Bullets & Tracers
     for (const b of this.bullets) {
       const alpha = 1.0 - b.age / b.maxAge;
-      r.drawBeam(b.p1, b.p2, b.thickness, [b.color[0], b.color[1], b.color[2], alpha], 4);
+      r.drawBeam(b.p1, b.p2, b.thickness * Math.sqrt(Math.max(0,alpha)), [b.color[0], b.color[1], b.color[2], alpha], 4, 'sphere');
     }
 
     // Jagged 3D Chain Lightning & Storm Bolts

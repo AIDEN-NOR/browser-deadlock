@@ -22,6 +22,8 @@ palette=[
  ('Ivory','fff0c8',.04,.63,.17),('Skin','df997a',0,.58,.21),
  ('Shadow','ae6246',0,.7,.25),('Steel','657485',.7,.3,.1),
  ('Jade','36ffca',.26,.27,.68),('Wine','bc234a',.07,.6,.16)]
+leather=len(palette)
+palette.append(('Leather','52322b',.04,.64,.015))
 vs=[]; fs=[]; ms=[]; weights=[]
 def vertex(v):
     x,y,z=v
@@ -42,6 +44,12 @@ def ringstack(rows,m):
     face(rows[-1],m)
 def suit(rows,m,n=20):
     ringstack([[(x+w*cos(2*pi*i/n),y,z-d*sin(2*pi*i/n)) for i in range(n)] for x,y,z,w,d in rows],m)
+def folded_leg(rows,side):
+    rings=[]
+    for x,y,z,w,d in rows:
+        tilt=.018*side if .57<y<.65 else 0
+        rings.append([(x+w*cos(a),y+tilt*cos(a),z-d*sin(a)) for a in (i*pi/8 for i in range(16))])
+    ringstack(rings,2)
 def oval(x,y,z,w,h,d,m,n=12):
     suit([(x,y+h*sin(t),z,w*cos(t),d*cos(t)) for t in (-1.38,-.81,-.32,.32,.81,1.38)],m,n)
 def pipe(a,b,r,m,end=None,n=7):
@@ -105,7 +113,7 @@ for s in [-1,1]:
 oval(0,1.369,-.206,.016,.026,.012,10)
 # Belt and pocket watch. Keep the mechanism rigid against the waist.
 bind='Spine'
-suit([(0,1.003,0,.225,.161),(0,1.067,0,.209,.154)],3)
+suit([(0,1.003,0,.225,.161),(0,1.067,0,.209,.154)],leather)
 for y in [1.01,1.064]:suit([(0,y,0,.228,.164),(0,y+.008,0,.228,.164)],5)
 for s in [-1,1]:
     pipe((0,1.041,.156*s),(0,1.041,.178*s),.051,4,n=12)
@@ -228,7 +236,7 @@ for s,L in [(-1,'L'),(1,'R')]:
         pipe(b,c,.015,4 if s<0 else 2,.012)
     pipe(wrist+Vector((-.045*s,0,.017)),wrist+Vector((-.062*s,-.043,.08)),.02,5 if s<0 else 2,.016)
     bind='Thigh'+L
-    suit([(x*s,y,z,w,d) for x,y,z,w,d in [(.17,.448,0,.075,.081),(.168,.511,.014,.089,.092),(.161,.553,0,.082,.086),(.143,.725,0,.114,.125),(.113,.89,0,.121,.137),(.104,1.025,0,.105,.116)]],2,16)
+    folded_leg([(x*s,y,z,w,d) for x,y,z,w,d in [(.17,.448,0,.075,.081),(.168,.511,.014,.089,.092),(.161,.553,0,.082,.086),(.159,.576,0,.093,.097),(.157,.593,0,.085,.091),(.155,.618,0,.101,.108),(.152,.644,0,.095,.105),(.143,.725,0,.114,.125),(.113,.89,0,.121,.137),(.104,1.025,0,.105,.116)]],s)
     pipe((s*.222,.512,.019),(s*.205,.992,.073),.008,5)
     bind='Shin'+L
     x=s*.17

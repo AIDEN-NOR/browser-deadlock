@@ -38,7 +38,7 @@ def shell(x,y,z,levels,m,n=16):
     for h,w,d in levels:
         for i in range(n):
             a=2*pi*i/n
-            vs.append((x+w*cos(a),y+h,z-d*sin(a)))
+            vs.append((x+w*cos(a),y+h+(.014*cos(a) if m==4 and .57<h<.68 else 0),z-d*sin(a)))
     face(list(reversed(range(k,k+n))),m)
     for j in range(len(levels)-1):
         for i in range(n):
@@ -170,7 +170,7 @@ finish('helm')
 for s,L in [(-1,'R'),(1,'L')]:
     x=s*.133
     start()
-    shell(x,0,0,[(.472,.074,.074),(.557,.11,.102),(.623,.144,.146),(.779,.132,.11),(.94,.11,.12),(1.024,.091,.11)],4)
+    shell(x,0,0,[(.472,.074,.074),(.557,.11,.102),(.577,.123,.119),(.595,.118,.115),(.623,.144,.146),(.646,.133,.132),(.672,.141,.139),(.779,.132,.11),(.94,.11,.12),(1.024,.091,.11)],4)
     for i in range(9):
         a=i*pi*2/9
         rod((x+.145*cos(a),.62,.142*sin(a)),(x+.086*cos(a+.2),.517,.09*sin(a+.2)),.019,0,.005,n=5)

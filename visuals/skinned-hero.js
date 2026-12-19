@@ -8,9 +8,9 @@
   'use strict';
 
   const HERO_GLB_PATHS = {
-    maestro_noir: { path: 'assets/heroes/maestro.glb?v=99', height: 1.94 },
-    sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=99', height: 1.88 },
-    cobb_the_drowning: { path: 'assets/heroes/cobb.glb?v=99', height: 2.12 },
+    maestro_noir: { path: 'assets/heroes/maestro.glb?v=100', height: 1.94 },
+    sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=100', height: 1.88 },
+    cobb_the_drowning: { path: 'assets/heroes/cobb.glb?v=100', height: 2.12 },
   };
 
   const CREEP_GLB_PATHS = {
@@ -71,6 +71,7 @@
         varying vec3 vNorm;
         varying vec2 vUv;
         varying vec3 vLocalPos;
+        varying vec3 vBindNormal;
 
         void accumulateBone(float idx, float w, inout vec4 r0, inout vec4 r1, inout vec4 r2) {
           int b = int(idx) * 3;
@@ -102,6 +103,7 @@
           vec3 sc = vec3(dot(basis[0], basis[0]), dot(basis[1], basis[1]), dot(basis[2], basis[2]));
           vNorm = basis * (localNorm / max(sc, vec3(0.000001)));
           vUv = aUv;
+          vBindNormal = aNorm;
           vLocalPos = aPos; // Bind pose keeps surface detail attached during animation.
           gl_Position = uVP * wp;
         }
@@ -118,6 +120,7 @@
         varying vec3 vNorm;
         varying vec2 vUv;
         varying vec3 vLocalPos;
+        varying vec3 vBindNormal;
 
         uniform sampler2D uBaseTex;
         uniform sampler2D uMoonDepth;
@@ -156,6 +159,8 @@
         }
 
         // Smooth variation in bind space. No quantised cells or moving noise.
+        uniform float uSurface;
+        ${CursedApple3D.heroSurfaceGLSL}
         float grain(vec3 p) {
           vec3 q = sin(p + sin(p.zxy * 1.37 + uHeroSeed));
           return .5 + dot(q, vec3(.23, .16, .11));
@@ -195,6 +200,7 @@
           vec3 V = normalize(uCamPos - vWorldPos);
           float rough = clamp(uRoughness + (broad - 0.5) * (classId > 0.5 ? 0.12 : 0.08), 0.12, 0.96);
           float metal = clamp(uMetallic, 0.0, 1.0);
+          if (uSurface > .5) heroSurface(vLocalPos,vBindNormal,uSurface,albedo,rough);
           if (classId > 0.5) metal = min(1.0, metal + 0.08);
 
           // Moonlight + hemisphere ambient + noir rim light
@@ -276,6 +282,8 @@
         uModel: gl.getUniformLocation(p, 'uModel'),
         uSkinned: gl.getUniformLocation(p, 'uSkinned'),
         uJointRows: gl.getUniformLocation(p, 'uJointRows[0]'),
+        uSurface: gl.getUniformLocation(p,'uSurface'),
+        uHeroDetail: gl.getUniformLocation(p,'uHeroDetail'),
         uBaseTex: gl.getUniformLocation(p, 'uBaseTex'),
         uMoonDepth: gl.getUniformLocation(p, 'uMoonDepth'),
         uLightVP: gl.getUniformLocation(p, 'uLightVP'),
@@ -522,6 +530,10 @@
           tex,
           ownsTex,
           baseColor: prim.baseColorFactor,
+          surface: prim.metallicFactor > .4 ? 4 :
+            /^(Skin|Shadow)/.test(prim.materialName) ? 1 :
+            /^(Velvet|Satin|Midnight|Ivory|Wine|Canvas)/.test(prim.materialName) ? 2 :
+            /^(Ink|Leather|Rubber)/.test(prim.materialName) ? 3 : 0,
           metallic: prim.metallicFactor,
           roughness: prim.roughnessFactor,
           emissive: prim.emissiveFactor,
@@ -1054,6 +1066,9 @@
       gl.uniform3fv(u.uHeroAccent, heroLook.accent);
       gl.uniform1f(u.uHeroSeed, heroLook.seed);
 
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D,this.renderer.heroDetailTex);
+      gl.uniform1i(u.uHeroDetail,4);
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, hasShadow ? shadows.depth : this.whiteTex);
       gl.uniform1i(u.uMoonDepth, 3);
@@ -1071,6 +1086,7 @@
         gl.uniform3fv(u.uEmissive, gp.emissive);
         gl.uniform1f(u.uMetallic, gp.metallic);
         gl.uniform1f(u.uRoughness, gp.roughness);
+        gl.uniform1f(u.uSurface,gp.surface || 0);
         gl.uniform1f(u.uMaterialClass, gp.materialClass);
 
         gl.activeTexture(gl.TEXTURE0);
@@ -1217,6 +1233,9 @@
       gl.uniform1f(u.uHeroSeed, 1.0);
       gl.uniform3f(u.uHeroPalette, 1, 1, 1); gl.uniform3f(u.uHeroAccent, 1, 1, 1);
       if (jointRows) gl.uniform4fv(u.uJointRows, jointRows);
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D,this.renderer.heroDetailTex);
+      gl.uniform1i(u.uHeroDetail,4);
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, hasShadow ? shadows.depth : this.whiteTex);
       gl.uniform1i(u.uMoonDepth, 3);
@@ -1227,6 +1246,7 @@
         gl.uniform4fv(u.uBaseColor, gp.baseColor || [1,1,1,1]);
         gl.uniform3fv(u.uEmissive, gp.emissive || [0,0,0]);
         gl.uniform1f(u.uMetallic, gp.metallic); gl.uniform1f(u.uRoughness, gp.roughness);
+        gl.uniform1f(u.uSurface,gp.surface || 0);
         gl.uniform1f(u.uMaterialClass, gp.materialClass || 0);
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, gp.tex || this.whiteTex); gl.uniform1i(u.uBaseTex, 0);
         gl.bindBuffer(gl.ARRAY_BUFFER, gp.vboPos); gl.enableVertexAttribArray(a.pos); gl.vertexAttribPointer(a.pos,3,gl.FLOAT,false,0,0);
