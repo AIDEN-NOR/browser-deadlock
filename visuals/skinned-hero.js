@@ -454,6 +454,8 @@
         ? new window.CAVisuals.FootIKSolver(heroId) : null;
       const upperBody = (typeof window.CAVisuals !== 'undefined' && window.CAVisuals.UpperBodyController)
         ? new window.CAVisuals.UpperBodyController(heroId) : null;
+      const bodyMech = (typeof window.CAVisuals !== 'undefined' && window.CAVisuals.BodyMechanics)
+        ? new window.CAVisuals.BodyMechanics(heroId) : null;
       const armIK = (typeof window.CAVisuals !== 'undefined' && window.CAVisuals.ArmIK && asset && asset.nodes)
         ? new window.CAVisuals.ArmIK(asset, heroId) : null;
       const ability = (typeof window.CAVisuals !== 'undefined' && window.CAVisuals.AbilityController)
@@ -473,6 +475,7 @@
         locomotion,
         footIK,
         upperBody,
+        bodyMech,
         armIK,
         ability,
         abilityPending: null,
@@ -613,9 +616,24 @@
         }
         entry.prevYaw = p.yaw;
         animator.setLocomotionOffsets(offs, w);
+        // Body mechanics: pelvis/spine/shoulder biomechanics on the newly-weighted helpers.
+        if (entry.bodyMech) {
+          const lc = entry.locomotion;
+          const bm = entry.bodyMech.update(dt, {
+            speed, A: lc.stride, phase: lc.phase,
+            vf: locoIn.vf, vs: locoIn.vs,
+            accelF: lc.accelF, accelS: lc.accelS,
+            lean: lc.lean, brake: lc.brake, turn: lc.turn, pelvisYaw: lc.offsets.Root ? lc.offsets.Root[1] : 0,
+            grounded: !airborneNow && !p.slideTimer && !p.onZipline,
+            landK: lc.landK, landLevel: lc.landLevel, jumpK: lc.jumpK,
+            dashK: lc.dashK, slideK: lc.slideK, aimWeight: aimW, recoil: p.recoil || 0,
+          });
+          entry._bodyMechRes = bm;
+        }
         entry.pendingLanding = null;
       } else {
         animator.setLocomotionOffsets(null, 0);
+        entry._bodyMechRes = entry.bodyMech ? entry.bodyMech.update(dt, { grounded:false }) : null;
         entry.pendingLanding = null;
       }
 
@@ -647,6 +665,13 @@
       }
       // Procedural steps replace the baked run cycle, while action clips retain priority.
       animator.evaluate(dt, entry.locomotion && clip === 'run' ? 'idle' : clip);
+      // Body-mechanics layer: distributed pelvis/spine/shoulder motion (additive, base-preserving).
+      const _bmRes = entry._bodyMechRes;
+      if (_bmRes && _bmRes.rot) {
+        animator.applyJointOffsets(_bmRes.rot, 1);
+        if (_bmRes.trn) animator.applyJointTranslations(_bmRes.trn, 1);
+        animator.rebuildSkin();
+      }
       // Apply the ability pose on top of the evaluated base (ability overrides aim/arms with priority).
       const _abRes = entry._abilityRes;
       if (_abRes && _abRes.offsets) {
@@ -669,6 +694,7 @@
         entry.footIK.resetContacts();
         if (entry.armIK) { entry.armIK.wL = entry.armIK.wR = 0; }
         if (entry.ability) entry.ability.cancel();
+        if (entry.bodyMech) entry.bodyMech.reset();
       }
       if (entry.footIK && asset.skin && !p.onZipline && !p.onLadder) {
         const sk = entry.ikScratch, FIK = window.CAVisuals.FootIK;

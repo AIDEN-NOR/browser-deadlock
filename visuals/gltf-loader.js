@@ -634,6 +634,24 @@
       }
     }
 
+    // Additive local-space *translation* offsets (meters, model units): name -> [dx,dy,dz].
+    // Applied once after rotations; requires rebuildSkin() after.
+    applyJointTranslations(map, weight) {
+      if (!map) return;
+      const asset = this.asset; if (!asset) return;
+      if (!this._nameIdx) { this._nameIdx = Object.create(null); for (let i=0;i<asset.nodes.length;i++) if (asset.nodes[i].name) this._nameIdx[asset.nodes[i].name]=i; }
+      const w = weight === undefined ? 1 : weight;
+      for (const name in map) {
+        const idx = this._nameIdx[name]; if (idx === undefined) continue;
+        const off = map[name]; if (!off) continue;
+        if (!(off[0]||off[1]||off[2])) continue;
+        const t = this.localT[idx];
+        t[0] += off[0]*w; t[1] += off[1]*w; t[2] += off[2]*w;
+        mat4FromTRS(this.localMat[idx], t, this.localR[idx], this.localS[idx]);
+        this._invalidateUp(idx);
+      }
+    }
+
     // Rebuild GPU skin matrices for all bound joints from current world transforms.
     rebuildSkin() { this._rebuildJointRows(); }
 
