@@ -827,11 +827,21 @@ class DeadlockGame {
     this.floatingTexts.push({ x, y, z, text, color, scale, age: 0, maxAge: 1.15 });
   }
 
-  spawnBurstParticles(x, y, z, color, count = 14, speed = 6.5, size = 0.22) {
+  spawnBurstParticles(x, y, z, color, count = 14, speed = 6.5, size = 0.22, effect = '') {
+    const pool=this.abilityVfx?.particles;
+    const water=effect==='water';
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const el = (Math.random() - 0.3) * Math.PI;
       const sp = speed * (0.4 + Math.random() * 0.8);
+      if (effect && pool?.spawn && pool.maxActive>0) {
+        const foam=water && i%4===0;
+        pool.spawn({x,y,z,kind:foam?'foam':water?'droplet':'smoke',additive:false,
+          vx:Math.cos(a)*Math.cos(el)*sp,vy:Math.sin(el)*sp+1.8,vz:Math.sin(a)*Math.cos(el)*sp,
+          color,grav:water?15:11,drag:1.2,alpha:.86,size0:size*(foam?1.5:.66),
+          size1:foam||!water ? size*2 : .009,maxAge:.43+Math.random()*.37});
+        continue;
+      }
       this.particles.push({
         x, y, z,
         vx: Math.cos(a) * Math.cos(el) * sp,
@@ -948,7 +958,7 @@ class DeadlockGame {
     const baseDmg = p.bulletDmg * 1.45 * (p.ownedItems.has('w1') ? 1.20 : 1.0) * (p.ownedItems.has('w3') ? 1.15 : 1.0);
     const dmg = Math.round(baseDmg * empowerMult);
 
-    if (this.selectedHeroId!=='ren') this.spawnBurstParticles(p.x + fx * 1.8, p.y + 1.25, p.z + fz * 1.8, empowered ? [0.35, 1.0, 0.95] : [0.55, 0.88, 0.95], empowered ? 22 : 12, empowered ? 8.5 : 5.5, 0.22);
+    if (this.selectedHeroId!=='ren') this.spawnBurstParticles(p.x + fx * 1.8, p.y + 1.25, p.z + fz * 1.8, empowered ? [0.35, 1.0, 0.95] : [0.55, 0.88, 0.95], empowered ? 22 : 12, empowered ? 8.5 : 5.5, 0.22, 'water');
     if (this.selectedHeroId==='ren') window.Ren.effect(this,'A');
     else if (this.abilityVfx?.spawnCobbCleave) {
       this.abilityVfx.spawnCobbCleave(p.x, p.y, p.z, swingYaw, range * (empowered ? 0.95 : 0.72));
@@ -985,7 +995,7 @@ class DeadlockGame {
           c.slowTimer = Math.max(c.slowTimer || 0, 1.5);
           if (!c.trip) this.tripCreep(c, true);
         }
-        this.spawnBurstParticles(c.x, c.y + 1.15, c.z, [0.35, 0.96, 0.92], empowered ? 14 : 8, 6.0, 0.2);
+        this.spawnBurstParticles(c.x, c.y + 1.15, c.z, [0.35, 0.96, 0.92], empowered ? 14 : 8, 6.0, 0.2, 'water');
       }
     }
 
@@ -996,7 +1006,7 @@ class DeadlockGame {
       if (gDist <= range + (g.shielded ? 4.4 : 2.9)) {
         hitCount++;
         this.damageGuardian(dmg * 1.1);
-        this.spawnBurstParticles(g.x - fx * 1.5, g.y + 2.0, g.z - fz * 1.5, [0.4, 0.95, 1.0], 14, 7.0, 0.22);
+        this.spawnBurstParticles(g.x - fx * 1.5, g.y + 2.0, g.z - fz * 1.5, [0.4, 0.95, 1.0], 14, 7.0, 0.22, 'water');
       }
     }
 
@@ -1755,7 +1765,7 @@ class DeadlockGame {
           c.slowTimer = Math.max(c.slowTimer || 0, 1.6);
           if (!c.trip) this.tripCreep(c, true);
           cobbHits.push([c.x, c.y + 1.1, c.z]);
-          if (!this.abilityVfx) this.spawnBurstParticles(c.x, c.y + 1.2, c.z, [0.3, 0.9, 1.0], 12, 6.0, 0.22);
+          if (!this.abilityVfx) this.spawnBurstParticles(c.x, c.y + 1.2, c.z, [0.3, 0.9, 1.0], 12, 6.0, 0.22, 'water');
         }
       }
       if (this.guardian.alive && Math.hypot(this.guardian.x - p.x, this.guardian.z - p.z) < cleaveR + 1.5) {
@@ -2031,7 +2041,7 @@ class DeadlockGame {
         if (c.team === -1 && c.hp > 0 && Math.hypot(c.x-centerX,c.z-cz) <= radius*.38 &&
             this.road.broken(c.x,c.z)) this.tripCreep(c,true);
       }
-      this.spawnBurstParticles(centerX,.25,cz,[.24,.22,.21],36,7,.28);
+      this.spawnBurstParticles(centerX,.25,cz,[.24,.22,.21],36,7,.28, 'dust');
       this.combatFeel?.addShake(.19);
       this.aftermath?.disturbArea(centerX,cz,radius*.5,5);
       this.audio.playThunder?.([centerX,.3,cz],.65);
@@ -2919,7 +2929,7 @@ class DeadlockGame {
         if (Math.random() < 0.75) {
           const rx = -w.dz, rz = w.dx;
           const off = (Math.random() - 0.5) * w.width;
-          this.spawnBurstParticles(w.x + rx * off, 0.65, w.z + rz * off, [0.35, 0.92, 1.0], 2, 3.6, 0.18);
+          this.spawnBurstParticles(w.x + rx * off, 0.65, w.z + rz * off, [0.35, 0.92, 1.0], 2, 3.6, 0.18, 'water');
         }
         if (this.aftermath) this.aftermath.triggerBlast(w.x, w.z, 3.4, 30);
         for (const c of this.creeps) {
@@ -2930,7 +2940,7 @@ class DeadlockGame {
             c.slowTimer = Math.max(c.slowTimer || 0, w.slowDur || 2.5);
             c.x = Math.max(-10.5, Math.min(10.5, c.x + w.dx * 3.8));
             c.z = Math.max(-72, Math.min(72, c.z + w.dz * 3.8));
-            this.spawnBurstParticles(c.x, c.y + 1.2, c.z, [0.3, 0.9, 1.0], 12, 6.0, 0.22);
+            this.spawnBurstParticles(c.x, c.y + 1.2, c.z, [0.3, 0.9, 1.0], 12, 6.0, 0.22, 'water');
           }
         }
         if (!w.hitGuardian && this.guardian.alive && Math.hypot(this.guardian.x - w.x, this.guardian.z - w.z) <= w.width * 0.75) {
@@ -3572,7 +3582,7 @@ class DeadlockGame {
       if (this.tidalWaves) {
         for (const w of this.tidalWaves) {
           const alpha = Math.max(0, 1.0 - w.age / w.maxAge);
-          r.drawTRS('box', [w.x, 0.85, w.z], w.yaw, [w.width, 1.7, 1.35], [0.16, 0.74, 0.96, 0.72 * alpha], 4);
+          r.drawTRS('sphere', [w.x, 0.55, w.z], w.yaw, [w.width, 1.1, 1.35], [0.16, 0.74, 0.96, 0.72 * alpha], 4);
         }
       }
       for (const st of this.storms) {
@@ -3598,7 +3608,7 @@ class DeadlockGame {
     // 3D Sparks & Explosion Particles
     for (const pt of this.particles) {
       const s = pt.size * (1.0 - pt.age / pt.maxAge);
-      r.drawTRS('box', [pt.x, pt.y, pt.z], pt.age * 8, [s, s, s], pt.color, 4);
+      r.drawTRS('sphere', [pt.x, pt.y, pt.z], 0, [s*.62, s, s*.62], pt.color, 4);
     }
   }
 

@@ -63,5 +63,45 @@
     const t=1-p.recoil;
     return (id==='maestro_noir'?.235:.105)*(pulse(t,0,.24,.84)-.12*pulse(t,.63,.82,1));
   }
-  V.HeroGestures={start,tick,pose,kick};
+  // Driven by simulation time so pauses and repeated render passes are harmless.
+  function rest(g, busy=false) {
+    const p=g.player;
+    if (busy || blocked(g) || p.gesture || p.recoil>.05 || Math.hypot(p.vx||0,p.vz||0)>.18) {
+      p.restSince=null;
+      return 0;
+    }
+    if (p.restSince==null || g.time<p.restSince) p.restSince=g.time;
+    const t=(g.time-p.restSince)%9;
+    return smooth((t-2.4)/.85)*smooth((5.9-t)/.9);
+  }
+  function idle(g,a,id,busy) {
+    const w=rest(g,busy);
+    if (!w) return;
+    const t=(g.time-g.player.restSince)%9-2.4;
+    const beat=Math.sin(t*7);
+    let pose, wrist;
+    if (id==='maestro_noir') {
+      // Mark a short measure with the free hand.
+      pose={Chest:[0,-.12,0],Head:[.12+.05*beat,-.28,0]};
+      wrist=[-.17+.09*Math.cos(t*7),-.19+.085*beat,.39];
+    } else if (id==='sister_sulfur') {
+      // Inspect the serum chamber, then glance up along the sights.
+      const look=pulse(t,0,.98,2.52);
+      pose={Head:[.31*look-.08,.37*look-.17,.13*look],Chest:[.09*look,.13,0],
+        Clavicle_R:[-.11*look,0,.05],Clavicle_L:[-.11*look,0,-.05]};
+    } else if (id==='cobb_the_drowning') {
+      // A heavy intake of breath and a slow scan through the visor.
+      const inhale=pulse(t,0,1.35,3.3);
+      pose={Chest:[-.16*inhale,.11,0],Head:[.14-.26*inhale,.51*Math.sin(1.7*t),0],
+        Clavicle_R:[0,0,.21*inhale],Clavicle_L:[0,0,-.21*inhale]};
+    } else return;
+    a.applyJointOffsets(pose,w);
+    a.rebuildSkin();
+    if (wrist) {
+      const shoulder=a.nodeWorldPos('ArmL');
+      if (shoulder) a.applyArmIK([{thigh:'ArmL',shin:'Forearm_L',foot:'Hand_L',
+        target:shoulder.map((v,i)=>v+wrist[i]),pole:[-.8,-.52,-.4],weight:w}]);
+    }
+  }
+  V.HeroGestures={start,tick,pose,kick,rest,idle};
 })(window.CAVisuals=window.CAVisuals||{});

@@ -23,3 +23,24 @@ test('recoil recovers and melee poses respect gameplay combo steps',()=>{
   assert.equal(g.kick({recoil:0},'maestro_noir'),0);
   assert.ok(g.kick({recoil:.76},'maestro_noir')>g.kick({recoil:.76},'sister_sulfur'));
 });
+test('idle flourishes wait, repeat on simulation time and release on combat or input',()=>{
+  const game={time:1,keys:{},player:{hp:10}};
+  const sample=(t,busy=false)=>{game.time=t;return g.rest(game,busy)};
+  assert.equal(sample(1),0);
+  assert.equal(sample(3),0);
+  assert.equal(sample(5),1);
+  assert.equal(sample(5),1);
+  assert.equal(sample(8),0);
+  assert.equal(sample(14),1);
+  assert.equal(sample(14,true),0);
+  assert.equal(sample(15),0);
+  assert.equal(sample(19),1);
+  for(const key of ['gesture','onZipline','reloadTimer','onLadder','vx','recoil']){
+    game.player[key]=1;
+    assert.equal(sample(19),0);
+    game.player[key]=0;
+    assert.equal(sample(19),0);
+  }
+  game.keys.KeyW=true;
+  assert.equal(sample(23),0);
+});

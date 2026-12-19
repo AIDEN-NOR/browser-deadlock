@@ -43,6 +43,8 @@
     const swing=weight-guard, cut=(action?.side||1)*swing*Math.sin((u-.38)*PI*1.7);
     const air=zip?0:Math.min(1,Math.abs(p.vy)/4);
     const bow=p.gesture?sin(PI*Math.min(1,(t-p.gesture.start)/2.35))**2:0;
+    // Settle into a measured blade salute and follow the edge with the eyes.
+    const salute=window.CAVisuals.HeroGestures?.rest?.(g,u<1 || air>.02) || 0;
     const lift=zip ? 0.12:slide?-.47:Math.abs(cos(cycle))*.083*run-.048*run-.068*weight;
     const M=window.CursedApple3D, unit=[1,1,1];
     let next=0;
@@ -58,8 +60,8 @@
     }
     const stance=zip||slide?0:1-run;
     const twist=-.29*stance+.17*run*sin(cycle)+.66*cut+.08*sin(t*1.8);
-    const chest=joint('chest',root,0,1.04,0,.45*bow+.19*run+.11*swing+.025*sin(3*t)-.22*slide,twist);
-    joint('helm',chest,0,1.6,0,bow*.2-.14*run+.026*cos(t*2),-.78*twist);
+    const chest=joint('chest',root,0,1.04,0,.45*bow+.19*run+.11*swing+.025*sin(3*t)-.22*slide+.12*salute,twist-.19*salute);
+    joint('helm',chest,0,1.6,0,bow*.2-.14*run+.026*cos(t*2),-.78*twist-.33*salute);
     for(const s of [-1,1]){
       const L=s<0?'R':'L', step=sin(cycle)*s*run;
       const bend=zip ? 0.85+s*.34:slide ? 0.38:air*(.71+s*.31)+run*(.31+.82*Math.max(0,s*cos(cycle)*dir))+.14*weight;
@@ -69,9 +71,9 @@
       joint('foot'+L,knee,s*.133,.124,0,-thigh-bend+.32*bend);
       joint('tail'+L,chest,0,1.56,-.174,-.94+.63*run+.12*sin(5*t+s),.52*s+.18*sin(3*t),0);
       const sword=s<0, hook=zip&&!sword;
-      const shoulder=hook?-PI:sword?-.49+.18*step-.93*swing-.54*guard:.57*step-.61*bow+.32*swing-.62*guard;
+      const shoulder=hook?-PI:sword?-.49-.56*salute+.18*step-.93*swing-.54*guard:.57*step-.61*bow+.32*swing-.62*guard;
       const arm=joint('arm'+L,chest,s*.303,1.49,0,shoulder,sword?cut:0,hook?-.425:s*(.14+.21*swing));
-      const hand=joint('hand'+L,arm,s*.303,1.148,0,hook?0:sword?-.52+.34*swing-.44*guard:-.59-.31*run-.66*guard);
+      const hand=joint('hand'+L,arm,s*.303,1.148,0,hook?0:sword?-.52-.38*salute+.34*swing-.44*guard:-.59-.31*run-.66*guard);
       if(hook && r.vpMat){
         const grip=[0,1,2].map(i=>hand[12+i]+.303*hand[i]+.83*hand[4+i]);
         r.drawBeam(grip,[x,y+2.55,z],.045,[.91,.54,.12],0);
@@ -92,6 +94,11 @@
     p.renAction={key,time:g.time,life:ult ? 0.86:basic ? 0.34:.56,side};
     if(!v)return;
     const palette=block?[[.18,.92,1],[.5,.62,1]]:ult?[[1,.12,.43],[1,.65,.14],[.66,.22,1]]:[[1,.14,.18],[1,.76,.35]];
+    if (!basic) v.ribbons?.spawnSpiralRibbon?.({
+      x:p.x,y:p.y+.07,z:p.z,phase:PI/2-p.yaw-1.25,rotSpeed:0,
+      turns:block?1:.4,radius0:block?1.12:2.15,radius1:block?1.23:4.15,
+      height0:block ? .1 : 1.51,height1:block?1.9:.22,color:block?[.68,1,1]:[1,.76,.53],
+      width0:.068,width1:.012,alpha:.95,maxAge:.39,segs:32});
     const count=ult?9:block?4:basic?1:3;
     const radius=ult?7+(g.progress.bonus.zone||0):block?1.35:basic?2.45:5.7+(g.progress.bonus.cleave||0);
     for(let i=0;i<count;i++){

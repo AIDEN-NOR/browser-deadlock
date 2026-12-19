@@ -142,7 +142,7 @@ class RoadDamage {
       const t=time-b.time, y=.12+t*(b.vy-8*t);
       const x=b.x+b.dx*t,z=b.z+b.dz*t;
       if (y<this.height(x,z) || Math.abs(x)>11.9) continue;
-      r.drawTRS('box',[x,y,z],b.a+t*5,[b.size,b.size*.42,b.size*.74],[.16,.14,.15],0,t*8,b.a);
+      r.drawTRS('sphere',[x,y,z],b.a+t*5,[b.size*.42,b.size*.105,b.size*.27],[.16,.14,.15],0,t*8,b.a);
     }
     if (this.debris.length && time-this.debris[0].time>1.3) this.debris=[];
     return true;

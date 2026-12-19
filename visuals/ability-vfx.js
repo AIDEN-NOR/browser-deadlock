@@ -135,6 +135,12 @@
 
     // Q — АККОРД РАЗРЫВА
     spawnMaestroChord(x, y, z, yaw, opts) {
+      // Three fine stave lines rising out of the chord.
+      for (let i=0;i<3;i++) this.ribbons?.spawnSpiralRibbon?.({
+        x,y,z,phase:Math.PI/2-yaw-.94,turns:.30,rotSpeed:0,
+        radius0:1.04,radius1:1.78,height0:i*.105-.22,height1:i*.105+.13,
+        width0:.041,width1:.009,color:[1,.68,.19],alpha:.83,maxAge:.43,segs:22
+      });
       const o = opts || {};
       const range = o.range || 25;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
@@ -385,6 +391,13 @@
 
     // Q — ПЕПЕЛЬНЫЙ ПАЛЛИАТИВ
     spawnSulfurFlasks(x, y, z, yaw, opts) {
+      // Effervescence along the outward paths of the flasks.
+      if (this.particles) for (let i=0;i<this.particles.scaleCount(15);i++) {
+        const a=yaw+(i%3-1)*.20, speed=2+(i%5)*1.25;
+        this.particles.spawn({kind:'bubble',x,y,z,additive:false,
+          vx:Math.sin(a)*speed,vz:Math.cos(a)*speed,vy:.6+i%4*.48,
+          grav:2.7,drag:.85,size0:.05,size1:.23,color:[.21,1,.63],alpha:.85,maxAge:.62});
+      }
       const o = opts || {};
       const range = o.range || 23;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
@@ -792,6 +805,11 @@
 
     // E — СОЛЯНАЯ БРОНЯ (Salt-crystal armor + curved spectral chains to pulled targets)
     spawnCobbArmor(casterPos, targets, opts) {
+      for (let i=0;i<2;i++) this.ribbons?.spawnSpiralRibbon?.({
+        x:casterPos[0],y:.07,z:casterPos[2],phase:i*PI,turns:.81,rotSpeed:5,
+        radius0:2,radius1:.72,height0:0,height1:2.08,width0:.14,width1:.018,
+        color:[.41,.94,1],alpha:.65,maxAge:.57,segs:30
+      });
       const o = opts || {};
       const g = this.game;
       const trackCobb = () => (g && g.player) ? [g.player.x, g.player.y + 1.25, g.player.z] : casterPos;
@@ -946,6 +964,18 @@
         }
       } else if (st.kind === 'cobb_abyss') {
         // COBB R — Massive ocean vortex: dark blue concentration + expanding water shockwave + spirals + chains!
+        // Whitewater crown around the perimeter, leaving the central sightline clear.
+        if (this.particles) {
+          const n=this.particles.scaleCount(54);
+          for (let i=0;i<n;i++) {
+            const a=i*2*PI/n, dx=Math.sin(a), dz=Math.cos(a);
+            const d=st.radius*(.56+.09*Math.sin(5*a)), foam=i%3===0;
+            this.particles.spawn({kind:foam?'foam':'droplet',additive:false,
+              x:st.x+d*dx,y:.12,z:st.z+d*dz,vx:dx*4+dz*2,vz:dz*4-dx*2,
+              vy:4+2.6*Math.cos(3*a)**2,grav:14,drag:.65,bounce:.11,
+              size0:foam ? .41 : .16,size1:foam ? .74 : .03,color:[.43,.87,1],alpha:.82,maxAge:.94});
+          }
+        }
         this.addTempLight(st.x, 2.4, st.z, 24.0, [0.16, 0.76, 1.0], 0.65);
         if (this.magic) {
           this.magic.spawnShockwave({

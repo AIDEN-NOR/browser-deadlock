@@ -974,6 +974,7 @@
             target, pole:hanging ? [-1,0,-.3] : [-.5,0,-1], weight:1}]);
         }
       }
+      window.CAVisuals.HeroGestures?.idle?.(game,animator,heroId,clip!=='idle' || !!_abRes?.key || hanging);
       // Seat the support glove on the animated rifle after upper-body offsets.
       if (heroId === 'sister_sulfur' && !p.onZipline && !p.onLadder && p.hp > 0 &&
           !p.gesture && !p.reloadTimer && !_abRes?.key && !game.combatFeel?.meleeSwing) {

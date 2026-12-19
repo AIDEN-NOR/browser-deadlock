@@ -144,8 +144,10 @@
         alpha = pow(soft, 1.6) * vCol.a;
       } else if (vKind < 5.5) {
         // 5: Liquid / water droplet with specular highlight
-        float body = smoothstep(0.88, 0.42, d);
-        float spec = smoothstep(0.32, 0.0, length(vUV - vec2(-0.24, 0.26)));
+        float drop = length(vec2(vUV.x*1.35, vUV.y*.94));
+        float body = 1.0-smoothstep(.57,.86,drop);
+        rgb += vec3(.24,.35,.4)*smoothstep(.38,.74,drop);
+        float spec = 1.0-smoothstep(.02,.29,length(vUV-vec2(-.18,.27)));
         rgb = mix(rgb, vec3(0.94, 0.99, 1.0), spec * 0.85);
         alpha = (body * 0.72 + spec * 0.45) * vCol.a;
       } else if (vKind < 6.5) {
@@ -302,7 +304,10 @@
       float mode = uParams.w;
       if (mode < 0.5) {
         // Mode 0: Tidal wave crest subtle animated ripple
-        pos.y += sin(aUV.x * 16.0 - uTime * 9.0) * 0.045 * aUV.y;
+        float lip = smoothstep(.44,1.,aUV.y);
+        float swell = sin(aUV.x*21.-uTime*8.) + .48*sin(aUV.x*47.+uTime*12.);
+        pos.y += swell*.118*lip;
+        pos.xz *= 1. + lip*.029*swell;
         pos.z += cos(aUV.x * 12.0 + uTime * 7.0) * 0.035 * aUV.y;
       } else if (mode < 1.5) {
         // Mode 1: Whirlpool ground surface concentric churn

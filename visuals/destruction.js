@@ -200,8 +200,8 @@
         if (this.debris) {
           this.debris.spawnBurst('concrete', cx, (y || 0) + 0.2, cz, [fx * 0.4, 0.9, fz * 0.4], key === 'R' ? 14 : 7, {
             color: [0.34, 0.35, 0.37],
-            scale: key === 'R' ? 0.30 : 0.22,
-            speed: key === 'R' ? 7.2 : 5.2,
+            scale: key === 'R' ? 0.115 : 0.075,
+            speed: key === 'R' ? 4.3 : 2.9,
             spread: 4.0,
           });
         }

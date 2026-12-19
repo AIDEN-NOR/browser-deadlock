@@ -39,7 +39,7 @@
   // 1. Curved C-shaped curling crescent wave mesh matching Cobb's ~70° half-angle melee cleave
   function buildCrescentWaveData() {
     const out = [];
-    const segsX = 20;
+    const segsX = 48;
     const prof = [
       // [rFactor, y, curlZ, ny, nz]
       [0.42, 0.04, -0.35, 0.3, -0.9],
@@ -47,7 +47,9 @@
       [0.80, 0.78, -0.02, 0.7, -0.6],
       [0.94, 1.24,  0.18, 0.85, 0.3],
       [1.00, 1.48,  0.42, 0.92, 0.4],
-      [0.98, 1.32,  0.64, 0.35, 0.9], // foaming curling crest lip
+      [0.99, 1.44,  0.66, 0.35, 0.9],
+      [0.96, 1.27,  0.82, -0.3, 0.92],
+      [0.94, 1.08,  0.81, -0.8, 0.5], // foaming curling crest lip
     ];
     const halfAng = 1.22; // ~70 deg half-angle
     const baseR = 1.0;
@@ -363,7 +365,7 @@
         const surge = Math.sin(Math.min(1, t * 2.2) * PI * 0.5);
         const alpha = Math.max(0, 1 - t * t) * 0.92;
         const rad = cl.radius * (0.52 + 0.52 * surge);
-        const hScale = 1.05 + 0.35 * Math.sin(t * PI);
+        const hScale = (.55 + .82 * Math.sin(Math.sqrt(t) * PI)) * (1 - .68*t*t);
         CursedApple3D.mat4TRS(M4, [cl.x, cl.y, cl.z], 0, cl.yaw, 0, [rad, hScale, rad]);
         this._drawMesh(gl, progInfo, meshes.crescent, M4, alpha, 4.5, 1.15, 0.0);
       }
