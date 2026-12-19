@@ -4,8 +4,7 @@ class DeadlockAudio {
     this.ctx = null;
     this.master = null;
     this.analyser = null;
-    this.ziplineOsc = null;
-    this.ziplineGain = null;
+    this.railSound = null;
     this.waveData = new Uint8Array(128);
     this.lastEventImpulse = 0;
 
@@ -195,27 +194,57 @@ class DeadlockAudio {
   }
 
   setZiplineActive(active) {
-    if (active) this.triggerVisualPulse(0.6);
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    if (active && !this.ziplineOsc) {
-      this.ziplineOsc = this.ctx.createOscillator();
-      this.ziplineGain = this.ctx.createGain();
-      this.ziplineOsc.type = 'sawtooth';
-      this.ziplineOsc.frequency.setValueAtTime(220, t);
-      this.ziplineOsc.frequency.linearRampToValueAtTime(520, t + 0.9);
-      this.ziplineGain.gain.setValueAtTime(0.01, t);
-      this.ziplineGain.gain.linearRampToValueAtTime(0.18, t + 0.12);
-      this.ziplineOsc.connect(this.ziplineGain).connect(this.master);
-      this.ziplineOsc.start(t);
-    } else if (!active && this.ziplineOsc) {
-      try {
-        this.ziplineGain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
-        this.ziplineOsc.stop(t + 0.09);
-      } catch (e) {}
-      this.ziplineOsc = null;
-      this.ziplineGain = null;
+    if (!this.ctx || active === !!this.railSound) return;
+    const ctx=this.ctx, t=ctx.currentTime;
+    if (!active) {
+      const {bus,noise,roller,rattle}=this.railSound;
+      this.railSound=null;
+      bus.gain.cancelScheduledValues(t);
+      bus.gain.setTargetAtTime(0,t,.025);
+      for (const src of [noise,roller,rattle]) src.stop(t+.15);
+      noise.onended=()=>bus.disconnect();
+      return;
     }
+    this.triggerVisualPulse(.45);
+    const bus=ctx.createGain();
+    bus.connect(this.master);
+    bus.gain.setValueAtTime(0,t);
+    bus.gain.linearRampToValueAtTime(.32,t+.12);
+    // Continuous wind and narrow resonant wheel noise share a single loop.
+    if (!this.railNoise) {
+      this.railNoise=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
+      const data=this.railNoise.getChannelData(0);
+      for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1;
+    }
+    const noise=ctx.createBufferSource();
+    noise.buffer=this.railNoise;
+    noise.loop=true;
+    const wind=ctx.createBiquadFilter(), wheel=ctx.createBiquadFilter();
+    wind.type=wheel.type='bandpass';
+    wind.frequency.value=560; wind.Q.value=.7;
+    wheel.frequency.value=1100; wheel.Q.value=5;
+    const ticks=ctx.createGain();
+    ticks.gain.value=.63;
+    noise.connect(wind).connect(bus);
+    noise.connect(wheel).connect(ticks).connect(bus);
+    const rattle=ctx.createOscillator(), depth=ctx.createGain();
+    rattle.frequency.value=19; depth.gain.value=.46;
+    rattle.connect(depth).connect(ticks.gain);
+    const roller=ctx.createOscillator(), hum=ctx.createGain();
+    roller.type='triangle'; roller.frequency.value=78; hum.gain.value=.095;
+    roller.connect(hum).connect(bus);
+    for (const src of [noise,roller,rattle]) src.start(t);
+    this.railSound={bus,noise,roller,rattle,wind,wheel};
+  }
+
+  updateRailSound(speed, bend) {
+    const s=this.railSound;
+    if (!s) return;
+    const t=this.ctx.currentTime, v=speed/28.5;
+    s.roller.frequency.setTargetAtTime(114*v+12*bend,t,.065);
+    s.rattle.frequency.setTargetAtTime(31*v,t,.065);
+    s.wind.frequency.setTargetAtTime(940*v,t,.09);
+    s.wheel.frequency.setTargetAtTime(1570*v+380*bend,t,.07);
   }
 
   playLaneBell(team) {

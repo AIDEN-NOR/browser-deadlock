@@ -632,3 +632,21 @@ test('Hero masteries change actual casts and expire at match reset',()=>{
     assert.equal(Object.keys(g.progress.bonus).length,0);
   }
 });
+
+test('Zipline follows both bends and releases riders in either direction', () => {
+  for (const dir of [1,-1]) {
+    const g = match();
+    const p = Object.assign(g.player,{z:0,x:0,yaw:dir === 1 ? 0 : Math.PI});
+    g.press('KeyF');
+    const xs = [];
+    for (let i=0; i<240 && p.onZipline; i++) {
+      g.update(1/60);
+      if (!p.onZipline) break;
+      xs.push(p.x);
+      assert.equal(p.x,g.railX(p.z));
+      assert.equal(p.y,g.railY(p.z)-2.55);
+    }
+    assert.ok(Math.max(...xs)>3 && Math.min(...xs)<-3);
+    assert.ok(!p.onZipline && dir*p.z>=64);
+  }
+});

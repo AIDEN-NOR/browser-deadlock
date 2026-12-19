@@ -341,9 +341,9 @@ class CursedApple3D {
           base = mix(base, vec3(0.58, 0.42, 0.18), centerStripe * 0.7);
 
           // Subtle base wet sheen (detailed neon/streetlamp/storefront reflections handled by WetReflections)
-          float zipRefl = exp(-abs(vWorldPos.x) * 0.34) * (0.07 + 0.14 * puddleMask);
+          float zipRefl = exp(-abs(vWorldPos.x - 3.25*sin(vWorldPos.z*0.104719755)) * 0.34) * (0.07 + 0.14 * puddleMask);
           float lampWave = exp(-pow(abs(abs(vWorldPos.x) - 10.6), 1.4) * 0.45) * (0.05 + 0.12 * puddleMask);
-          windowGlow += vec3(0.95, 0.70, 0.25) * (zipRefl + lampWave * 0.75);
+          windowGlow += vec3(.48,1.,.065)*zipRefl + vec3(0.95, 0.70, 0.25)*lampWave*.75;
           windowGlow += vec3(0.25, 0.85, 0.78) * ripRing * puddleMask * 0.08;
           // Damaged pavement carries hero colour, fracture weight and impact time.
           if (vCol.a > 0.001) {

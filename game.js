@@ -319,7 +319,7 @@ class DeadlockGame {
           r.drawTRS('box', [11.5, 5.2, ar.z], 0, [1.5, 10.4, 1.8], [0.26, 0.24, 0.28], 3);
           r.drawTRS('box', [0, 10.1, ar.z], 0, [24.5, 1.1, ar.isBridge ? 5.2 : 1.4], [0.28, 0.25, 0.29], 3);
           if (level !== 'low') {
-            r.drawTRS('cylinder', [0, 9.35, ar.z], 0, [0.35, 1.4, 0.35], [0.72, 0.55, 0.24], 0);
+            r.drawTRS('cylinder', [this.railX(ar.z), 9.35, ar.z], 0, [0.35, 1.4, 0.35], [0.72, 0.55, 0.24], 0);
           }
         },
       });
@@ -344,6 +344,7 @@ class DeadlockGame {
   }
 
   resetMatch() {
+    if (this.player?.onZipline) this.audio?.setZiplineActive?.(false);
     if (this.combatVfx) this.combatVfx.reset();
     if (this.combatFeel) this.combatFeel.reset();
     this._muzzleLight = null;
@@ -1441,21 +1442,55 @@ class DeadlockGame {
     return true;
   }
 
+  // Cable centreline in world metres. Keep the rider, grips and visual mesh together.
+  railX(z) { return 3.25 * Math.sin(z * Math.PI / 30); }
+  railY(z) { return 8.65 - .56 * Math.sin(z * Math.PI / 30) ** 2; }
+  railSlope(z) { return 3.25 * Math.PI / 30 * Math.cos(z * Math.PI / 30); }
+
+  canGrabRail(p) {
+    return p.z >= -85 && p.z <= 65 && Math.abs(p.x-this.railX(p.z)) < 4.5;
+  }
+
+  drawRail(r) {
+    // One static tube, shared across matches and drawn in a single call.
+    if (!r.meshes.skyRail) {
+      const pos=[], normals=[], indices=[], sides=8;
+      for (let i=0;i<=304;i++) {
+        const z=-86+i*.5;
+        for (let j=0;j<sides;j++) {
+          const a=j*2*Math.PI/sides, x=Math.cos(a), y=Math.sin(a);
+          pos.push(this.railX(z)+x*.078,this.railY(z)+y*.078,z);
+          normals.push(x,y,0);
+          if (!i) continue;
+          const k=i*sides+j, next=i*sides+(j+1)%sides;
+          indices.push(k-sides,next-sides,k,k,next-sides,next);
+        }
+      }
+      r.meshes.skyRail=r.createMesh(pos,normals,indices);
+    }
+    r.drawTRS('skyRail',[0,0,0],0,[1,1,1],[.48,1,.065],4);
+    for(let i=0;i<5;i++){
+      const z=-86+((this.time*32+i*30.4)%152);
+      r.drawTRS('sphere',[this.railX(z),this.railY(z),z],Math.atan(this.railSlope(z)),
+        [.3,.3,1.14],[.77,1,.28],4);
+    }
+  }
+
   handleJumpOrZipline(forceAttach = false) {
     const p = this.player;
     if (p.onZipline) {
       this.detachZipline(true);
       return;
     }
-    // Check proximity to overhead Golden Sky-Zipline (x near 0, z in [-84 .. 66])
-    if (forceAttach || (Math.abs(p.x) < 4.5 && p.z >= -85 && p.z <= 65)) {
+    if (forceAttach || this.canGrabRail(p)) {
       p.dashTimer = p.slideTimer = p.vx = p.vy = p.vz = 0;
       p.onZipline = true;
       p.ziplineDir = Math.cos(p.yaw) >= -0.2 ? 1 : -1;
-      p.x = 0;
-      p.y = 6.1;
+      p.x = this.railX(p.z);
+      p.y = this.railY(p.z)-2.55;
+      p.railSpeed = 18;
       this.audio.setZiplineActive(true);
-      this.spawnBurstParticles(0, 8.5, p.z, [1.0, 0.84, 0.3], 14, 5.5, 0.18);
+      this.spawnBurstParticles(p.x, p.y+2.5, p.z, [.62,1,.13], 6, 3, .15);
 
     }
   }
@@ -2196,22 +2231,30 @@ class DeadlockGame {
     }
 
     if (p.onZipline) {
-      p.z += p.ziplineDir * 28.5 * dt;
-      p.x += (0 - p.x) * Math.min(1, dt * 12);
-      p.y = 6.1 + Math.sin(this.time * 16) * 0.06;
+      const bend = Math.abs(this.railX(p.z))/3.25;
+      const speed = p.railSpeed || 18;
+      p.railSpeed = speed + (30-2.5*bend-speed)*(1-Math.exp(-5*dt));
+      const distance = p.ziplineDir * (speed+p.railSpeed)*.5*dt;
+      // Integrate along the cable rather than accelerating on diagonals.
+      const mid = p.z + distance*.5;
+      const dy = -.56*Math.PI/30*Math.sin(mid*Math.PI/15);
+      p.z += distance/Math.hypot(1,this.railSlope(mid),dy);
+      p.x = this.railX(p.z);
+      p.y = this.railY(p.z)-2.55;
+      this.audio.updateRailSound?.(p.railSpeed,bend);
       if (Math.random() < 0.65) {
         this.particles.push({
-          x: 0, y: 8.55, z: p.z,
+          x: p.x, y: p.y+2.45, z: p.z,
           vx: (Math.random() - 0.5) * 3.2,
           vy: -1.5 - Math.random() * 2,
           vz: -p.ziplineDir * (4 + Math.random() * 4),
-          color: [1.0, 0.82, 0.28],
-          size: 0.14,
+          color: [.66,1,.18],
+          size: 0.055,
           age: 0,
           maxAge: 0.28,
         });
       }
-      if (p.z >= 64 || p.z <= -84) {
+      if (p.ziplineDir > 0 ? p.z >= 64 : p.z <= -84) {
         this.detachZipline(true);
       }
       return;
@@ -3070,7 +3113,7 @@ class DeadlockGame {
     }
 
     if (this.player.onZipline) {
-      r.addPointLight(0, 8.5, this.player.z, 15.0, 1.0, 0.78, 0.25);
+      r.addPointLight(this.player.x, this.player.y+2.5, this.player.z, 9, .48, 1, .08);
     }
     const abLight = this.visuals?.getAbilityState ? this.visuals.getAbilityState(0.25) : null;
     if (abLight && abLight.handWorld && abLight.glow > 0.05) {
@@ -3267,8 +3310,8 @@ class DeadlockGame {
         r.drawTRS('box', [-11.5, 5.2, ar.z], 0, [1.5, 10.4, 1.8], [0.26, 0.24, 0.28], 3);
         r.drawTRS('box', [11.5, 5.2, ar.z], 0, [1.5, 10.4, 1.8], [0.26, 0.24, 0.28], 3);
         r.drawTRS('box', [0, 10.1, ar.z], 0, [24.5, 1.1, ar.isBridge ? 5.2 : 1.4], [0.28, 0.25, 0.29], 3);
-        // Hanger strut holding the Golden Sky-Zipline
-        r.drawTRS('cylinder', [0, 9.35, ar.z], 0, [0.35, 1.4, 0.35], [0.72, 0.55, 0.24], 0);
+        // Hanger strut holding the Sky-Zipline
+        r.drawTRS('cylinder', [this.railX(ar.z), 9.35, ar.z], 0, [0.35, 1.4, 0.35], [0.72, 0.55, 0.24], 0);
       }
 
       // Vintage Streetlamps
@@ -3307,12 +3350,7 @@ class DeadlockGame {
       }
     }
 
-    // THE GOLDEN SKY-ZIPLINE OVERHEAD RAIL (y = 8.65, z = -86 .. +66)
-    r.drawBeam([0, 8.65, -86], [0, 8.65, 66], 0.18, [1.0, 0.78, 0.24], 4);
-    for (let i = 0; i < 5; i++) {
-      const pz = -86 + ((this.time * 32 + i * 30.4) % 152);
-      r.drawTRS('sphere', [0, 8.65, pz], 0, [0.46, 0.46, 1.4], [1.0, 0.94, 0.58], 4);
-    }
+    this.drawRail(r);
   }
 
   renderHero3D(r, x, y, z, yaw, scale = 1.0) {
@@ -3358,10 +3396,10 @@ class DeadlockGame {
 
     // Left Arm (Zipline Hook OR Maestro's Brass Trombone Arm)
     if (isZip) {
-      const handTop = [0, 8.6, z];
+      const handTop = [x, y+2.5, z];
       const shoulderL = [x - rightX * 0.40, baseY + 1.58, z - rightZ * 0.40];
       r.drawBeam(shoulderL, handTop, 0.15, [0.16, 0.14, 0.22], 0);
-      r.drawTRS('cylinder', [0, 8.65, z], 0, [0.45, 0.55, 0.45], [1.0, 0.82, 0.28], 4, Math.PI * 0.5);
+      r.drawTRS('cylinder', [x, y+2.55, z], 0, [0.45, 0.55, 0.45], [.48,1,.065], 4, Math.PI * 0.5);
     } else if (isMaestro) {
       r.drawTRS('box', [x - rightX * 0.46, baseY + 1.25, z - rightZ * 0.46], yaw, [0.18, 0.68, 0.20], [0.84, 0.64, 0.22], 7, 0.25);
     } else {
@@ -3673,10 +3711,10 @@ class DeadlockGame {
       }
 
       // Sky-Zipline prompt
-      if (!p.onZipline && Math.abs(p.x) < 4.5 && p.z >= -85 && p.z <= 65) {
-        this.drawPill(ctx, 960, 814, '⚡ [F] НЕБЕСНЫЙ ЗИПЛАЙН', '#ffd166');
+      if (!p.onZipline && this.canGrabRail(p)) {
+        this.drawPill(ctx, 960, 814, '⚡ [F] НЕБЕСНЫЙ ЗИПЛАЙН', '#b6ff51');
       } else if (p.onZipline) {
-        this.drawPill(ctx, 960, 814, '⚡ ПОЛЁТ ПО ЗИПЛАЙНУ — [SPACE] УДАР СВЕРХУ', '#ffe699');
+        this.drawPill(ctx, 960, 814, '⚡ ПОЛЁТ ПО ЗИПЛАЙНУ — [SPACE] УДАР СВЕРХУ', '#b6ff51');
       }
     }
 

@@ -1006,7 +1006,7 @@
         // Anchor the evaluated wrist (Hand_R for Cobb, Hand_L for Maestro/Sulfur), not the player origin.
         const hand = animator.nodeWorldPos(cobbHang ? 'Hand_R' : 'Hand_L');
         if (hand) {
-          const grip = [0,8.62,z];
+          const grip = [x,y+2.52,z];
           for (let k=0;k<3;k++) m[12+k] = grip[k] - m[k]*hand[0] - m[4+k]*hand[1] - m[8+k]*hand[2];
         }
       }

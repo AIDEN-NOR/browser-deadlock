@@ -60,11 +60,11 @@
     </form>
   </dialog>
   <script src="lore_data.js"></script>
-  <script src="audio.js?v=83"></script>
+  <script src="audio.js?v=86"></script>
   <script src="visuals/lighting/lighting-quality.js?v=1"></script>
   <script src="visuals/lighting/dynamic-shadows.js?v=2"></script>
   <script src="visuals/lighting/wet-reflections.js?v=1"></script>
-  <script src="engine3d.js?v=11"></script>
+  <script src="engine3d.js?v=86"></script>
   <script src="lod.js"></script>
   <script src="postprocess.js"></script>
   <script src="combat_feel.js"></script>
@@ -101,7 +101,7 @@
   <script src="visuals/weapons.js?v=81"></script>
   <script src="visuals/gltf-loader.js"></script>
   <script src="visuals/hero-gestures.js?v=1"></script>
-  <script src="visuals/skinned-hero.js?v=83"></script>
+  <script src="visuals/skinned-hero.js?v=86"></script>
   <script src="visuals/elites/elite-models.js?v=82"></script>
   <script src="visuals/elites/elite-animation.js?v=82"></script>
   <script src="visuals/elites/elite-effects.js?v=82"></script>
@@ -135,9 +135,9 @@
   <script src="ai/elites/elite-formations.js?v=82"></script>
   <script src="ai/elites/elite-brain.js?v=82"></script>
   <script src="ai/elites/elite-manager.js?v=82"></script>
-  <script src="game.js?v=84"></script>
+  <script src="game.js?v=86"></script>
   <script src="director.js"></script>
-  <script src="menu.js?v=7"></script>
+  <script src="menu.js?v=86"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const isRenderMode = Boolean(window.FORCE_RENDER_MODE) || params.get('render') === '1';
@@ -184,7 +184,7 @@
         window.renderYouTubeThumbnail = () => {
           game.resetMatch(); game.directorActive = true;
           const p = game.player;
-          p.x = 0; p.y = 6.1; p.z = 48; p.yaw = 0; p.onZipline = true;
+          p.z = 48; p.x = game.railX(p.z); p.y = game.railY(p.z)-2.55; p.yaw = 0; p.onZipline = true;
           game.renderer.wireframeWaveZ = 53;
           game.guardian.alive = true; game.guardian.shielded = false;
           game.guardian.laserTarget = { isPlayer: false, pos: [-2.8, 1.3, 62] };

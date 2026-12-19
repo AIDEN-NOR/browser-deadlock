@@ -335,6 +335,7 @@
     // ---------- pause menu ----------
     showPause() {
       if (!this.pauseEl) return;
+      if (this.game.player?.onZipline) this.game.audio.setZiplineActive(false);
       this.pauseEl.classList.add('active');
       this.game.paused = true;
       this.game.keys = {};
@@ -347,6 +348,7 @@
       if (this.pauseEl.classList.contains('active')) {
         this.hidePause();
         this.game.paused = false;
+        if (this.game.player?.onZipline) this.game.audio.setZiplineActive(true);
         Promise.resolve(this.opts.glCanvas?.requestPointerLock?.()).catch(() => {});
       } else this.showPause();
     }
