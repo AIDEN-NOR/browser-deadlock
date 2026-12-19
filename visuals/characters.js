@@ -106,7 +106,7 @@
   function makeModel(r, o) {
     const P = humanoid(o);
     const mk = fn => { const b = new V.MeshBatch(); fn(b); return b.finish(r)[0]; };
-    const m = { D: o.D, spineBias: o.spineBias || 0, headBias: o.headBias || 0, parts: {}, coat: [], extras: [], ring: o.ring };
+    const m = { D: o.D, spineBias: o.spineBias || 0, headBias: o.headBias || 0, parts: {}, coat: [], extras: [] };
     ['pelvis', 'torso', 'head', 'armUR', 'armLR', 'armUL', 'armLL', 'thigh', 'shin'].forEach(k => { m.parts[k] = mk(P[k]); });
     m.coat = (o.coat_panels || []).map(p => ({ mesh: mk(p.build), hinge: p.hinge, wx: p.wx, wz: p.wz, rz0: p.rz0 || 0 }));
     m.extras = (o.extras || []).map(e => ({ mesh: mk(e.build), parent: e.parent, off: e.off, kind: e.kind }));
@@ -300,7 +300,7 @@
       return {
         D: { hipY: 0.84, hipX: 0.1, thigh: 0.38, shin: 0.38, shoulderY: 0.5, shoulderX: 0.2, upper: 0.24, fore: 0.22, neckY: 0.52, scale: 1.0 },
         wm: 1.1, cw: 1.1, coat: steel, vest: [0.14, 0.22, 0.24], trouser: [0.14, 0.2, 0.22], skin: brass, boot: [0.09, 0.1, 0.12], cuff: brass, glove: brass, weapon: 'carbine_ally',
-        collar: brass, belt: [0.3, 0.22, 0.1], ring: [0.3, 1.0, 0.9],
+        collar: brass, belt: [0.3, 0.22, 0.1],
         torsoDeco(b) {
           b.box(0, 0.42, 0.115, 0.26, 0.22, 0.04, brass, { m: MAT.brass });
           b.ball(0, 0.42, 0.14, 0.055, 0.055, 0.03, [0.3, 1.5, 1.3], { g: 0.95, seg: 6 });
@@ -332,7 +332,7 @@
       D: { hipY: 1.02, hipX: 0.1, thigh: 0.48, shin: 0.47, shoulderY: 0.62, shoulderX: 0.2, upper: 0.3, fore: 0.28, neckY: 0.66, scale: 1.08 },
       wm: 0.82, cw: 0.82, coat: sniper ? [0.12, 0.05, 0.07] : black, vest: [0.22, 0.04, 0.06], trouser: [0.05, 0.05, 0.07], skin: pale, boot: [0.04, 0.04, 0.05],
       cuff: [0.8, 0.76, 0.66], glove: pale, weapon: sniper ? 'rifle_sniper' : 'pistol_clerk', leftItem: 'ledger', collar: [0.85, 0.82, 0.74],
-      spineBias: 0.2, headBias: 0.2, ring: [1.6, 0.25, 0.2],
+      spineBias: 0.2, headBias: 0.2,
       torsoDeco(b) {
         for (const s of [-1, 1]) b.tube([s * 0.2, 0.6, 0], [s * 0.3, 0.74, -0.02], 0.05, 0.004, black, { sides: 5 });  // spiked shoulders
         for (let k = 0; k < 5; k++) b.box(-0.13 + k * 0.065, 0.28 + (k % 2) * 0.03, 0.12, 0.05, 0.08, 0.012, [0.9, 0.86, 0.74], { rot: [0, 0, 0.2 * (k - 2)], m: MAT.cloth });  // receipts in the vest
@@ -435,12 +435,6 @@
         else child(MC, par, e.off[0], e.off[1], e.off[2], 0, 0, 0);
         r.drawBatchMesh(e.mesh, MC, tint);
       }
-    }
-
-    teamRing(r, x, z, col, a) {
-      r.gl.depthMask(false);
-      r.drawTRS('torus', [x, 0.05, z], 0, [2.1, 0.35, 2.1], [col[0], col[1], col[2], a], 4);
-      r.gl.depthMask(true);
     }
 
     // ---------------------------------------------------------------- player hero
@@ -557,7 +551,6 @@
           const gy = (game.road && game.road.height) ? game.road.height(c.x, c.z) : (c.y || 0);
           r.drawShadow(c.x, c.z, 0.72, 0.46);
           if (this.skinned.drawSkinnedCreep(r, creepDesc, c.x, gy + 0.24*Math.abs(c.fall||0), c.z, yaw, null)) {
-            this.teamRing(r, c.x, c.z, this.creepModel(kind).ring, 0.5);
             if (c.burnTimer > 0) {
               const fl = 0.48 + Math.sin(game.time * 22 + c.id) * 0.1;
               r.gl.depthMask(false); r.drawTRS('sphere', [c.x, c.y + 1.3, c.z], 0, [fl, fl*1.6, fl], [1.8,0.6,0.15,0.6], 4); r.gl.depthMask(true);
@@ -572,7 +565,6 @@
         const fall = c.fall || 0;
         const feetZ = c.z + c.team*.85*Math.sin(fall*1.45);
         this.drawModel(r, model, st.rig, c.x, c.y+.24*Math.abs(fall), feetZ, yaw, tint, fall, dist > 52);
-        this.teamRing(r, c.x, c.z, model.ring, 0.5);
         if (c.burnTimer > 0) {
           const fl = 0.48 + Math.sin(game.time * 22 + c.id) * 0.1;
           r.gl.depthMask(false);
