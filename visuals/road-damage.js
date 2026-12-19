@@ -3,9 +3,25 @@ class RoadDamage {
   static width = 73;
   static rows = 631;
 
-  constructor() {
+  constructor(flooded=false) {
+    this.flooded = flooded;
+    if (flooded) { this.init(); this.dirty=true; }
     this.debris = [];
     this.mesh = null;
+  }
+
+  // The permanent grade is independent of the destructible pavement offsets.
+  bed(x,z) {
+    if (!this.flooded || Math.abs(x)>12 || Math.abs(z)>=9) return 0;
+    const t=Math.min(1,(9-Math.abs(z))/6);
+    return -t*t*(3-2*t);
+  }
+
+  wading(p) {
+    if (!this.flooded || p.onZipline || p.onLadder) return 0;
+    const depth=Math.min(-this.bed(p.x,p.z),-p.y);
+    const t=Math.max(0,Math.min(1,(depth-.18)/.78));
+    return t*t*(3-2*t);
   }
 
   dispose(r) {
@@ -127,8 +143,10 @@ class RoadDamage {
         const i=indices[k];
         if (!remap.has(i)) {
           remap.set(i,remap.size);
-          pos.push(this.pos[3*i],this.pos[3*i+1],this.pos[3*i+2]);
-          norm.push(this.norm[3*i],this.norm[3*i+1],this.norm[3*i+2]);
+          const x=this.pos[3*i], z=this.pos[3*i+2];
+          pos.push(x,this.pos[3*i+1]+this.bed(x,z),z);
+          const ny=this.norm[3*i+1];
+          norm.push(this.norm[3*i],ny,this.norm[3*i+2]+ny*1.5*(this.bed(x,z-1/3)-this.bed(x,z+1/3)));
           color.push(this.color[4*i],this.color[4*i+1],this.color[4*i+2],this.color[4*i+3]);
           mat.push(this.mat[2*i],this.mat[2*i+1]);
         }

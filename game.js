@@ -374,7 +374,8 @@ class DeadlockGame {
     this.shopOpen = false;
     if (this.road?.pos) this.visuals?.refreshMarkings?.(null);
     this.road?.dispose(this.renderer);
-    this.road = new RoadDamage();
+    this.road = new RoadDamage(this.selectedDistrictId === 'brass_bridge');
+    if (this.road.flooded) this.visuals?.refreshMarkings?.(this.road);
     this.progress = new Progression(this);
     this.highlightedShopId = null;
 
@@ -2157,7 +2158,7 @@ class DeadlockGame {
       this.nightSky.update(dt, rr === undefined ? 0.7 : rr);
     }
     if (this.livingCity) this.livingCity.update(dt);
-    if (this.road && this.road.pos && this.visuals) this.visuals.refreshMarkings?.(null);
+    if (this.road && this.road.pos && this.visuals) this.visuals.refreshMarkings?.(this.road);
   }
 
   update(dt) {
@@ -2176,7 +2177,7 @@ class DeadlockGame {
     this.footTrails?.update(this,dt);
     this.updateOutposts(dt);
     this.updateWavesAndCreeps(dt);
-    if (this.road.pos) for (const c of this.creeps) c.y = this.road.height(c.x,c.z);
+    if (this.road.pos) for (const c of this.creeps) c.y = this.road.bed(c.x,c.z) + this.road.height(c.x,c.z);
     this.updateGuardian(dt);
     this.updateSoulOrbs(dt);
     this.updateStormsAndEffects(dt);
@@ -2400,7 +2401,7 @@ class DeadlockGame {
       if (this.keys['KeyA']) { mx -= rx; mz -= rz; }
       const l = Math.hypot(mx, mz);
       const marchBoost = this.storms.some(st => st.kind === 'maestro_march' && Math.hypot(p.x - st.x, p.z - st.z) <= st.radius) ? 1.25 : 1.0;
-      const speed = (p.moveSpeed * marchBoost) / Math.max(1, l);
+      const speed = (p.moveSpeed * marchBoost * (1 - .20*this.road.wading(p))) / Math.max(1, l);
       // Maestro accelerates into a stride, brakes firmly and carries momentum in air.
       let response = p.y > 0 ? 6 : 24;
       if (this.selectedHeroId === 'maestro_noir') {
@@ -3238,7 +3239,7 @@ class DeadlockGame {
     if (this.interiors) this.interiors.render(r);
     if (!this.directorActive && !this.menuMode) this.renderOutposts(r);
     const coverCrouch = (this.player.coverBlend || 0) * (1 - (this.player.peekBlend || 0)) * 0.34;
-    this.renderHero3D(r, this.player.x, this.player.y + this.road.height(this.player.x,this.player.z)*Math.max(0,1-this.player.y) - coverCrouch, this.player.z, this.player.yaw, 1.0);
+    this.renderHero3D(r, this.player.x, this.player.y + this.road.height(this.player.x,this.player.z)*Math.min(1,Math.max(0,1-this.player.y)) - coverCrouch, this.player.z, this.player.yaw, 1.0);
     if (this.afterimages.length > 0) {
       const gl = r.gl;
       const hd = this.getHeroData();
@@ -3272,6 +3273,9 @@ class DeadlockGame {
     if (!this.menuMode) {
       this.renderCreeps3D(r);
       if (!window.CityArt?.guardian?.(r, this)) this.renderGuardian3D(r);
+    }
+    if (this.road.flooded) {
+      r.drawTRS('rainBasin',[0,.006,0],0,[24,1,18],[1,1,1,1],14);
     }
     this.renderEffects3D(r);
     if (this.aftermath) this.aftermath.render(r);

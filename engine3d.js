@@ -134,6 +134,8 @@ class CursedApple3D {
       uniform vec3 uSkyTop;
       uniform vec3 uSkyHorizon;
       uniform float uWetness;
+      uniform vec4 uWade;
+      uniform vec2 uDrift;
 
       uniform vec4 uLightPos[8];
       uniform vec3 uLightCol[8];
@@ -214,6 +216,48 @@ class CursedApple3D {
         vec3 V = normalize(uCamPos - vWorldPos);
         vec3 base = uColor.rgb;
         float alpha = uColor.a;
+
+        if (uMatType == 14) {
+          vec2 p = vWorldPos.xz;
+          float d = 1.-smoothstep(3.,9.,abs(p.y));
+          vec2 waves = vec2(sin(4.1*p.y+uTime*1.3+sin(p.x*3.)),cos(5.*p.x-uTime+sin(p.y*2.)));
+          waves += .45*vec2(cos(17.*p.y+uTime*3.),sin(12.*p.x+uTime*2.));
+          float rings = 0.;
+          for(int i=0;i<2;i++){
+            vec2 grid = p*(1.18+float(i)*.67)+float(i)*17.31;
+            vec2 cell = floor(grid);
+            float clock = uTime*(1.24+.38*float(i))+hash21(cell);
+            vec2 id = cell+floor(clock)*13.71;
+            vec2 q = fract(grid)-.32-.36*vec2(hash21(id),hash21(id+9.7));
+            float age = fract(clock);
+            float crest = length(q)-age*.34;
+            float ring = (1.-smoothstep(.0,.027,abs(crest)))*(1.-age)*smoothstep(.0,.08,age)*uWade.w;
+            rings += ring;
+            waves += q*ring*18.;
+          }
+          vec2 delta=p-uWade.xy;
+          float radius=length(delta+uDrift*.74)+.056*waves.x;
+          float trail=1.-smoothstep(-.25,.25,dot(delta,uDrift));
+          float wake=sin(radius*15.-uTime*9.)*exp(-radius*1.65)*uWade.z*(.32+.54*trail);
+          waves+=delta*12.*wake;
+          vec3 n=normalize(vec3(waves.x*.036,1.,waves.y*.036));
+          vec3 ray=reflect(-V,n);
+          float fresnel=pow(1.-clamp(dot(n,V),0.,1.),4.);
+          vec3 water=mix(vec3(.09,.205,.226),uSkyHorizon,.24+.53*fresnel);
+          // Broken reflections of the two rows of lit windows on the avenue.
+          float wall=(13.-p.x*sign(ray.x))/max(.05,abs(ray.x));
+          vec2 facade=vec2(p.y+wall*ray.z,wall*ray.y);
+          vec2 pane=facade/vec2(2.2,3.3);
+          vec2 edge=abs(fract(pane)-.5);
+          float lamp=(1.-smoothstep(.15,.31,edge.x))*(1.-smoothstep(.16,.33,edge.y));
+          lamp*=smoothstep(.62,.85,hash21(floor(pane)))*(1.-smoothstep(12.,34.,facade.y));
+          water+=mix(vec3(.12,.48,.47),vec3(.68,.39,.14),step(.0,ray.x))*lamp*.75;
+          float glint=pow(max(0.,dot(ray,normalize(vec3(-.32,.62,.73)))),32.);
+          water+=vec3(.32,.54,.67)*(rings*.42+max(wake,0.)+.38*glint);
+          water+=vec3(.17,.28,.31)*smoothstep(.86,1.,sin(radius*17.-uTime*9.))*exp(-radius)*uWade.z*trail*.52;
+          gl_FragColor=sceneColor(linearRGB(water),smoothstep(.0,.12,d)*(.38+.38*d+.15*fresnel));
+          return;
+        }
 
         // Material 8: Noir Twilight Sky Dome with drifting clouds & skyline glow
         if (uMatType == 8) {
@@ -526,6 +570,8 @@ class CursedApple3D {
       uFogFar: gl.getUniformLocation(prog, 'uFogFar'),
       uSkyTop: gl.getUniformLocation(prog, 'uSkyTop'),
       uSkyHorizon: gl.getUniformLocation(prog, 'uSkyHorizon'),
+      uDrift: gl.getUniformLocation(prog,'uDrift'),
+      uWade: gl.getUniformLocation(prog,'uWade'),
       uWetness: gl.getUniformLocation(prog, 'uWetness'),
       uLightPos: gl.getUniformLocation(prog, 'uLightPos[0]'),
       uLightCol: gl.getUniformLocation(prog, 'uLightCol[0]'),
@@ -668,6 +714,8 @@ class CursedApple3D {
       bi.push(base, base + 1, base + 2, base, base + 2, base + 3);
     });
     this.meshes.box = this.createMesh(bp, bn, bi);
+    this.meshes.rainBasin = this.createMesh([-.5,0,-.5,-.5,0,.5,.5,0,.5,.5,0,-.5],
+      [0,1,0,0,1,0,0,1,0,0,1,0],[0,1,2,0,2,3]);
 
     // 2. Unit Cylinder (radius 0.5, y in [-0.5 .. 0.5])
     const segs = 18;
@@ -830,6 +878,13 @@ class CursedApple3D {
     gl.uniform3fv(this.locs.uSkyTop, this.skyTopCol);
     gl.uniform3fv(this.locs.uSkyHorizon, this.skyHorizonCol);
     gl.uniform1f(this.locs.uWetness, this.wetness);
+    this.flooded = game?.road?.flooded;
+    if (this.flooded) {
+      const p=game.player;
+      gl.uniform2f(this.locs.uDrift,p.vx*.085,p.vz*.085);
+      gl.uniform4f(this.locs.uWade,p.x,p.z,Math.min(1,Math.hypot(p.vx,p.vz)/4)*game.road.wading(p),
+        Math.min(1,game.atmosphere?.weather?.state?.rainRate ?? this.wetness));
+    }
     gl.uniform4fv(this.locs.uLightPos, this.pointLightsPos);
     gl.uniform3fv(this.locs.uLightCol, this.pointLightsCol);
   }
@@ -885,7 +940,7 @@ class CursedApple3D {
   drawShadow(x, z, radius, opacity = 0.52) {
     const gl = this.gl;
     gl.depthMask(false);
-    this.drawTRS('disc', [x, 0.03, z], 0, [radius * 2, 1, radius * 2], [0.02, 0.02, 0.04, opacity], 5);
+    this.drawTRS('disc', [x, this.flooded && Math.abs(z)<9 ? -.01 : .03, z], 0, [radius * 2, 1, radius * 2], [0.02, 0.02, 0.04, opacity], 5);
     gl.depthMask(true);
   }
 

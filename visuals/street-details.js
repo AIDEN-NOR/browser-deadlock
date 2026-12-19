@@ -201,6 +201,7 @@
         for (const {kind,args} of marks[i]) {
           const [x,,z,w,,depth] = args;
           const radius = Math.max(w,depth)*.5;
+          if (road?.flooded && Math.abs(z)<9+radius) continue;
           if (road && [[0,0],[radius,0],[-radius,0],[0,radius],[0,-radius]]
               .some(([dx,dz])=>Math.abs(road.height(x+dx,z+dz))>.001)) continue;
           batch[kind](...args);

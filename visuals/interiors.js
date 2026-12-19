@@ -259,7 +259,7 @@
     // PHYSICS: MULTI-LEVEL FLOORS, LADDER CLIMBING, ROOM ENTRY & FURNITURE AABB
     // -------------------------------------------------------------------------
     getGroundHeight(x, z, curY) {
-      let bestY = 0;
+      let bestY = this.game.road?.bed?.(x,z) ?? 0;
       for (const pl of this.platforms) {
         if (x >= pl.xMin - 0.35 && x <= pl.xMax + 0.35 && z >= pl.zMin - 0.35 && z <= pl.zMax + 0.35) {
           if (curY >= pl.y - 0.65 && pl.y > bestY) {
@@ -374,6 +374,10 @@
         p._peakY = Math.max(p._peakY || 0, p.y);
       }
       const floorY = this.getGroundHeight(p.x, p.z, p.y);
+
+      // Stay attached to a descending grade; never snap a jump or fall to the bed.
+      if (g.road?.flooded && !p.onLadder && !p.onZipline && floorY<=0 &&
+          (p.y<floorY || (p.vy===0 && p.y<=0 && p.y-floorY<.32))) p.y=floorY;
 
       // High-ground gravity & landing onto balconies or street
       if (!p.onLadder && (p.y > floorY || p.vy !== 0)) {

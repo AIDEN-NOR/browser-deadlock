@@ -880,8 +880,7 @@
         const hipsWorld = FIK.transformPoint([0,0,0], mm, [hipWm[12],hipWm[13],hipWm[14]]);
 
         const sampler = { sample: (fx, fz, hint) => {
-          let gy = 0;
-          if (game.interiors && game.interiors.getGroundHeight) { const ih = game.interiors.getGroundHeight(fx, fz, hint || 0); if (ih > gy) gy = ih; }
+          const gy = game.interiors?.getGroundHeight(fx,fz,hint || 0) ?? 0;
           return { y: gy + .05*s, normal: [0,1,0], valid: Math.abs(gy-groundNow)<.55 };
         } };
         entry.footIK.sampler = sampler;

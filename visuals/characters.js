@@ -497,7 +497,7 @@
         seen.add(c.id);
         if (c.elite && EM && EA) {
           const pose = EA.pose(c, 0.016);
-          const gy = (game.road && game.road.height) ? game.road.height(c.x, c.z) : (c.y || 0);
+          const gy = (game.road && game.road.height) ? game.road.height(c.x, c.z) + (game.road.bed?.(c.x,c.z) || 0) : (c.y || 0);
           const mesh = EM.build(r, c.elite);
           const M = this._eliteM || (this._eliteM = new Float32Array(16));
           const scale = c.elite === 'siege' ? 1.5 : c.elite === 'bastion' ? 1.28 : 1.12;
@@ -582,7 +582,7 @@
               dead: c.hp <= 0,
             },
           };
-          const gy = (game.road && game.road.height) ? game.road.height(c.x, c.z) : (c.y || 0);
+          const gy = (game.road && game.road.height) ? game.road.height(c.x, c.z) + (game.road.bed?.(c.x,c.z) || 0) : (c.y || 0);
           r.drawShadow(c.x, c.z, 0.72, 0.46);
           if (this.skinned.drawSkinnedCreep(r, creepDesc, c.x, gy + 0.24*Math.abs(c.fall||0), c.z, yaw, null)) {
             if (c.burnTimer > 0) {

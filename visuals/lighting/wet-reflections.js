@@ -28,6 +28,7 @@
     uniform float uTime;
     uniform float uWetness;
     uniform float uRain;
+    uniform float uBasin;
     uniform vec4 uParams;      // x: intensity, y: rippleLayers (1 or 2), z: maxDist, w: linearScene
     uniform vec3 uFogNear;
     uniform vec3 uFogFar;
@@ -94,7 +95,8 @@
       float puddle = smoothstep(0.64 - wet * 0.28, 0.82 - wet * 0.18, n1 * 0.72 + n2 * 0.28) * wet;
       // Curb gutters collect slightly more water
       float gutter = smoothstep(8.2, 11.4, abs(vWorldPos.x)) * (1.0 - smoothstep(11.6, 12.2, abs(vWorldPos.x))) * wet * 0.55;
-      float puddleMask = clamp(max(puddle, gutter), 0.0, 1.0);
+      float basin = uBasin*(1.0-smoothstep(7.5,9.0,abs(vWorldPos.z)));
+      float puddleMask = max(basin,clamp(max(puddle, gutter), 0.0, 1.0));
 
       // 3. Animated raindrop ripples (1 or 2 layers based on quality preset & live rain)
       vec2 ripGrad1;
@@ -285,6 +287,7 @@
         camPos: gl.getUniformLocation(p, 'uCamPos'),
         time: gl.getUniformLocation(p, 'uTime'),
         wetness: gl.getUniformLocation(p, 'uWetness'),
+        basin: gl.getUniformLocation(p, 'uBasin'),
         rain: gl.getUniformLocation(p, 'uRain'),
         params: gl.getUniformLocation(p, 'uParams'),
         fogNear: gl.getUniformLocation(p, 'uFogNear'),
@@ -446,7 +449,8 @@
       gl.uniform3fv(u.camPos, r.camPos);
       gl.uniform1f(u.time, game.time || 0);
       gl.uniform1f(u.wetness, wet);
-      gl.uniform1f(u.rain, this._getRainIntensity(game));
+      gl.uniform1f(u.basin,game.road?.flooded ? 1 : 0);
+      gl.uniform1f(u.rain, game.atmosphere?.weather?.state?.rainRate ?? this._getRainIntensity(game));
       gl.uniform4fv(u.params, this._params);
       gl.uniform3fv(u.fogNear, r.fogNearCol);
       gl.uniform3fv(u.fogFar, r.fogFarCol);

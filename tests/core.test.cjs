@@ -683,3 +683,40 @@ test('Ren cuts forward with Q and surrounds himself with R, ignoring allies', ()
   assert.equal(friend.hp,500);
   assert.equal(g.creeps[3].hp,500);
 });
+
+test('Brass Bridge flood follows the street grade and preserves independent blast damage',()=>{
+  const g=match(), road=g.road;
+  assert.equal(road.bed(0,0),-1);
+  assert.equal(road.bed(0,6),-.5);
+  for(const z of [-9,-7,-3,0,3,7,9]){
+    assert.equal(road.bed(2,z),road.bed(2,-z));
+    assert.equal(g.interiors.getGroundHeight(2,z,0),road.bed(2,z));
+  }
+  road.impact(0,0,2,1,[1,.5,.1]);
+  assert.ok(road.height(0,0)<-.2);
+  assert.equal(road.bed(0,0),-1);
+  g.setDistrict(g.lore.districts[1].id);
+  assert.equal(g.road.bed(0,0),0);
+  assert.equal(g.road.wading({x:0,z:0,y:-1}),0);
+});
+
+test('Walking across the basin slows at waist depth and recovers on either bank',()=>{
+  for (const dir of [-1,1]) {
+    const g=match('sister_sulfur'), p=g.player;
+    Object.assign(p,{x:1,z:-13*dir,y:0,yaw:dir===1?0:Math.PI,vx:0,vz:0,vy:0});
+    g.keys.KeyW=true;
+    let deep=false;
+    for(let i=0;i<420 && p.z*dir<13;i++){
+      g.updatePlayer(1/60);
+      assert.ok(Math.abs(p.y-g.road.bed(p.x,p.z))<.002);
+      if(Math.abs(p.z)<1){
+        deep=true;
+        assert.ok(Math.abs(Math.abs(p.vz)/p.moveSpeed-.8)<.015);
+        assert.equal(g.road.wading({...p,onZipline:true}),0);
+        assert.equal(g.road.wading({...p,y:.5}),0);
+      }
+    }
+    assert.ok(deep && p.z*dir>=13);
+    assert.ok(Math.abs(p.vz)/p.moveSpeed>.99);
+  }
+});
