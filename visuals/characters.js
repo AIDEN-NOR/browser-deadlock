@@ -493,8 +493,8 @@
       const EM = window.CAVisuals?.EliteModels, EA = game.eliteAnim;
       for (const c of creeps) {
         if (c.hp <= 0) continue;
+        seen.add(c.id);
         if (c.elite && EM && EA) {
-          seen.add(c.id);
           const pose = EA.pose(c, 0.016);
           const gy = (game.road && game.road.height) ? game.road.height(c.x, c.z) : (c.y || 0);
           const mesh = EM.build(r, c.elite);
