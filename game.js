@@ -565,7 +565,7 @@ class DeadlockGame {
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.triggerDash();
       if (e.code === 'ControlLeft' || e.code === 'KeyC') this.triggerSlide();
       if (e.code === 'KeyF') this.handleJumpOrZipline();
-      if (e.code === 'KeyZ') this.triggerTeleport();
+      if (e.code === 'KeyZ' && !e.repeat) this.triggerTeleport();
       if (e.code === 'KeyG' && this.cover) {
         this.cover.toggleCover();
       }
@@ -1434,8 +1434,8 @@ class DeadlockGame {
     if (tp.cd > 0) tp.cd = Math.max(0, tp.cd - dt);
     if (!tp.active) return;
 
-    // Cancel if player sprints/dashes/jumps away during channel
-    if (p.dashTimer > 0 || p.slideTimer > 0 || p.onZipline || Math.hypot(p.vx, p.vz) > 4.2) {
+    // Cancel if player sprints/dashes/jumps away during channel (after 0.35s grace window)
+    if (p.dashTimer > 0 || p.slideTimer > 0 || p.onZipline || (tp.timer > 0.35 && Math.hypot(p.vx, p.vz) > 4.2)) {
       tp.active = false;
       this.addFloatingText(p.x, p.y + 2.4, p.z, 'ТЕЛЕПОРТ ПРЕРВАН', '#ff9b71', 1.05);
       return;
