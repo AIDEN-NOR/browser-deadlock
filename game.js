@@ -68,6 +68,9 @@ class DeadlockGame {
     this.aftermath = typeof CombatAftermath === 'function'
       ? new CombatAftermath(this)
       : null;
+    this.destruction = (typeof window !== 'undefined' && window.CAVisuals && window.CAVisuals.DestructionManager)
+      ? new window.CAVisuals.DestructionManager(this)
+      : null;
     this.interiors = typeof InteriorsSystem === 'function'
       ? new InteriorsSystem(this)
       : null;
@@ -470,6 +473,7 @@ class DeadlockGame {
     this.spawnCreepWave(28, -1);
     if (this.combatFeel) this.combatFeel.reset();
     if (this.aftermath) this.aftermath.reset();
+    if (this.destruction) this.destruction.reset();
     if (this.interiors) this.interiors.reset();
     if (this.cover) this.cover.reset();
     if (this.abilityVfx) this.abilityVfx.reset();
@@ -890,6 +894,9 @@ class DeadlockGame {
     if (this.aftermath && hitCount > 0) {
       this.aftermath.disturbArea(p.x + fx * 2.0, p.z + fz * 2.0, range * 0.85, empowered ? 5.0 : 2.5);
     }
+    if (this.destruction) {
+      this.destruction.onMelee(p.x, p.y, p.z, swingYaw, range, dmg, this.selectedHeroId);
+    }
     return true;
   }
 
@@ -970,6 +977,15 @@ class DeadlockGame {
         hitObj = glassHit;
       }
     }
+    let destHit = null;
+    if (this.destruction) {
+      destHit = this.destruction.raycast(ray, bestT);
+      if (destHit) {
+        bestT = destHit.t;
+        hitKind = 'destructible';
+        hitObj = destHit;
+      }
+    }
     let envHit = null;
     if (this.aftermath) {
       envHit = this.aftermath.raycastEnvironment(ray, bestT);
@@ -1036,6 +1052,18 @@ class DeadlockGame {
       const shattered = this.interiors.glass.hitByBullet(glassHit.pane, glassHit.point, [ray.dx, ray.dy, ray.dz]);
       this.hitmarkerTimer = shattered ? 0.16 : 0.11;
       this.hitmarkerCrit = shattered;
+    } else if (hitKind === 'destructible' && destHit && this.destruction) {
+      const broken = this.destruction.hit({
+        prop: destHit.prop,
+        point: destHit.point,
+        normal: destHit.normal,
+        dir: [ray.dx, ray.dy, ray.dz],
+        damage: p.bulletDmg,
+        source: 'bullet',
+      });
+      this.hitmarkerTimer = broken ? 0.16 : 0.11;
+      this.hitmarkerCrit = broken;
+      this.notifyHit(broken ? 'crit' : 'normal');
     } else if (hitKind === 'env' && envHit && this.aftermath) {
       if (envHit.kind === 'crate') {
         this.aftermath.damageCrate(envHit.obj, p.bulletDmg);
@@ -1047,6 +1075,14 @@ class DeadlockGame {
         this.hitmarkerCrit = true;
       } else {
         this.aftermath.addBulletMark(envHit.point, envHit.normal, envHit.kind);
+        if (this.destruction) {
+          this.destruction.hit({
+            material: envHit.kind === 'wall' ? 'brick' : 'concrete',
+            point: envHit.point,
+            normal: envHit.normal,
+            dir: [ray.dx, ray.dy, ray.dz],
+          });
+        }
         if (this.audio && typeof this.audio.playPropBreak === 'function') {
           this.audio.playPropBreak('impact', envHit.point);
         }
@@ -1304,6 +1340,7 @@ class DeadlockGame {
 
     if (this.selectedHeroId === 'sister_sulfur') {
       // SISTER SULFUR Q — "ПЕПЕЛЬНЫЙ ПАЛЛИАТИВ": Emerald ash-alchemy flasks, poison DoT + self & ally creep heal
+      this.destruction?.onAbility('sister_sulfur', 'Q', p.x, p.y, p.z, baseYaw, 6.5);
       p.qCd = 5.2 * qCdMult;
       if (this.abilityVfx) {
         this.abilityVfx.spawnSulfurFlasks(muzzle[0], muzzle[1], muzzle[2], baseYaw);
@@ -1389,6 +1426,7 @@ class DeadlockGame {
       if (p.ownedItems.has('v2') && qhits > 0) { const h = Math.round(qhits * cleaveDmg * 0.20); p.hp = Math.min(p.maxHp, p.hp + h); }
       // empower the immediate follow-up melee strike
       p.meleeEmpower = Math.max(p.meleeEmpower || 0, 2.0);
+      this.destruction?.onAbility('cobb_the_drowning', 'Q', p.x, p.y, p.z, baseYaw, cleaveR + 1.2);
       if (this.visuals) this.visuals.notifyHeavyMelee && this.visuals.notifyHeavyMelee();
       return true;
     }
@@ -1419,6 +1457,7 @@ class DeadlockGame {
       this.aftermath.addPyroScorch(p.x + fx * 13.5, p.z + fz * 13.5, 3.0);
       this.aftermath.triggerBlast(p.x + fx * 9.0, p.z + fz * 9.0, 9.5, dmg);
     }
+    this.destruction?.onAbility('maestro_noir', 'Q', p.x, p.y, p.z, baseYaw, 8.0);
     if (this.interiors && this.interiors.glass) {
       this.interiors.glass.blastRadius(p.x + fx * 9.0, p.z + fz * 9.0, 9.5);
     }
@@ -1457,6 +1496,7 @@ class DeadlockGame {
 
     if (this.selectedHeroId === 'cobb_the_drowning') {
       // COBB E — "СОЛЯНАЯ БРОНЯ": Instant 240 HP salt-crystal shield (+90 with v1!) + rusted-chain pull & shockwave!
+      this.destruction?.onAbility('cobb_the_drowning', 'E', p.x, p.y, p.z, p.yaw, 7.2);
       p.eCd = 7.5 * p.cdMult * (1 - .06*this.progress.ranks[1]);
       const v1Shield = p.ownedItems.has('v1') ? 90 : 0;
       p.ward = Math.round(240 * p.spiritMult) + v1Shield;
@@ -1635,6 +1675,7 @@ class DeadlockGame {
       rateMult: hasS4 ? 0.75 : 1.0,
       strikeTimer: 0.05,
     });
+    this.destruction?.onAbility(this.selectedHeroId, 'R', centerX, p.y, cz, p.yaw, radius * 0.9);
     // Cobb's point-blank slam knocks down all nearby enemies immediately (brawling arena).
     if (isCobb) {
       const slamDmg = 70 * p.spiritMult;
@@ -1704,6 +1745,11 @@ class DeadlockGame {
     this.checkAbilityUnlocks();
     if (this.combatFeel) this.combatFeel.update(dt);
     if (this.aftermath) this.aftermath.update(dt);
+    if (this.destruction) {
+      const q = this.atmosphere?.quality || this.postProcess?.preset;
+      if (q && q !== this.destruction.quality) this.destruction.setQuality(q);
+      this.destruction.update(dt);
+    }
     if (this.interiors) this.interiors.update(dt);
     if (this.cover) this.cover.update(dt);
     if (this.abilityVfx) this.abilityVfx.update(dt);
@@ -1932,6 +1978,7 @@ class DeadlockGame {
       p.x = Math.max(-11.2, Math.min(11.2, p.x));
       p.z = Math.max(-88, Math.min(76, p.z));
     }
+    if (this.destruction) this.destruction.resolvePlayerCollision(p);
     for (const pil of this.pillars) {
       const dx = p.x - pil.x, dz = p.z - pil.z;
       const d = Math.hypot(dx, dz);
@@ -2596,8 +2643,10 @@ class DeadlockGame {
       .sort((a, b) => Math.hypot(a.x - this.player.x, a.z - this.player.z) - Math.hypot(b.x - this.player.x, b.z - this.player.z));
     for (let i = 0; i < Math.min(2, nearLamps.length); i++) {
       const sl = nearLamps[i];
-      r.addPointLight(sl.x * 0.92, 4.9, sl.z, 17.5, 1.0 * lampDim, 0.72 * lampDim, 0.34 * lampDim);
+      const flk = (sl.flickerTimer > 0) ? (Math.sin(this.time * 52 + sl.z) > 0 ? 0.95 : 0.12) : 1.0;
+      r.addPointLight(sl.x * 0.92, 4.9, sl.z, 17.5, 1.0 * lampDim * flk, 0.72 * lampDim * flk, 0.34 * lampDim * flk);
     }
+    if (this.destruction) this.destruction.addDynamicLights(r);
 
     if (this.aftermath) this.aftermath.injectLights(r);
     if (this.interiors) this.interiors.injectLights(r);
@@ -2647,6 +2696,7 @@ class DeadlockGame {
     }
     this.renderEffects3D(r);
     if (this.aftermath) this.aftermath.render(r);
+    if (this.destruction) this.destruction.render(r);
     if (this.combatFeel) this.combatFeel.render3D(r);
     if (this.combatVfx) this.combatVfx.render(r);
     if (!this.menuMode) this.footTrails?.render(r,this.time);
@@ -2765,7 +2815,7 @@ class DeadlockGame {
     if (!this.atmosphere?.handlesLampCones) {
       const lampAlpha = this.lanternDimTimer > 0 ? 0.06 : 0.14;
       for (const sl of this.streetLamps) {
-        if (Math.abs(sl.z - this.player.z) < 75) {
+        if (!sl.broken && Math.abs(sl.z - this.player.z) < 75) {
           r.drawLightCone(sl.x, 2.55, sl.z, 2.75, 4.9, [1.0, 0.74, 0.34], lampAlpha);
         }
       }

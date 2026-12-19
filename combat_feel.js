@@ -243,6 +243,9 @@ class CursedAppleCombatFeel {
       const sx = p.x + fx * 1.6, sz = p.z + fz * 1.6;
       g.combatVfx.slash(sx, p.y + 1.0, sz, p.yaw, g.selectedHeroId, wasEmpowered);
     }
+    if (g.destruction && typeof g.destruction.onMelee === 'function') {
+      if (g.destruction.onMelee(p.x, p.y, p.z, p.yaw, 4.2, meleeDmg, g.selectedHeroId) > 0) hitAny = true;
+    }
     if (wasEmpowered) { this.empowerFlash = 0.4; if (g.notifyHit) g.notifyHit('empowered'); }
     else if (hitAny && g.notifyHit) g.notifyHit('melee');
     if (hitAny) {
