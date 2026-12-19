@@ -8,7 +8,7 @@
   'use strict';
 
   const HERO_GLB_PATHS = {
-    maestro_noir: { path: 'assets/heroes/maestro.glb?v=73', height: 1.94 },
+    maestro_noir: { path: 'assets/heroes/maestro.glb?v=94', height: 1.94 },
     sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=74', height: 1.88 },
     cobb_the_drowning: { path: 'assets/heroes/cobb.glb?v=75', height: 2.12 },
   };

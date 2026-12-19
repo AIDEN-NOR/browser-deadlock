@@ -69,16 +69,51 @@
 
   // ---- Canonical (socket-frame) weapon builders: grip at origin, barrel along +Z, up +Y. ----
   const C = {
-    // Maestro — engraved brass revolver, glowing amber muzzle
+    // Noir — blued octagonal barrel, brass inlaid scrolls and fluted drum.
     revolver_brass(b) {
-      b.box(0, -0.02, 0.02, 0.055, 0.09, 0.16, GM, { m: MAT.metal });            // frame
-      b.tube([0, 0.0, 0.08], [0, 0.0, 0.40], 0.026, 0.022, GM, { sides: 8, m: MAT.metal }); // barrel +Z
-      b.box(0, 0.02, 0.24, 0.012, 0.05, 0.30, BR, { m: MAT.brass });             // brass rib
-      b.tube([0, 0.0, 0.055], [0, 0.0, 0.12], 0.055, 0.055, [0.3, 0.28, 0.3], { sides: 8, m: MAT.metal }); // cylinder
-      for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; b.ball(Math.cos(a) * 0.036, Math.sin(a) * 0.036, 0.085, 0.012, 0.012, 0.007, [0.02,0.02,0.03], { seg: 4 }); }
-      b.box(0, -0.11, -0.02, 0.045, 0.11, 0.06, [0.22, 0.12, 0.07], { rot: [0.5,0,0], m: MAT.leather }); // grip (down/back)
-      b.box(0, 0.02, 0.06, 0.012, 0.06, 0.01, BR, { m: MAT.brass });             // hammer
-      b.ball(0, 0.0, 0.40, 0.028, 0.028, 0.03, [1.8, 0.8, 0.2], { seg: 5, g: 0.95 }); // muzzle glow
+      const brass={m:MAT.brass,sides:10}, steel={m:MAT.metal,sides:12};
+      const blue=[.105,.115,.18], ivory=[.87,.75,.49], walnut=[.25,.085,.043];
+      const stroke=(a,c,r=.002)=>b.tube(a,c,r,r,BR,{m:MAT.brass,sides:5,noCaps:true});
+      b.box(0,-.013,.028,.058,.094,.164,blue,steel);
+      b.box(0,.044,.094,.047,.021,.173,BR,brass);
+      b.tube([0,0,.118],[0,0,.415],.034,.024,blue,{m:MAT.metal,sides:8});
+      b.tube([0,-.032,.128],[0,-.032,.31],.014,.011,GM,steel);
+      b.box(0,.03,.256,.013,.017,.278,BR,brass);
+      b.box(0,.045,.381,.01,.023,.023,blue,steel);
+      for(const z of [.156,.178,.354,.386,.404]){
+        const r=z<.2?.036:.028;
+        b.tube([0,0,z],[0,0,z+.009],r,r,BR,brass);
+      }
+      b.tube([0,0,.414],[0,0,.42],.019,.019,[.013,.012,.02],steel);
+      b.tube([0,0,.023],[0,0,.141],.056,.056,GM,steel);
+      for(const z of [.024,.128])b.tube([0,0,z],[0,0,z+.012],.059,.059,BR,brass);
+      for(let j=0;j<6;j++){
+        const a=j*Math.PI/3, x=Math.cos(a),y=Math.sin(a);
+        b.tube([x*.047,y*.047,.048],[x*.047,y*.047,.115],.012,.013,blue,steel);
+        stroke([x*.061,y*.061,.052],[x*.061,y*.061,.113]);
+      }
+      for(const s of [-1,1]){
+        // Paired curls meet in a diamond on each side of the barrel.
+        const at=(z,y)=>[s*(.035-.035*(z-.15)),y,z];
+        for(const dir of [-1,1]){
+          let last=at(.266,0);
+          for(let j=1;j<=16;j++){
+            const t=j/16, z=.266+dir*(.078*t+.014*Math.sin(t*7));
+            const point=at(z,.012*Math.sin(2*Math.PI*t)*dir);
+            stroke(last,point,.0024); last=point;
+          }
+        }
+        b.ball(.031*s,0,.266,.004,.009,.009,ivory,{seg:6,m:MAT.brass});
+        b.ball(.029*s,-.104,-.041,.006,.02,.02,BR,{seg:7,m:MAT.brass});
+      }
+      b.tube([0,-.034,-.01],[0,-.164,-.066],.036,.042,walnut,{sides:10,m:MAT.leather});
+      b.tube([0,-.159,-.065],[0,-.173,-.07],.044,.04,BR,brass);
+      b.tube([0,.021,-.021],[0,.068,-.064],.011,.008,GM,steel);
+      b.tube([0,-.033,.036],[0,-.073,.024],.006,.004,BR,brass);
+      for(let j=0;j<12;j++){
+        const at=k=>[0,-.044-.047*Math.sin(k*Math.PI/12),.03+.046*Math.cos(k*Math.PI/12)];
+        stroke(at(j),at(j+1),.005);
+      }
     },
     // Sister Sulfur — hypodermic rifle: long glass serum barrel + foregrip (two-handed)
     revolver_hypo(b) {
