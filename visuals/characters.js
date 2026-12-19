@@ -489,9 +489,42 @@
     // ---------------------------------------------------------------- creeps
     drawCreeps(r, game, creeps) {
       const cam = r.camPos, seen = new Set();
+      // Phase 8.2: elite creeps render via their own static merged meshes + procedural pose.
+      const EM = window.CAVisuals?.EliteModels, EA = game.eliteAnim;
       for (const c of creeps) {
         if (c.hp <= 0) continue;
-        seen.add(c.id);
+        if (c.elite && EM && EA) {
+          seen.add(c.id);
+          const pose = EA.pose(c, 0.016);
+          const gy = (game.road && game.road.height) ? game.road.height(c.x, c.z) : (c.y || 0);
+          const mesh = EM.build(r, c.elite);
+          const M = this._eliteM || (this._eliteM = new Float32Array(16));
+          const scale = c.elite === 'siege' ? 1.5 : c.elite === 'bastion' ? 1.28 : 1.12;
+          const tintCol = c.team === 1 ? [0.55, 1.0, 0.92, 1] : [1.0, 0.62, 0.55, 1];
+          const deadSink = c.hp <= 0 ? 0.5 : 0;
+          CursedApple3D.mat4TRS(M,
+            [c.x, gy + pose.bob - deadSink, c.z],
+            pose.lean, (c.team === 1 ? 0 : Math.PI) + pose.sway, 0, [scale, scale, scale]);
+          r.drawShadow(c.x, c.z, 0.9 * scale, 0.5);
+          r.drawBatchMesh(mesh, M, tintCol, 9);
+          // class props: rotary barrels spin, shield brace tilt
+          if (c.elite === 'reaper' && pose.spin !== undefined) {
+            const R = this._eliteSpin || (this._eliteSpin = new Float32Array(16));
+            CursedApple3D.mat4TRS(R, [c.x + 0.66 * scale, gy + pose.bob + 1.5 * scale, c.z + 0.62 * scale], 0, c.team === 1 ? 0 : Math.PI, pose.spin, [scale, scale, scale]);
+            r.drawTRS('torus', [c.x + 0.66*scale, gy + pose.bob + 1.5*scale, c.z + 0.62*scale], 0, [0.12, 0.12, 0.12], pose.guard > 0 ? [1, 0.4, 0.2, 0.6] : [0.8, 0.8, 0.85, 0.5], 4);
+          }
+          if (c.elite === 'bastion') {
+            const sh = c.eState || {};
+            const shieldCol = sh.broken ? [0.25, 0.27, 0.3, 0.35] : [0.45, 0.8, 0.95, 0.4 + pose.guard * 0.3];
+            r.drawTRS('box', [c.x - 0.66*scale, gy + pose.bob + 1.05*scale, c.z + 0.42*scale], 0, c.team === 1 ? 0 : Math.PI, 0, [0.36*scale, 1.05*scale, 0.08], shieldCol, 0);
+          }
+          // healing link beam for surgeon
+          if (c.elite === 'surgeon' && c.eState?.linkTarget && c.eState.linkTarget.hp > 0) {
+            const t = c.eState.linkTarget;
+            r.drawBeam([c.x, gy + 1.6, c.z], [t.x, (t.y||0) + 1.3, t.z], 0.05, [0.4, 1.0, 0.8, 0.5], 4);
+          }
+          continue;
+        }
         const ally = c.team === 1, kind = ally ? 'ally' : (c.sharpshooter ? 'sniper' : 'enemy');
         let st = this.creepMap.get(c.id);
         if (!st) { st = { rig: new V.Rig(), lastX: c.x, lastZ: c.z, lastT: game.time, lastHp: c.hp, lastShoot: c.shootCd, kind, c }; this.creepMap.set(c.id, st); }

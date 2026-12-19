@@ -678,6 +678,130 @@ class DeadlockAudio {
     }
   }
 
+  // ---------------- Phase 8.2 elite procedural audio ----------------
+  playEliteSpawn(pos) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const dest = this._route(pos, 10, 90);
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(88, t);
+    osc.frequency.exponentialRampToValueAtTime(66, t + 0.5);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.24, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.85);
+    osc.connect(g).connect(dest); osc.start(t); osc.stop(t + 0.9);
+    for (let i = 0; i < 3; i++) {
+      const c = this.ctx.createOscillator(); const cg = this.ctx.createGain();
+      c.type = 'square'; c.frequency.setValueAtTime(210 + i * 60, t + 0.1 + i * 0.09);
+      cg.gain.setValueAtTime(0.12, t + 0.1 + i * 0.09);
+      cg.gain.exponentialRampToValueAtTime(0.001, t + 0.16 + i * 0.09);
+      c.connect(cg).connect(dest); c.start(t + 0.1 + i * 0.09); c.stop(t + 0.18 + i * 0.09);
+    }
+  }
+  playEliteStep(pos, heavy) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const dest = this._route(pos, 7, 50);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseShortBuf || this.noiseBuffer(0.16);
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(heavy ? 190 : 330, t);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(heavy ? 0.30 : 0.16, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.13 : 0.09));
+    src.connect(lp).connect(g).connect(dest); src.start(t);
+    const o = this.ctx.createOscillator(); const og = this.ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(heavy ? 62 : 96, t);
+    og.gain.setValueAtTime(heavy ? 0.28 : 0.14, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+    o.connect(og).connect(dest); o.start(t); o.stop(t + 0.12);
+  }
+  playEliteShieldImpact(pos) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const dest = this._route(pos, 9, 70);
+    const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(520, t);
+    o.frequency.exponentialRampToValueAtTime(180, t + 0.08);
+    g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    o.connect(g).connect(dest); o.start(t); o.stop(t + 0.11);
+  }
+  playEliteSpinup(pos) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const dest = this._route(pos, 8, 60);
+    const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(70, t);
+    o.frequency.linearRampToValueAtTime(240, t + 1.0);
+    g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.14, t + 0.9);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1.15);
+    o.connect(g).connect(dest); o.start(t); o.stop(t + 1.2);
+  }
+  playEliteOverheat(pos) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const dest = this._route(pos, 8, 60);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseBrushBuf || this.noiseBuffer(0.3);
+    const hp = this.ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.setValueAtTime(2400, t);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.26, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+    src.connect(hp).connect(g).connect(dest); src.start(t);
+  }
+  playEliteHeal(pos, emergency) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const dest = this._route(pos, 8, 60);
+    const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(emergency ? 520 : 380, t);
+    o.frequency.exponentialRampToValueAtTime(emergency ? 980 : 700, t + 0.28);
+    g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    o.connect(g).connect(dest); o.start(t); o.stop(t + 0.32);
+  }
+  playEliteArtilleryCharge(pos) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const dest = this._route(pos, 12, 110);
+    const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.9);
+    g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.2, t + 0.75);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1.0);
+    o.connect(g).connect(dest); o.start(t); o.stop(t + 1.05);
+  }
+  playEliteArtilleryImpact(pos) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const dest = this._route(pos, 14, 130);
+    const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(90, t);
+    o.frequency.exponentialRampToValueAtTime(30, t + 0.32);
+    g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+    o.connect(g).connect(dest); o.start(t); o.stop(t + 0.42);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseShortBuf || this.noiseBuffer(0.35);
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(600, t);
+    const ng = this.ctx.createGain(); ng.gain.setValueAtTime(0.34, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    src.connect(lp).connect(ng).connect(dest); src.start(t);
+  }
+  playEliteDeath(pos) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const dest = this._route(pos, 10, 90);
+    for (let i = 0; i < 3; i++) {
+      const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+      o.type = 'square'; o.frequency.setValueAtTime(300 - i * 70, t + i * 0.07);
+      o.frequency.exponentialRampToValueAtTime(60, t + i * 0.07 + 0.24);
+      g.gain.setValueAtTime(0.18, t + i * 0.07);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.07 + 0.26);
+      o.connect(g).connect(dest); o.start(t + i * 0.07); o.stop(t + i * 0.07 + 0.28);
+    }
+  }
+
   toggleAmbient() {
     if (!this.ctx) this.init();
     if (!this.ambientStarted) {
