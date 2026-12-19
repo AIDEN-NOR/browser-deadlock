@@ -65,6 +65,10 @@ class DeadlockGame {
       : null;
     this.combatVfx = (typeof window !== 'undefined' && window.CAVisuals && window.CAVisuals.CombatVFX)
       ? new window.CAVisuals.CombatVFX() : null;
+    // ---- Phase 8.2 elite creep systems ----
+    this.eliteManager = (window.CA && window.CA.EliteManager) ? new window.CA.EliteManager(this) : null;
+    this.eliteEffects = (window.CAVisuals && window.CAVisuals.EliteEffects) ? new window.CAVisuals.EliteEffects() : null;
+    this.eliteAnim = (window.CAVisuals && window.CAVisuals.EliteAnimator) ? new window.CAVisuals.EliteAnimator() : null;
     this.aftermath = typeof CombatAftermath === 'function'
       ? new CombatAftermath(this)
       : null;
@@ -468,6 +472,10 @@ class DeadlockGame {
     this.inBaseSanctuary = false;
 
     this.creeps = [];
+    this.eliteManager?.reset();
+    this.eliteEffects?.reset();
+    this.eliteAnim?.reset();
+    window.CAVisuals?.EliteHUD?.reset();
     this.soulOrbs = [];
     this.bullets = [];
     this.particles = [];
@@ -480,6 +488,7 @@ class DeadlockGame {
     this.hitmarkerTimer = 0;
     this.hitmarkerCrit = false;
     this.waveTimer = 1.0;
+    this.eliteWaves = 0;
     this.nextId = 1;
 
     // Cinematic / Overlay controls driven by Director
@@ -1241,10 +1250,19 @@ class DeadlockGame {
     this.speakHeroQuote(0.4);
   }
 
-  damageCreep(creep, dmg, fromPlayer = false, labelPrefix = '') {
+  damageCreep(creep, dmg, fromPlayer = false, labelPrefix = '', fromX, fromZ) {
     if (creep.hp <= 0) return;
     const markMult = creep.markedTimer > 0 ? 1.30 : 1.0;
-    const actual = Math.round(dmg * markMult);
+    let actual = Math.round(dmg * markMult);
+    // Phase 8.2: elite directional mitigation (Bastion shield) before HP loss.
+    if (creep.elite && this.eliteManager) {
+      const sx = fromX !== undefined ? fromX : this.player.x;
+      const sz = fromZ !== undefined ? fromZ : this.player.z;
+      actual = this.eliteManager.mitigation(creep, actual, sx, sz);
+      if (creep.elite === 'bastion' && creep.eState && creep.eState.shield > 0) this.audio?.playEliteShieldImpact?.([creep.x, creep.y+1.2, creep.z]);
+      this.eliteAnim?.flinch?.(creep, actual);
+      this.eliteEffects?.damageSparks?.(creep.x, creep.y+1.1, creep.z, creep.team===-1?[1.0,0.5,0.3]:[0.35,0.95,0.85]);
+    }
     creep.hp -= actual;
     if (fromPlayer) {
       if (this.player.lifesteal > 0) {
@@ -1253,8 +1271,31 @@ class DeadlockGame {
       this.addFloatingText(creep.x, creep.y + 2.3, creep.z, `${labelPrefix}-${actual}`, labelPrefix ? '#ff944d' : '#fff0c2', 0.95);
     }
     if (creep.hp <= 0) {
+      const isElite = !!creep.elite;
       this.spawnBurstParticles(creep.x, creep.y + 1.1, creep.z,
-        creep.team === -1 ? [1.0, 0.42, 0.22] : [0.28, 0.92, 0.82], 16, 7.0, 0.22);
+        creep.team === -1 ? [1.0, 0.42, 0.22] : [0.28, 0.92, 0.82], isElite ? 26 : 16, isElite ? 9.0 : 7.0, 0.22);
+      if (isElite && !creep._eliteRewarded) {
+        creep._eliteRewarded = true;
+        this.eliteEffects?.eliteDeath?.(creep.x, creep.y, creep.z, creep.team===-1?[1.0,0.45,0.3]:[0.4,1.0,0.9]);
+        this.audio?.playEliteDeath?.([creep.x, creep.y+1, creep.z]);
+        this.eliteAnim?.drop?.(creep);
+        if (this.eliteManager) {
+          const rw = this.eliteManager.rewardFor(creep);
+          if (creep.team === -1) {
+            // Extra souls + XP + a distinct, larger soul orb (configurable, no double-count).
+            const bonusSouls = Math.round(35 * rw.souls);
+            this.player.souls += bonusSouls; this.player.totalSoulsEarned += bonusSouls;
+            this.progress.gain(Math.round(20 * rw.xp));
+            if (!this.directorActive) {
+              const orb = this.spawnSoulOrb(creep.x, creep.y + 0.9, creep.z, 75 + bonusSouls, true);
+              orb.side = 1; orb.elite = true; orb.maxAge = 3.0;
+            }
+            this.addFloatingText(creep.x, creep.y + 2.6, creep.z, `ЭЛИТА ПАЛА · +${bonusSouls} ДУШ`, '#ffe066', 1.3);
+          } else {
+            this.progress.gain(Math.round(20 * rw.xp));
+          }
+        }
+      }
       if (this.aftermath) this.aftermath.addBloodGoldSplash(creep.x, creep.z, creep.team === -1, 1.1);
       const near = Math.hypot(creep.x-this.player.x,creep.z-this.player.z) <= 26;
       this.progress.train(-creep.team,20);
@@ -2054,6 +2095,7 @@ class DeadlockGame {
       this.abilityVfx.update(dt);
     }
     if (this.combatVfx) this.combatVfx.update(dt);
+    this.eliteEffects?.update(dt);
     if (this._muzzleLight) { this._muzzleLight.age -= dt; if (this._muzzleLight.age <= 0) this._muzzleLight = null; }
 
     // Narrative subtitle timer
@@ -2394,17 +2436,107 @@ class DeadlockGame {
     return true;
   }
 
+  // ---------- Phase 8.2 elite hooks ----------
+  announceEliteWave(cls, born) {
+    window.CAVisuals?.EliteHUD?.announce?.(born);
+    const def = window.CA?.EliteConfig?.CLASSES?.[cls];
+    if (def) this.pushNarrative('ЭЛИТА НА ПОЛЕ', def.label + ' · ' + def.role + ' — ' + (born.some(b=>b.team===1)?'союзная':'вражеская') + ' волна', '#ffd47c', 3.2);
+  }
+  eliteReaperShot(u, foe, dmg, st) {
+    const p1 = this.getCreepMuzzlePos(u, foe);
+    const p2 = [foe.x, (foe.y || 0) + 1.2, foe.z];
+    this.bullets.push({ p1, p2, color: u.team === 1 ? [0.3, 0.95, 0.85] : [1.0, 0.36, 0.26], age: 0, maxAge: 0.1, thickness: 0.09 });
+    const dmgTo = foe === this.guardian ? 0 : dmg;
+    if (foe === this.guardian) { if (!this.guardian.shielded) this.damageGuardian(dmg); }
+    else if (foe === this.player) {
+      // Enemy reaper suppresses the player: light chip damage, fair dodge window (projectile visible).
+      this.damagePlayer?.(Math.round(dmg * 0.6));
+    } else this.damageCreep(foe, dmgTo, u.team === 1 && false, false);
+    this.audio?.playCreepShot?.(p1, u.team === 1);
+  }
+  onEliteHeal(u, target, amount, emergency) {
+    this.eliteEffects?.damageSparks?.(target.x, (target.y||0)+1.2, target.z, [0.4,1.0,0.8]);
+    this.audio?.playEliteHeal?.([u.x, (u.y||0)+1.3, u.z], emergency);
+    if (emergency) this.addFloatingText(target.x, (target.y||0) + 2.3, target.z, '+' + amount + ' ЭКСТРЕННО', '#68f3cf', 1.0);
+  }
+  onEliteGuard(u) { this.audio?.playEliteShieldImpact?.([u.x, (u.y||0)+1.2, u.z]); }
+  onEliteOverheat(u) {
+    this.eliteEffects?.overheatSteam?.(u.x, (u.y||0)+1.25, u.z);
+    this.audio?.playEliteOverheat?.([u.x, (u.y||0)+1.2, u.z]);
+    this.addFloatingText(u.x, (u.y||0) + 2.4, u.z, 'ПЕРЕГРЕВ', '#ff9a40', 1.0);
+  }
+  onEliteOverheatEnd() {}
+  onEliteShieldBreak(u) {
+    this.eliteEffects?.shieldBreak?.(u.x, (u.y||0)+1.1, u.z, u.team===-1?[1.0,0.45,0.3]:[0.4,1.0,0.9]);
+    this.audio?.playEliteShieldImpact?.([u.x, (u.y||0)+1.1, u.z]);
+    this.addFloatingText(u.x, (u.y||0) + 2.2, u.z, 'ЩИТ РАЗБИТ', '#7cc8ff', 1.15);
+  }
+  onEliteSiegeAim(u, x, z) {
+    const def = window.CA.EliteConfig.CLASSES.siege;
+    this.eliteEffects?.artilleryWarning?.(x, z, def.splash, 0.9);
+    this.audio?.playEliteArtilleryCharge?.([u.x, (u.y||0)+1.6, u.z]);
+  }
+  eliteSiegeImpact(u, x, z, def) {
+    this.eliteEffects?.artilleryImpact?.(x, 0.2, z, u.team===-1?[1.0,0.5,0.3]:[0.4,1.0,0.9]);
+    this.audio?.playEliteArtilleryImpact?.([x, 0.5, z]);
+    // Area damage with distance falloff. Cannot bypass Guardian protection rules (damageGuardian
+    // checks shield/objective itself), and the player takes reduced splash.
+    for (const c of this.creeps) {
+      if (c.hp <= 0 || c.team === u.team) continue;
+      const d = Math.hypot(c.x - x, c.z - z);
+      if (d <= def.splash) {
+        const falloff = 1 - (d / def.splash) * 0.65;
+        this.damageCreep(c, Math.round(def.shellDmg * falloff), false, '💥 ');
+      }
+    }
+    if (this.guardian.alive) {
+      const dg = Math.hypot(this.guardian.x - x, this.guardian.z - z);
+      if (dg <= def.splash) this.damageGuardian(Math.round(def.shellDmg * def.structureMult * 0.8));
+    }
+    const pd = this.player ? Math.hypot(this.player.x - x, this.player.z - z) : 1e9;
+    if (u.team === -1 && pd <= def.splash && this.player.hp > 0) {
+      const falloff = 1 - (pd / def.splash) * 0.7;
+      this.damagePlayer?.(Math.round(def.shellDmg * 0.5 * falloff));
+    }
+    this.road?.impact?.(x, z, 1.4, this.time, [0.9,0.55,0.3]);
+    if (this.combatFeel) this.combatFeel.addShake(0.08);
+  }
+  // Dev-only elite spawn console helper (window.__devElite('bastion')). Disabled in normal play.
+  __devElite(cls, team) {
+    if (!this.eliteManager) return null;
+    return this.eliteManager.devSpawn(cls, team || -1);
+  }
+  worldToScreen(x, y, z, cam) {
+    const r = this.renderer;
+    if (!r || !r.vpMat) return null;
+    const m = r.vpMat;
+    const cx = m[0]*x + m[4]*y + m[8]*z + m[12];
+    const cy = m[1]*x + m[5]*y + m[9]*z + m[13];
+    const cw = m[3]*x + m[7]*y + m[11]*z + m[15];
+    if (cw <= 0.001) return { x: -9999, y: -9999, z: -1 };
+    const sx = (cx / cw * 0.5 + 0.5) * this.width / (this._uiScale || 1);
+    const sy = (0.5 - cy / cw * 0.5) * this.height / (this._uiScale || 1);
+    return { x: sx, y: sy, z: cw };
+  }
+
   updateWavesAndCreeps(dt) {
     this.waveTimer -= dt;
     if (this.waveTimer <= 0) {
       this.waveTimer = 17.0;
       const allyCount = this.creeps.filter(c => c.team === 1 && c.hp > 0).length;
       const enemyCount = this.creeps.filter(c => c.team === -1 && c.hp > 0).length;
-      if (allyCount < 8) this.spawnCreepWave(this.directorActive ? -74 : this.frontSpawn, 1, 4);
-      if (enemyCount < 8 && this.guardian.alive) this.spawnCreepWave(68, -1, 4);
+      const allyOk = allyCount < 8, enemyOk = enemyCount < 8 && this.guardian.alive;
+      if (allyOk) this.spawnCreepWave(this.directorActive ? -74 : this.frontSpawn, 1, 4);
+      if (enemyOk) this.spawnCreepWave(68, -1, 4);
+      // Phase 8.2A: every 4th reinforcement wave fields one elite per faction.
+      this.eliteManager?.onWave(++this.eliteWaves, {
+        allySpawnZ: (this.directorActive ? -72 : this.frontSpawn - 3),
+        enemySpawnZ: 66, allyOk, enemyOk,
+      });
     }
 
     const count = this.creeps.length;
+    this._eliteTick = ((this._eliteTick || 0) + 1) % 2;
     const targets = window.creepTargets?.prepare(this.creeps);
     for (let i = 0; i < this.creeps.length; i++) {
       const c = this.creeps[i];
@@ -2446,9 +2578,14 @@ class DeadlockGame {
       // Status damage still ticks while down. The creep cannot shoot, deny or march.
       if (this.updateTrip(c,dt)) continue;
 
+      // Phase 8.2: elite FSM consumes the unit's action slot when it acts (staggered by id).
+      if (c.elite && this.eliteManager && (i + (this._eliteTick || 0)) % 2 === 0) {
+        this.eliteManager.update(c, dt);
+      }
+
       // Enemy sharpshooter tries to DENY floating Soul Orbs after orb.denyDelay!
       let deniedOrb = false;
-      if (c.team === -1 && (c.sharpshooter || this.directorActive)) {
+      if (c.team === -1 && !c.elite && (c.sharpshooter || this.directorActive)) {
         for (const orb of this.soulOrbs) {
           if (orb.alive && orb.allowEnemyDeny && orb.age >= orb.denyDelay) {
             if (Math.hypot(orb.x - c.x, orb.z - c.z) < 26) {
@@ -2484,6 +2621,7 @@ class DeadlockGame {
       }
 
       const haste = !this.directorActive && !this.victory && this.bell?.owner === c.team ? 1.3 : 1;
+      if (c.elite) continue; // elite attacks handled by elite-manager FSM (reaper/siege)
       if (bestTarget && bestDist < 15.5) {
         c.shootCd -= dt * haste;
         if (c.shootCd <= 0) {
@@ -3021,6 +3159,7 @@ class DeadlockGame {
     if (this.destruction) this.destruction.render(r);
     if (this.combatFeel) this.combatFeel.render3D(r);
     if (this.combatVfx) this.combatVfx.render(r, this.footTrails && !this.footTrails.failed && !this.menuMode && this._muzzleLight ? this.getMuzzlePos() : null);
+    if (!this.menuMode) this.eliteEffects?.render(r);
     if (!this.menuMode) this.footTrails?.render(r,this.time,this);
     if (this.atmosphere) this.atmosphere.render(r);
     if (this.postProcess) this.postProcess.render(this.time);
@@ -3715,6 +3854,10 @@ class DeadlockGame {
     if (this.combatFeel && !this.shopOpen) this.combatFeel.renderHudOverlay(ctx);
     if (this.combatFeel && !this.shopOpen && this.combatFeel.renderHudBadges) this.combatFeel.renderHudBadges(ctx, this);
     if (this.cover) this.cover.renderHudPrompt(ctx);
+    if (window.CAVisuals?.EliteHUD && !this.directorActive) {
+      this._uiScale = Math.min(this.width / 1920, this.height / 1080) || 1;
+      window.CAVisuals.EliteHUD.draw(ctx, this, this.getCameraPose());
+    }
 
     ctx.restore();
   }
