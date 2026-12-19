@@ -891,6 +891,7 @@
           footL: sk.worldFootL, footR: sk.worldFootR, hips: hipsWorld, groundY: groundNow, legLen,
           airborne: airborneNow, vy: p.vy, dash: p.dashTimer > 0, slide: p.slideTimer > 0,
           zip: p.onZipline, ladder: p.onLadder, debug: window.CAVisuals.__ikDebug === true,
+          stancePhaseL: lc?.stancePhaseL, stancePhaseR: lc?.stancePhaseR,
           stanceL: lc ? lc.stanceL : undefined, stanceR: lc ? lc.stanceR : undefined,
           footRollL: lc ? lc.footRollL : 0, footRollR: lc ? lc.footRollR : 0,
           releaseRate: heroId === 'maestro_noir' ? 32 : 10,

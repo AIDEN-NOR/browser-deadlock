@@ -70,7 +70,9 @@
       // Vertical: 2-bounce per stride (double support). Compress on landing.
       const gaitBob = grounded ? Math.abs(Math.sin(ph)) * 0.5 + Math.max(0, Math.cos(ph * 2)) * 0.5 : 0;
       const landAmt = (inp.landK || 0) * (inp.landLevel === 'heavy' ? 1 : inp.landLevel === 'medium' ? 0.6 : 0.3);
-      const hipDropTarget = gaitBob * A * 0.022 * P.hip * P.bob + landAmt * 0.085 + (inp.slideK || 0) * 0.05 + (inp.jumpK || 0) * 0.02;
+      // Milestone B: center-of-mass sinks slightly under acceleration (weight transfer into the drive).
+      const accelSink = Math.abs(clamp((inp.accelF || 0) / 22, -0.6, 0.6)) * 0.026 * P.hip * (0.5 + 0.5 * P.inertia);
+      const hipDropTarget = gaitBob * A * 0.022 * P.hip * P.bob + landAmt * 0.085 + (inp.slideK || 0) * 0.05 + (inp.jumpK || 0) * 0.02 + accelSink;
       this.hipDrop = step(this.hipDrop, hipDropTarget, 12 * P.stab * P.recover, dt);
       // Shift toward the supporting leg, anticipating the smoothing delay.
       const dir = inp.vf < -.25 ? -1 : 1;
@@ -117,11 +119,17 @@
       // Walking: shoulder opposing the swinging leg rises slightly (clavicle elevation).
       const scapGaitL = (right * 0.045 * A) * P.shoulder;   // left clavicle follows right leg
       const scapGaitR = (left * 0.045 * A) * P.shoulder;
+      // Milestone D: shoulder inertia for heavy armour (Cobb). The clavicles lag the body's
+      // acceleration and turn, so the mass visibly settles a moment after the torso does.
+      const shoulderLag = (P.inertia - 1) * 0.5;
+      const scapInertiaL = clamp((inp.accelS || 0) / 20, -0.6, 0.6) * 0.035 * shoulderLag
+                         - clamp((inp.turn || 0), -0.4, 0.4) * 0.05 * shoulderLag;
+      const scapInertiaR = -scapInertiaL * 0.6;
       // Landing: both shoulders compress downward; jump: elevate.
       const jk = inp.jumpK || 0, lk2 = inp.landK || 0;
       const elevBase = jk * 0.10 - lk2 * 0.12;
-      this.scapL = step(this.scapL, scapGaitL + elevBase + breathe * 0.5, 11 * P.recover, dt);
-      this.scapR = step(this.scapR, scapGaitR + elevBase + breathe * 0.5, 11 * P.recover, dt);
+      this.scapL = step(this.scapL, scapGaitL + elevBase + breathe * 0.5 + scapInertiaL, 11 * P.recover, dt);
+      this.scapR = step(this.scapR, scapGaitR + elevBase + breathe * 0.5 + scapInertiaR, 11 * P.recover, dt);
       // x = shrug (elevation) about the clavicle's lateral axis; y = wrap forward.
       R.Clavicle_L[0] = this.scapL; R.Clavicle_L[2] = this.scapL * 0.4;
       R.Clavicle_R[0] = this.scapR; R.Clavicle_R[2] = -this.scapR * 0.4;

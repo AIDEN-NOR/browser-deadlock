@@ -277,9 +277,18 @@
       pL[0] = -(inp.footL ? inp.footL[0] - (inp.hips?inp.hips[0]:0) : 0) * 0.0 - px; // outward (-X) for left
       pL[1] = -0.35; pL[2] = 1.0;
       pR[0] = px; pR[1] = -0.35; pR[2] = 1.0;
+      // ---- Milestone A: stance foot leveling. While a foot is planted, gently flatten the sole
+      // onto the ground. Bias by gait phase: small toe-up just after heel strike, small toe-down
+      // toward toe-off, so the plant rolls instead of snapping flat. Scaled by plant weight so
+      // swing feet fall back to the animation pose untouched.
+      const phaseL = inp.stancePhaseL !== undefined ? inp.stancePhaseL : 0.5;
+      const phaseR = inp.stancePhaseR !== undefined ? inp.stancePhaseR : 0.5;
+      const levelBias = (phase) => clamp((0.5 - phase) * 0.34, -0.17, 0.19); // +heel(up) early, -toe(down) late
+      const levelL = levelBias(phaseL);
+      const levelR = levelBias(phaseR);
       out.ikLegs = [
-        { thigh:'ThighL', shin:'ShinL', foot:'Foot_L', target: tL, pole: pL, weight: Math.max(this.lockL.weight, 0.0), roll: inp.footRollL || 0 },
-        { thigh:'ThighR', shin:'ShinR', foot:'Foot_R', target: tR, pole: pR, weight: Math.max(this.lockR.weight, 0.0), roll: inp.footRollR || 0 },
+        { thigh:'ThighL', shin:'ShinL', foot:'Foot_L', target: tL, pole: pL, weight: Math.max(this.lockL.weight, 0.0), roll: inp.footRollL || 0, level: levelL },
+        { thigh:'ThighR', shin:'ShinR', foot:'Foot_R', target: tR, pole: pR, weight: Math.max(this.lockR.weight, 0.0), roll: inp.footRollR || 0, level: levelR },
       ];
       if (this.debug || inp.debug) this.debug = { footL:this._footL, footR:this._footR, tgtL:tL, tgtR:tR, gL, gR, wL:this.lockL.weight, wR:this.lockR.weight, pelvis:this.pelvisDrop, state: inp.airborne?'air':(inp.slide?'slide':(inp.dash?'dash':'ground')), land:this.landIntensity };
       return out;

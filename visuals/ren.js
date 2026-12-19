@@ -3,6 +3,7 @@
 (() => {
   const ID='ren', PI=Math.PI, {sin,cos}=Math;
   const models=new WeakMap();
+  const locos=new WeakMap();
   async function load(r) {
     const response=await fetch('assets/heroes/ren.glb?v=102');
     if(!response.ok) throw Error(response.statusText);
@@ -35,21 +36,28 @@
     const dt=Math.max(0,Math.min(.08,t-(p.renTime??t)));
     p.renTime=t;
     const speed=Math.hypot(p.vx,p.vz), run=zip||slide?0:Math.min(1,speed/7);
-    const dir=(p.vz*cos(yaw)+p.vx*sin(yaw))<0?-1:1;
+    const dirSign=(p.vz*cos(yaw)+p.vx*sin(yaw))<0?-1:1;
     const strafe=(p.vx*cos(yaw)-p.vz*sin(yaw))/Math.max(speed,1);
-    const cycle=p.renCycle=(p.renCycle||0)+dt*Math.min(17,speed*1.65)*dir;
+    // Phase 11: distance-driven gait via RenLocomotion (no slide, smooth reverse, landing absorption).
+    const L=(locos.get(p)||(locos.set(p,new window.CAVisuals.RenLocomotion()),locos.get(p)));
+    const floor=g.interiors?.getGroundHeight(x,z,y) ?? 0;
+    const airAmt=zip||slide?0:Math.min(1,Math.max(Math.abs(p.vy)/4,(y-floor)*4));
+    const L0=L.update(dt,{speed,run,zip,slide,air:zip?0:airAmt,vy:p.vy,yaw,dirSign});
+    const dir=L0.dir, cycle=L0.phase;
     const action=p.renAction, u=action?Math.min(1,Math.max(0,(t-action.time)/action.life)):1;
     const weight=sin(PI*u), spin=action?.key==='R'?2*PI*u*u*(3-2*u):0;
     const guard=action?.key==='E'?weight:0;
     const swing=weight-guard, cut=(action?.side||1)*swing*Math.sin((u-.38)*PI*1.7);
-    const air=zip?0:Math.min(1,Math.abs(p.vy)/4);
+    const air=airAmt;
     const bow=p.gesture?sin(PI*Math.min(1,(t-p.gesture.start)/2.35))**2:0;
     // Settle into a measured blade salute and follow the edge with the eyes.
     const salute=window.CAVisuals.HeroGestures?.rest?.(g,u<1 || air>.02) || 0;
     const inertia=p.renMomentum ||= new window.CAVisuals.GaitMomentum();
     inertia.update(dt,strafe*run,(p.vz*cos(yaw)+p.vx*sin(yaw))/7,.92,!zip&&!slide&&!air&&p.hp>0);
     const shift=-.033*cos(cycle)*dir*run*(1-air)+.029*inertia.x;
-    const lift=zip ? 0.12:slide?-.47:Math.abs(cos(cycle))*.083*run-.048*run-.068*weight;
+    const lift=zip ? 0.12:slide?-.47
+      :Math.abs(cos(cycle))*.083*run-.048*run-.068*weight
+      -L0.crouch-L0.landDrop;
     const M=window.CursedApple3D, unit=[1,1,1];
     let next=0;
     const root=parts.transforms[next++];
@@ -68,12 +76,16 @@
     joint('helm',chest,0,1.6,0,bow*.2-.14*run+.026*cos(t*2),-.78*twist-.33*salute);
     for(const s of [-1,1]){
       const L=s<0?'R':'L', step=sin(cycle)*s*run;
-      const bend=zip ? 0.85+s*.34:slide ? 0.38:air*(.71+s*.31)+run*(.31+.82*Math.max(0,s*cos(cycle)*dir))+.14*weight;
-      const thigh=zip?-.42:slide?-1.27:-.28*air-.67*step*(1-.65*Math.abs(strafe))-.49*bend;
+      const turnLift=s>0?L0.turnLiftL:L0.turnLiftR;
+      const bend=zip ? 0.85+s*.34:slide ? 0.38
+        :air*(.71+s*.31)+run*(.31+.82*Math.max(0,s*cos(cycle)*dir))+.14*weight
+        +L0.landBend*(s*cos(cycle)*dir>0?1.15:0.85);
+      const thigh=zip?-.42:slide?-1.27:-.28*air-.67*step*(1-.65*Math.abs(strafe))-.49*bend-turnLift*1.4;
       const hip=joint('hip'+L,root,s*.133,.993,0,thigh,-.2*s*stance,.045*s+.142*s*stance+step*strafe*.49);
       const knee=joint('knee'+L,hip,s*.133,.508,0,bend);
       const push=Math.max(0,-sin(cycle)*s)**4*run*(1-air)*(1-Math.abs(strafe));
-      joint('foot'+L,knee,s*.133,.124,0,-thigh-bend+.27*bend+.19*push);
+      const roll=(s>0?L0.footRollL:L0.footRollR)*(zip||slide?0:1);
+      joint('foot'+L,knee,s*.133,.124,0,-thigh-bend+.27*bend+.19*push+.45*roll);
       joint('tail'+L,chest,0,1.56,-.174,-.94+.63*run+.12*sin(5*t+s),.52*s+.18*sin(3*t),0);
       const sword=s<0, hook=zip&&!sword;
       const shoulder=hook?-PI:sword?-.49-.56*salute+.18*step-.93*swing-.54*guard:.57*step-.61*bow+.32*swing-.62*guard;

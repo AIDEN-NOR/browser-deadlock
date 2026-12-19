@@ -13,9 +13,9 @@
   const STYLE = {
     // splay: outward thigh angle (rad) so legs never cross; footroll: heel->toe amplitude;
     // stanceYaw: hip turn-out for a grounded base stance.
-    maestro_noir:      { stride: 1.16, cadence: 0.94, lean: 0.85, arm: 0.90, inertia: 1.00, settle: 6.5, breathe: 1.00, splay: 0.055, footroll: 0.30, stanceYaw: 0.05 },
-    sister_sulfur:     { stride: 0.92, cadence: 1.15, lean: 1.05, arm: 0.52, inertia: 0.80, settle: 8.0, breathe: 0.85, splay: 0.075, footroll: 0.34, stanceYaw: 0.03 },
-    cobb_the_drowning: { stride: 0.80, cadence: 0.78, lean: 1.20, arm: 0.62, inertia: 1.55, settle: 4.4, breathe: 0.70, splay: 0.135, footroll: 0.40, stanceYaw: 0.10 },
+    maestro_noir:      { stride: 1.16, cadence: 0.94, lean: 0.85, arm: 0.90, inertia: 1.00, settle: 6.5, breathe: 1.00, splay: 0.055, footroll: 0.30, stanceYaw: 0.05, weight: 1.00 },
+    sister_sulfur:     { stride: 0.92, cadence: 1.15, lean: 1.05, arm: 0.52, inertia: 0.80, settle: 8.0, breathe: 0.85, splay: 0.075, footroll: 0.34, stanceYaw: 0.03, weight: 0.82 },
+    cobb_the_drowning: { stride: 0.80, cadence: 0.78, lean: 1.20, arm: 0.62, inertia: 1.55, settle: 4.4, breathe: 0.70, splay: 0.135, footroll: 0.40, stanceYaw: 0.10, weight: 1.45 },
   };
 
   // Two velocity filters isolate a change of direction without a one-frame impulse.
@@ -53,6 +53,9 @@
       // Dynamic transition state (C2): start push-off, stop brace, reversal plant.
       this.startK = 0; this.stopK = 0; this.reversalK = 0; this.prevSpeedRaw = 0;
       this.moveDirSign = 1;
+      this.turnStep = 0; this.turnStepPhase = 0;
+      // Milestone B: body inertia (momentum in velocity space) — overshoots on direction change.
+      this.momF = 0; this.momS = 0; this.comDrop = 0;
       this._extra = Object.create(null);
       for (const n of ['Root','Spine','Chest','Head','ArmL','ArmR','Forearm_L','Forearm_R','ThighL','ThighR','ShinL','ShinR','Foot_L','Foot_R']) this._extra[n] = [0,0,0];
       this.offsets = Object.create(null);
@@ -75,6 +78,17 @@
       this.accelS = step(this.accelS, clamp((vs - this.prevVs) / dt, -35, 35), 9, dt);
       const alignment = (vf*this.prevVf + vs*this.prevVs) / Math.max(.001,rawSpeed*this.prevSpeedRaw);
       this.prevVf = vf; this.prevVs = vs;
+
+      // ---- Milestone B: body inertia. A body in motion carries momentum; a fast direction change
+      // makes the mass overshoot its feet before the new stance catches it. momF/momS are smoothed
+      // in velocity space and decay quickly so steady-state speed is unaffected (only transitions).
+      this.momF = step(this.momF, vf, 3.2 / s.inertia, dt);
+      this.momS = step(this.momS, vs, 4.0 / s.inertia, dt);
+      const momLagF = clamp((vf - this.momF) / cap, -0.5, 0.5);   // >0 when accelerating fwd, <0 when braking
+      const momLagS = clamp((vs - this.momS) / cap, -0.5, 0.5);
+      // Center-of-mass drop under acceleration: heavier bodies sink more into the drive.
+      const comTarget = clamp(Math.abs(this.accelF) / 22, 0, 0.6) * 0.03 * (0.5 + 0.5 * s.inertia);
+      this.comDrop = step(this.comDrop, comTarget, 8 / s.inertia, dt);
 
       // ---- dynamic transition detection: start (0->move), stop (move->0), reversal (dir flip).
       const rawSpd = rawSpeed;
@@ -180,12 +194,36 @@
       set('Toe_L',-.86*roll*toeL,0,0);
       set('Toe_R',-.86*roll*toeR,0,0);
 
+      // ---- Milestone A: turn-in-place stepping. When the hero pivots while nearly stationary,
+      // alternate small foot lifts so the feet re-plant instead of glue-pivoting. The step alternates
+      // at a rate driven by turn speed; amplitude fades out once the hero is moving (walk handles it).
+      const turnRateAbs = Math.abs(this.turnVel);
+      const lowSpeed = clamp(1 - this.speed * 2.2, 0, 1);
+      const wantTurnStep = grounded ? clamp((turnRateAbs - 0.6) / 3.0, 0, 1) * lowSpeed : 0;
+      this.turnStep = step(this.turnStep, wantTurnStep, 10, dt);
+      this.turnStepPhase += dt * (3.5 + turnRateAbs * 2.2);
+      let pivotYaw = 0;
+      if (grounded && this.turnStep > 0.02) {
+        const dir = this.turnVel < 0 ? -1 : 1;
+        const s1 = Math.sin(this.turnStepPhase), s2 = Math.sin(this.turnStepPhase + PI);
+        const lift = this.turnStep * 0.34;
+        O.ThighL[0] += (-0.55 * Math.max(0, s1)) * lift * this.turnStep;
+        O.ThighR[0] += (-0.55 * Math.max(0, s2)) * lift * this.turnStep;
+        O.ShinL[0] += (1.1 * Math.max(0, s1)) * lift * this.turnStep;
+        O.ShinR[0] += (1.1 * Math.max(0, s2)) * lift * this.turnStep;
+        pivotYaw = this.turnStep * 0.12 * dir * (s1 - s2) * 0.5;
+      }
+
       // ---- pelvis / spine: counter-rotation, weight transfer, forward lean, braking settle.
       const pelvisRoll = 0.028 * Math.sin(ph) * A - this.lateral * 0.5;
       const pelvisYaw = 0.09 * left * A + this.turn * 0.6;
-      set('Root', 0, pelvisYaw, pelvisRoll);
-      set('Spine', this.lean + this.brake * 0.06 + breathe, -pelvisYaw * 0.35, this.lateral);
-      set('Chest', this.lean * 0.4 + breathe * 0.8, -pelvisYaw * 0.55 - this.turn * 0.35, this.lateral * 0.25);
+      // Milestone B: momentum-driven body lean. When the feet change support faster than the mass
+      // (accel/brake/lateral), the torso tips with the residual momentum, then recovers smoothly.
+      const momPitch = -momLagF * 0.14 * s.inertia;   // accel -> lean back into the push; brake -> pitch fwd
+      const momRoll = momLagS * 0.10 * s.inertia;
+      set('Root', 0, pelvisYaw + pivotYaw, pelvisRoll + momRoll * 0.4);
+      set('Spine', this.lean + this.brake * 0.06 + breathe + momPitch, -pelvisYaw * 0.35, this.lateral + momRoll * 0.5);
+      set('Chest', this.lean * 0.4 + breathe * 0.8 + momPitch * 0.6, -pelvisYaw * 0.55 - this.turn * 0.35, this.lateral * 0.25 + momRoll * 0.3);
       set('Neck', -this.lean * 0.3, this.turn * 0.5, 0);
       // Head stabilization: counter the torso so the gaze stays level.
       set('Head', -this.lean * 0.5, this.turn * 0.4 - pelvisYaw * 0.3, sway * 0.4);
@@ -211,6 +249,11 @@
         const rising = clamp(vy / 7, -1, 1);             // +1 takeoff/rising, -1 descending
         const tuck = clamp(0.5 + 0.5 * Math.sin(this.airTime * 3.2), 0, 1) * (1 - Math.abs(rising));
         const addo = (n, x) => { O[n][0] += x; };
+        // Milestone C: takeoff push-off — at the very start of a rising jump the support legs EXTEND
+        // (push the ground away) before folding into the airborne tuck. Reads as a real launch.
+        const pushExt = clamp(1 - this.airTime / 0.20, 0, 1) * clamp(rising, 0, 1);
+        addo('ThighL', pushExt * 0.26); addo('ThighR', pushExt * 0.26);
+        O.ShinL[0] -= pushExt * 0.34; O.ShinR[0] -= pushExt * 0.34;
         addo('ThighL', -jk * (0.55 + 0.5 * tuck)); addo('ThighR', -jk * (0.45 + 0.55 * tuck));
         O.ShinL[0] += jk * (0.35 + 0.8 * tuck); O.ShinR[0] += jk * (0.30 + 0.8 * tuck);
         O.Foot_L[0] += jk * (-0.12 - 0.1 * tuck); O.Foot_R[0] += jk * (0.12);
@@ -222,11 +265,18 @@
       // ---- landing absorption: knee/hip compression + forward torso, decays with landK.
       const lk = this.landK;
       if (lk > 0.001) {
-        const amt = this.landLevel === 'heavy' ? 1.0 : this.landLevel === 'medium' ? 0.6 : 0.3;
-        O.ThighL[0] -= lk * amt * 0.60; O.ThighR[0] -= lk * amt * 0.60;
-        O.ShinL[0] += lk * amt * 1.2; O.ShinR[0] += lk * amt * 1.2;
+        // Milestone C: weight-dependent landing. Heavier heroes (Cobb) absorb harder — deeper squat,
+        // wider drop, and a controlled asymmetric stagger (one leg leads) so it reads as mass, not a
+        // symmetric robot crouch. Agile heroes (Sulfur) stay springy.
+        const wgt = s.weight || 1.0;
+        const baseAmt = this.landLevel === 'heavy' ? 1.0 : this.landLevel === 'medium' ? 0.6 : 0.3;
+        const amt = baseAmt * wgt;
+        const stag = (this.landLevel !== 'light') ? clamp((wgt - 0.9) * 0.5, 0, 0.5) : 0; // heavy bias
+        O.ThighL[0] -= lk * amt * (0.60 + stag * 0.30); O.ThighR[0] -= lk * amt * (0.60 - stag * 0.30);
+        O.ShinL[0] += lk * amt * (1.2 + stag * 0.5); O.ShinR[0] += lk * amt * (1.2 - stag * 0.4);
         O.Spine[0] += lk * amt * 0.22; O.Chest[0] += lk * amt * 0.12;
-        O.ArmL[0] += lk * amt * 0.25; O.ArmR[0] += lk * amt * 0.25;
+        O.ArmL[0] += lk * amt * 0.25; O.Root[1] += lk * amt * (wgt - 1) * 0.18; // heavy landing twists slightly
+        O.Root[0] += lk * amt * stag * 0.10;   // asymmetric forward dip
         this.landDrop = lk * amt * 0.11;
       } else this.landDrop = 0;
       // ---- dash: directional body inclination + supporting-leg extension.
@@ -273,8 +323,8 @@
       this.stanceR = grounded && (!moving || -support < .08);
       this.stancePhaseL = this.stanceL && moving ? (1-left*dir)*.5 : 0;
       this.stancePhaseR = this.stanceR && moving ? (1+left*dir)*.5 : 0;
-      O.Spine[2] -= .085*momentum.x;
-      O.Chest[0] += .066*momentum.z;
+      O.Spine[2] -= .055*momentum.x;
+      O.Chest[0] += .042*momentum.z;
       O.Head[2] += .058*momentum.x;
       O.ShinL[0] += .12*momentum.brace*stanceL;
       O.ShinR[0] += .12*momentum.brace*stanceR;
@@ -321,15 +371,25 @@
         const split = .24*jk*clamp(vy/6,-1,1);
         O.ThighL[0] -= split; O.ThighR[0] += split;
         O.ShinL[0] += .18*jk;
-        // Let the elbow trail the upper arm. Preserve the separate action layers.
+        // Milestone D: Maestro's free left arm swings naturally like a pendulum (lags the body,
+        // eases at the extremes) instead of a rigid sine. The elbow trails the upper arm.
         const swing = drive*(1-.65*aimW);
-        O.ArmL[0] -= .09*left*swing;
-        O.ArmL[2] -= .08*drive;
-        O.Forearm_L[0] -= (.55 + .10*Math.sin(ph-.55))*swing;
-        O.Hand_L[0] += .045*Math.sin(ph-.85)*swing;
+        const armLag = Math.sin(ph-.34);                       // phase-lagged swing
+        const armEase = Math.sign(armLag)*Math.pow(Math.abs(armLag),0.72); // eased extremes
+        O.ArmL[0] -= .155*armEase*swing;
+        O.ArmL[2] -= .08*drive - .035*armEase*swing;
+        O.Forearm_L[0] -= (.55 + .13*armEase)*swing;
+        O.Hand_L[0] += .05*Math.sin(ph-.85)*swing;
         O.ArmR[0] -= right*.22*arm;
         O.Forearm_R[0] -= .22*drive*(1-aimW);
       }
+      if (grounded) this.bounce -= .4*this.comDrop;
+      if (pivotYaw && !moving) {
+        if (Math.sin(this.turnStepPhase)>0) this.stanceL=false;
+        else this.stanceR=false;
+      }
+      if (!moving || !this.stanceL) this.stancePhaseL=.5;
+      if (!moving || !this.stanceR) this.stancePhaseR=.5;
       return O;
     }
   }

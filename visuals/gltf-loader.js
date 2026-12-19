@@ -610,6 +610,17 @@
         this._dir(k.curLo, k.foot, k.knee);
         this._applyBoneDelta(si, k.curLo, k.lo, w, k);
         this._invalidateUp(fi);
+        // Phase 11: stance foot leveling. leg.level is an extra local-X pitch (radians) supplied by
+        // the IK solver; it flattens the sole onto the ground while the foot is planted (weight
+        // blended), so heels/toes stop sinking or floating on contact. Swing feet (w~0) are unaffected.
+        if (leg.level) {
+          if (!this._lvlQ) { this._lvlQ = new Float32Array(4); this._lvlPose = new Float32Array(4); }
+          this._lvlPose.set(this.localR[fi]);
+          this._offsetQuat(this._lvlQ, leg.level * w, 0, 0);
+          quatMul(this._lvlQ, this._lvlQ, this._lvlPose);
+          this.localR[fi].set(this._lvlQ);
+          mat4FromTRS(this.localMat[fi], this.localT[fi], this.localR[fi], this.localS[fi]);
+        }
         touched = true;
       }
       if (touched) this._rebuildJointRows();

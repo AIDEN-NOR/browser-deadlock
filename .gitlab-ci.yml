@@ -18,6 +18,7 @@ verify_sources:
     - node --test tests/navigation.test.mjs
     - node --test tests/living-city.test.cjs
     - node --test tests/combat-world.test.cjs
+    - node --test tests/phase11-locomotion.test.cjs
     - for f in visuals/*.js visuals/atmosphere/*.js visuals/combat-world/*.js; do node --check "$f" || exit 1; done
     - node --check game.js
     - node --check director.js
