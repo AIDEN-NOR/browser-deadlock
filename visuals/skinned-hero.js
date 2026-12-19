@@ -411,11 +411,37 @@
         }
 
         let indices = prim.indices;
+        // Maestro also has a cane split across three shared materials.
+        // Cut complete faces in bind space, before the limb weights pull it apart.
+        if (bakedPistol && indices && (prim === parts[0] || prim === parts[1] || prim === parts[2])) {
+          const cane = i => Math.abs(prim.pos[3*i]) < .11 &&
+            prim.pos[3*i+2] > .25 && prim.pos[3*i+1] < 1.32;
+          const keep = [];
+          for (let k=0; k<indices.length; k+=3) {
+            const a=indices[k], b=indices[k+1], c=indices[k+2];
+            if (!(cane(a) && cane(b) && cane(c))) keep.push(a,b,c);
+          }
+          indices = new indices.constructor(keep);
+        }
         // Sulfur's original rifle is skinned across both arms. Its material also
         // contains the boots, separated from the weapon by a gap in bind space.
         if (heroId === 'sister_sulfur' && prim === asset.primitives[2] &&
             prim.vCount === 2677 && indices) {
           indices = indices.filter(i => prim.pos[3*i+1] < 1);
+          // Sulfur's rear boot crosses X=0 in bind pose. Its positive-X
+          // vertices were assigned to the opposite leg by the auto-rig.
+          if (asset.skin && prim.joints) {
+            const names = asset.skin.joints.map(i => asset.nodes[i].name);
+            const left = names.map(name => names.indexOf(name.replace(/R$/, 'L')));
+            for (let i=0; i<prim.vCount; i++) {
+              if (prim.pos[3*i+1] >= 1 || prim.pos[3*i+2] >= 0) continue;
+              for (let k=i*4; k<i*4+4; k++) {
+                const j = prim.joints[k];
+                if (/^(ShinR|ThighR|Foot_R|Toe_R)$/.test(names[j]) && left[j]>=0)
+                  prim.joints[k] = left[j];
+              }
+            }
+          }
         }
         let ibo = null;
         let idxType = gl.UNSIGNED_SHORT;

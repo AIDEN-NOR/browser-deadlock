@@ -152,6 +152,11 @@
     }
 
     render(renderer) {
+      if (!this.bolts.some(b => b.active)) return 0;
+      // Volumetric cones leave their own shader and vertex bindings active.
+      // drawBeam uses the main renderer's uniforms and mesh cache.
+      renderer.gl.useProgram(renderer.prog);
+      renderer.boundMesh = null;
       let drawCalls = 0;
       const gl = renderer.gl;
       gl.depthMask(false);

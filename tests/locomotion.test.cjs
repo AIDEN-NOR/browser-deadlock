@@ -158,3 +158,18 @@ test('strafe mirrors lateral steps and stopping freezes phase', () => {
   // both strafe directions produce a non-trivial, opposite-signed lateral step
   assert.ok(stepL[0] > 0.05 && stepL[1] < -0.05, 'strafe steps opposite: '+stepL);
 });
+
+test('forward recovery releases the bending knee from ground lock on both sides', () => {
+  for (const id of ['maestro_noir','sister_sulfur','cobb_the_drowning']) {
+    const l = new LocomotionController(id);
+    const input = {vf:9, vs:0, yaw:0, distance:.15, maxSpeed:9.5};
+    run(l, 1, input);
+    for (const phase of [0, Math.PI]) {
+      l.phase = phase;
+      const pose = l.update(1/60, input);
+      assert.equal(l.stanceL, phase !== 0);
+      assert.equal(l.stanceR, phase === 0);
+      assert.equal(pose.ShinL[0] > pose.ShinR[0], phase === 0);
+    }
+  }
+});

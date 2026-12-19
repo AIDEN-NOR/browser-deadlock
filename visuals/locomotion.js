@@ -119,11 +119,17 @@
       const set = (n, x, y, z) => { const o = O[n]; if (o) { o[0] = x; o[1] = y; o[2] = z; } };
 
       // ---- legs: heel-strike -> mid-stance -> toe-off -> swing, with anatomical stance splay.
-      const hipL = (left * 0.42 + (back ? 0.10 : 0.16)) * A - 0.16 * back;
-      const hipR = (right * 0.42 + (back ? 0.10 : 0.16)) * A - 0.16 * back;
-      const stanceL = Math.max(0, Math.cos(ph)), stanceR = Math.max(0, Math.cos(ph + PI));
-      const kneeL = (0.06 + 0.62 * Math.max(0, -left) + 0.18 * stanceL) * A + 0.14 * back;
-      const kneeR = (0.06 + 0.62 * Math.max(0, -right) + 0.18 * stanceR) * A + 0.14 * back;
+      // Rising sine brings the leg forward. Fold during recovery and
+      // extend before contact, so the planted foot travels backwards.
+      const sweep = Math.cos(ph);
+      const stanceL = Math.max(0, -sweep), stanceR = Math.max(0, sweep);
+      const liftL = Math.max(0, sweep - .28*left);
+      const liftR = Math.max(0, -sweep - .28*right);
+      const flex = .48 + .64 * Math.min(1,A);
+      const kneeL = (.13 + flex*liftL + .16*stanceL)*A + .14*back;
+      const kneeR = (.13 + flex*liftR + .16*stanceR)*A + .14*back;
+      const hipL = (.59*left + .46*stanceR + .16)*A - .16*back;
+      const hipR = (.59*right + .46*stanceL + .16)*A - .16*back;
       const sideStep = 0.32 * A * this.side * left;
       // Outward stance splay: scales from a small grounded base at idle to full gait width while
       // moving (prevents legs crossing from front/rear views without dancing idle).
@@ -232,12 +238,12 @@
       this.bounce = moving ? 0.012 * (0.5 + 0.5 * Math.cos(ph * 2)) * A - this.brake * 0.006 : -this.brake * 0.004;
       this.stride = A; this.cadence = 0.9 + 0.5 * this.speed;
       // Stance windows (gait phase). Slight overlap keeps a double-support moment.
-      this.stanceL = moving ? (Math.cos(ph) > -0.35) : true;
-      this.stanceR = moving ? (Math.cos(ph + PI) > -0.35) : true;
+      this.stanceL = moving ? (sweep < .08) : true;
+      this.stanceR = moving ? (-sweep < .08) : true;
       this.airborne = air;
       // Contact phase 0..1 within each foot's stance window (0=heel strike,1=toe-off) for foot IK.
-      this.stancePhaseL = moving ? clamp((Math.cos(ph) + 0.35) / 1.35, 0, 1) : 0;
-      this.stancePhaseR = moving ? clamp((Math.cos(ph + PI) + 0.35) / 1.35, 0, 1) : 0;
+      this.stancePhaseL = moving ? clamp((1-left)*.5, 0, 1) : 0;
+      this.stancePhaseR = moving ? clamp((1-right)*.5, 0, 1) : 0;
       this.footRollL = (rollL * fr) * A; this.footRollR = (rollR * fr) * A;
       return O;
     }
