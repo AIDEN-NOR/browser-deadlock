@@ -10,7 +10,7 @@
   const HERO_GLB_PATHS = {
     maestro_noir: { path: 'assets/heroes/maestro.glb?v=73', height: 1.94 },
     sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=74', height: 1.88 },
-    cobb_the_drowning: { path: 'assets/heroes/cobb.glb?v=73', height: 2.12 },
+    cobb_the_drowning: { path: 'assets/heroes/cobb.glb?v=74', height: 2.12 },
   };
 
   const CREEP_GLB_PATHS = {
@@ -930,12 +930,19 @@
       }
 
       // Anchor the hero's free hand directly to the overhead zipline rail during travel.
+      // Cobb holds his heavy tower shield on the left arm, so he grips the rail with Hand_R!
       const hanging = p.onZipline && p.hp > 0 && !!asset.skin;
+      const cobbHang = hanging && heroId === 'cobb_the_drowning';
       if (hanging) {
         entry.previousPose = null;
         const trail = (p.ziplineDir || 1)*Math.cos(yaw);
         const swing = .06*Math.sin(game.time*4);
-        animator.applyJointOffsets({
+        animator.applyJointOffsets(cobbHang ? {
+          Spine:[-.12*trail,0,-.06], ArmL:[.18,0,-.18], Forearm_L:[-.28,0,0],
+          ThighL:[.24*trail + swing - .14,0,-.06],
+          ThighR:[.24*trail - swing - .30,0,.06],
+          ShinL:[.42,0,0], ShinR:[.68,0,0]
+        } : {
           Spine:[-.10*trail,0,.06], ArmR:[.12,0,.12],
           ThighL:[.26*trail + swing - .18,0,-.08],
           ThighR:[.26*trail - swing - .38,0,.08],
@@ -943,7 +950,14 @@
         },1);
         animator.rebuildSkin();
       }
-      if ((hanging || (heroId === 'maestro_noir' && p.hp > 0 &&
+      if (cobbHang) {
+        const shoulderR = animator.nodeWorldPos('ArmR');
+        if (shoulderR) {
+          const target = [shoulderR[0]-.12, shoulderR[1]+.76, shoulderR[2]+.08*(p.ziplineDir || 1)*Math.cos(yaw)];
+          animator.applyArmIK([{thigh:'ArmR', shin:'Forearm_R', foot:'Hand_R',
+            target, pole:[1,0,-.3], weight:1}]);
+        }
+      } else if ((hanging || (heroId === 'maestro_noir' && p.hp > 0 &&
           !p.onLadder && !airborneNow && !p.slideTimer && !p.dashTimer &&
           !p.reloadTimer && !game.combatFeel?.meleeSwing && !_abRes?.key && !p.coverBlend))) {
         const shoulder = animator.nodeWorldPos('ArmL');
@@ -982,9 +996,8 @@
         m[12+k] -= m[k]*asset.bounds.centerX + m[4+k]*asset.bounds.minY + m[8+k]*asset.bounds.centerZ;
       }
       if (hanging) {
-        // Anchor the evaluated wrist, not the player origin. Preserve gameplay
-        // coordinates while the camera turns and the zipline simulation bobs.
-        const hand = animator.nodeWorldPos('Hand_L');
+        // Anchor the evaluated wrist (Hand_R for Cobb, Hand_L for Maestro/Sulfur), not the player origin.
+        const hand = animator.nodeWorldPos(cobbHang ? 'Hand_R' : 'Hand_L');
         if (hand) {
           const grip = [0,8.62,z];
           for (let k=0;k<3;k++) m[12+k] = grip[k] - m[k]*hand[0] - m[4+k]*hand[1] - m[8+k]*hand[2];
