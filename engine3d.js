@@ -3,6 +3,14 @@ class CursedApple3D {
   static get heroSurfaceGLSL() {
     return `
       uniform sampler2D uHeroDetail;
+      // Broad warm shopfronts and a cool overhead strip, softened by roughness.
+      vec3 streetReflection(vec3 r, vec3 tint, float rough) {
+        float width = .07 + rough*.28;
+        float windowBand = 1.-smoothstep(.0,width,abs(r.y-.13));
+        float overhead = 1.-smoothstep(.0,width,abs(r.y-.71));
+        vec3 light = vec3(.54,.25,.09)*windowBand + vec3(.27,.4,.6)*overhead;
+        return mix(tint,vec3(.52),.22)*light*(1.-rough);
+      }
       void heroSurface(vec3 p, vec3 n, float family, inout vec3 base, inout float rough) {
         vec3 w = n*n;
         w *= w;
@@ -426,6 +434,7 @@ class CursedApple3D {
         vec3 reflected = reflect(-V,N);
         vec3 sky = mix(vec3(0.15,0.09,0.05),vec3(0.42,0.52,0.75),smoothstep(-0.2,0.4,reflected.y));
         lit += metal*albedo*sky*(1.0-rough);
+        if (uMatType == 13 && metal > .4) lit += streetReflection(reflected,albedo,rough);
         lit += brdf(N,V,Ldir,albedo,metal,rough)*vec3(2.0,2.1,2.8)*sun;
 
         // Subtle Rim Light for Silhouette Clarity

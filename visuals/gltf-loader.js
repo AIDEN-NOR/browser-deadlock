@@ -335,6 +335,7 @@
 
         primitives.push({
           meshName: mesh.name,
+          cavity: attrs._CAVITY === undefined ? null : readAccessor(gltf, binView, attrs._CAVITY),
           pos, norm, uv, joints, weights, indices, vCount,
           skinned: Boolean(joints && weights),
           baseColorFactor: pbr.baseColorFactor || [1, 1, 1, 1],

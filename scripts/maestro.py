@@ -19,7 +19,7 @@ palette=[
  ('Velvet','138369',.03,.78,.045),('Satin','084a45',.11,.48,.035),
  ('Midnight','222037',.1,.52,.025),('Ink','100e1a',.06,.53,.01),
  ('Gold','ffca68',.65,.29,.26),('Bronze','a4562d',.56,.36,.15),
- ('Ivory','fff0c8',.04,.63,.17),('Skin','df997a',0,.58,.21),
+ ('Ivory','fff0c8',.04,.63,.17),('Skin','df997a',0,.56,.11),
  ('Shadow','ae6246',0,.7,.25),('Steel','657485',.7,.3,.1),
  ('Jade','36ffca',.26,.27,.68),('Wine','bc234a',.07,.6,.16)]
 leather=len(palette)
@@ -270,6 +270,8 @@ mesh.calc_loop_triangles()
 groups=[obj.vertex_groups.new(name=n) for n in bones]
 for i,w in enumerate(weights):
     for j,f in w.items():groups[j].add([i],f,'REPLACE')
+from cavity import bake
+cavity = bake(mesh)
 if os.getenv('MAESTRO_BLEND'):
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(os.environ['MAESTRO_BLEND']))
 
@@ -311,6 +313,7 @@ def pack():
                 indices.extend((ids.setdefault(i,len(ids)),) for i in tri.vertices)
         def pad(values):return (list(values)+[0]*4)[:4]
         attrs=dict(POSITION=attr([game(mesh.vertices[i].co) for i in ids],'3f','VEC3',5126,True),
+            _CAVITY=attr([(cavity[i],) for i in ids],"f","SCALAR",5126),
             NORMAL=attr([game(mesh.vertices[i].normal) for i in ids],'3f','VEC3',5126),
             JOINTS_0=attr([pad(weights[i]) for i in ids],'4B','VEC4',5121),
             WEIGHTS_0=attr([pad(weights[i].values()) for i in ids],'4f','VEC4',5126))

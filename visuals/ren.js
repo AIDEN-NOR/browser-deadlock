@@ -4,7 +4,7 @@
   const ID='ren', PI=Math.PI, {sin,cos}=Math;
   const models=new WeakMap();
   async function load(r) {
-    const response=await fetch('assets/heroes/ren.glb?v=100');
+    const response=await fetch('assets/heroes/ren.glb?v=101');
     if(!response.ok) throw Error(response.statusText);
     const asset=await window.CursedAppleGLTF.parseGLB(await response.arrayBuffer());
     const parts={};
@@ -12,7 +12,8 @@
       const b=parts[p.meshName] ||= {v:[],n:[],c:[],m:[],i:[]};
       const off=b.v.length/3, [red,g,blue]=p.baseColorFactor;
       for(let j=0;j<p.vCount;j++){
-        b.c.push(red,g,blue,red>.95 ? 0.86:g>.85 ? 0.4:red>.8 ? 0.14:0);
+        const shade = 1 - .34*(p.cavity?.[j] || 0);
+        b.c.push(red*shade,g*shade,blue*shade,red>.95 ? 0.86:g>.85 ? 0.4:red>.8 ? 0.14:0);
         b.m.push(p.metallicFactor,p.roughnessFactor);
       }
       b.v.push(...p.pos); b.n.push(...p.norm);

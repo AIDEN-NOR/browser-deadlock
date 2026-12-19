@@ -118,6 +118,13 @@ chain([(.053*i,.86+.004*i*i,-.232+.003*i*i) for i in range(-5,6)])
 bind='Head'
 oval(0,1.918,0,.222,.232,.211,0,36)
 medal(0,1.93,.153,.178,1)
+# Raised seals and slotted fasteners on the porthole.
+for r,m in [(.127,4),(.169,6)]:
+    line([(r*cos(i*pi/24),1.93+r*sin(i*pi/24),.186) for i in range(49)],.0035,m,6)
+for i in range(8):
+    a=i*pi/4
+    x,y=.151*cos(a),1.93+.151*sin(a)
+    pipe((x-.006,y-.002,.201),(x+.006,y+.002,.201),.0018,3,n=6)
 for i in range(-2,3):
     h=(.125**2-(.044*i)**2)**.5
     pipe((i*.044,1.93-h,.219),(i*.044,1.93+h,.219),.009,1,n=9)
@@ -200,6 +207,10 @@ mesh.calc_loop_triangles()
 groups=[obj.vertex_groups.new(name=n) for n in bones]
 for i,w in enumerate(weights):
     for j,f in w.items():groups[j].add([i],f,'REPLACE')
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from cavity import bake
+cavity = bake(mesh)
 if os.getenv('COBB_BLEND'):
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(os.environ['COBB_BLEND']))
 
@@ -241,6 +252,7 @@ def pack():
                 indices.extend((ids.setdefault(i,len(ids)),) for i in tri.vertices)
         def pad(values):return (list(values)+[0]*4)[:4]
         attrs=dict(POSITION=attr([game(mesh.vertices[i].co) for i in ids],'3f','VEC3',5126,True),
+            _CAVITY=attr([(cavity[i],) for i in ids],"f","SCALAR",5126),
             NORMAL=attr([game(mesh.vertices[i].normal) for i in ids],'3f','VEC3',5126),
             JOINTS_0=attr([pad(weights[i]) for i in ids],'4B','VEC4',5121),
             WEIGHTS_0=attr([pad(weights[i].values()) for i in ids],'4f','VEC4',5126))

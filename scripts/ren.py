@@ -131,10 +131,10 @@ for j in range(4):
     w=.223-.016*j
     band(0,1.635+j*.045,-.076,w,.152,.057,0)
     band(0,1.61+j*.045,-.076,w,.155,.012,3 if j==0 else 1)
-shell(0,0,0,[(1.785,.177,.186),(1.863,.163,.161),(1.929,.112,.118),(1.961,.048,.052)],0,24)
+shell(0,0,0,[(1.785,.177,.186),(1.829,.173,.178),(1.863,.163,.161),(1.899,.143,.143),(1.929,.112,.118),(1.949,.083,.086),(1.961,.048,.052)],0,24)
 for i in range(12):
     a=pi*i/6
-    seam([(w*cos(a),y,d*sin(a)) for w,y,d in [(.181,1.785,.187),(.165,1.863,.164),(.115,1.93,.12),(.04,1.96,.045)]],.006,6 if i%3 else 3)
+    seam([(w*cos(a),y,d*sin(a)) for w,y,d in [(.181,1.785,.187),(.175,1.829,.18),(.165,1.863,.164),(.146,1.899,.146),(.115,1.93,.12),(.086,1.949,.088),(.04,1.96,.045)]],.006,6 if i%3 else 3)
 band(0,1.96,0,.054,.054,.033,3)
 for s in [-1,1]:
     def flank(pts):return [(s*x,y,z) for x,y,z in pts]
@@ -250,6 +250,12 @@ for i in range(25):
         m=[0,6,6,5][j]
         face([k,k+1,k+2,k+3],m);face([k+3,k+2,k+1,k],m)
 finish('katana')
+import sys
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from cavity import bake
+for obj in b.context.scene.objects:
+    if obj.type=='MESH':
+        bake(obj.data)
 if os.getenv('REN_BLEND'):
     b.ops.wm.save_as_mainfile(filepath=os.path.abspath(os.environ['REN_BLEND']))
-b.ops.export_scene.gltf(filepath=os.path.abspath('assets/heroes/ren.glb'),export_format='GLB',export_yup=True)
+b.ops.export_scene.gltf(filepath=os.path.abspath('assets/heroes/ren.glb'),export_format='GLB',export_yup=True,export_attributes=True)

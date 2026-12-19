@@ -8,9 +8,9 @@
   'use strict';
 
   const HERO_GLB_PATHS = {
-    maestro_noir: { path: 'assets/heroes/maestro.glb?v=100', height: 1.94 },
-    sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=100', height: 1.88 },
-    cobb_the_drowning: { path: 'assets/heroes/cobb.glb?v=100', height: 2.12 },
+    maestro_noir: { path: 'assets/heroes/maestro.glb?v=101', height: 1.94 },
+    sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=101', height: 1.88 },
+    cobb_the_drowning: { path: 'assets/heroes/cobb.glb?v=101', height: 2.12 },
   };
 
   const CREEP_GLB_PATHS = {
@@ -231,6 +231,18 @@
             }
           }
 
+          if (uSurface > .5) {
+            float cavity = clamp(-vUv.x,0.,1.);
+            if (uSurface < 1.5) {
+              float wrap = max(0.,(dot(N,Ldir)+.55)/1.55);
+              lit += albedo * vec3(.24,.12,.08) * (.35+wrap);
+            } else if (uSurface > 3.5) {
+              lit += streetReflection(R,albedo,rough);
+            } else if (uSurface < 2.5) {
+              lit += sqrt(max(albedo,vec3(0.))) * rim * .14;
+            }
+            lit *= 1. - .68*cavity;
+          }
           lit += linearRGB(uEmissive) * 1.4;
 
           float dist = length(uCamPos - vWorldPos);
@@ -517,10 +529,15 @@
         }
         triangleCount += Math.floor(drawCount / 3);
 
+        const surfaceUV = prim.uv;
+        if (prim.cavity && !prim.baseColorImage) {
+          for (let j=0; j<prim.vCount; j++) surfaceUV[j*2] = -prim.cavity[j];
+        }
         gpuPrims.push({
           vboPos: mkBuf(prim.pos),
           vboNorm: mkBuf(prim.norm),
-          vboUv: mkBuf(prim.uv),
+          // UV-free, triplanar heroes carry the baked cavity value in the spare U channel.
+          vboUv: mkBuf(surfaceUV),
           vboJoints: prim.joints ? mkBuf(prim.joints) : null,
           vboWeights: prim.weights ? mkBuf(prim.weights) : null,
           ibo,
