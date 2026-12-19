@@ -68,6 +68,7 @@
             lit, target: lit, timer: 4 + rnd() * 20, restless: rnd() < 0.18,
             curtain: rnd() < 0.5, curPhase: rnd() * 6.283,
             figure: null,
+            destroyed: false, reactTimer: 0,   // Phase 10: combat reaction / destruction
           };
           // Assign a silhouette to a subset of lit windows.
           if (lit && rnd() < 0.4 && this.figures.length < (S.activeBuildings * S.silhouettesPerBuilding)) {
@@ -95,6 +96,13 @@
       const wins = this.windows;
       for (let i = 0; i < wins.length; i++) {
         const w = wins[i];
+        if (w.destroyed) continue;             // Phase 10: broken window -> no activity
+        // Phase 10: nearby combat -> occupants hide, lights off, curtains closed, then recover.
+        if (w.reactTimer > 0) {
+          w.reactTimer -= dt;
+          w.target = 0;
+          if (w.curtain === undefined) w.curtain = true;
+        }
         // Light switch logic: most quiet; some restless toggle more often.
         w.timer -= dt;
         if (w.timer <= 0) {
@@ -135,6 +143,7 @@
       let litDrawn = 0, figsDrawn = 0;
       for (let i = 0; i < wins.length && litDrawn < budget; i++) {
         const w = wins[i];
+        if (w.destroyed) continue;                     // Phase 10: broken window frame drawn by WindowCombat
         if (Math.abs(w.z - camZ) > radius) continue;   // distance cull
         if (w.lit < 0.02) continue;
         const col = w.kind === 'industrial' ? INDUSTRIAL : WARM;
@@ -153,7 +162,7 @@
 
         // Silhouette behind glass (hard per-frame cap so figures never blow the draw budget)
         const fig = w.figure;
-        if (fig && fig.active && w.lit > 0.3 && figsDrawn < figureBudget && Math.abs(w.z - camZ) < 46) {
+        if (fig && fig.active && w.lit > 0.3 && w.reactTimer <= 0 && figsDrawn < figureBudget && Math.abs(w.z - camZ) < 46) {
           this._drawFigure(r, w, fig); figsDrawn++;
         }
       }

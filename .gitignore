@@ -1,0 +1,9 @@
+
+# Phase 10 deliverables (keep out of repo/patch)
+phase10-checkpoint-*.zip
+phase10-export/
+phase10-export.zip
+phase10.patch
+phase9-*.zip
+phase9.patch
+*.tmp

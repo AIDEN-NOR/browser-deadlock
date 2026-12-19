@@ -17,7 +17,8 @@ verify_sources:
     - node --test tests/core.test.cjs
     - node --test tests/navigation.test.mjs
     - node --test tests/living-city.test.cjs
-    - for f in visuals/*.js visuals/atmosphere/*.js; do node --check "$f" || exit 1; done
+    - node --test tests/combat-world.test.cjs
+    - for f in visuals/*.js visuals/atmosphere/*.js visuals/combat-world/*.js; do node --check "$f" || exit 1; done
     - node --check game.js
     - node --check director.js
     - node -e "JSON.parse(require('fs').readFileSync('sprint-1/src/lore.json', 'utf8')); console.log('lore.json OK');"
@@ -32,12 +33,13 @@ build_bundles:
     - mkdir -p public/sprint-1
     - mkdir -p public/visuals public/ai
     - cp ai/targets.js ai/targets.wasm public/ai/
-    - cp -R ai/navigation public/ai/
+    - cp -R ai/navigation ai/elites public/ai/
     - cp visuals/*.js public/visuals/
-    - cp -R visuals/atmosphere public/visuals/
+    - cp -R visuals/atmosphere visuals/elites visuals/lighting visuals/sky public/visuals/
     - cp -R visuals/living-city public/visuals/
+    - cp -R visuals/combat-world public/visuals/
     - if [ -d assets ]; then cp -R assets public/; fi
-    - cp index.html styles.css lore_data.js engine3d.js postprocess.js lod.js audio.js combat_feel.js game.js director.js public/
+    - cp index.html styles.css lore_data.js engine3d.js postprocess.js lod.js audio.js combat_feel.js game.js director.js hud.js menu.js progression.js public/
     - cp sprint-1/index.html public/sprint-1/index.html
   artifacts:
     paths:

@@ -694,9 +694,21 @@
       if (!this.ready) return;
       const t = this.game.time, cam = r.camPos, gl = r.gl;
       // textured neon signs & billboards (opaque)
+      const cwB = this.game && this.game.combatWorld && this.game.combatWorld.signs
+        ? this.game.combatWorld.signs.brightnessAt.bind(this.game.combatWorld.signs) : null;
       for (const s of this.signs) {
         const dz = s.z - cam[2];
         if (dz < -30 || dz > 175) continue;
+        // Phase 10: destructible neon signs dim/flicker/go dark (original geometry & atlas preserved).
+        if (cwB) {
+          const b = cwB(s.z);
+          if (b < 0.999) {
+            if (b <= 0.01) continue;   // fully failed: no draw at all
+            const tint = s.tint;
+            r.drawSign(s.pos, s.rotY || 0, s.scale, s.rect, [tint[0] * b, tint[1] * b, tint[2] * b, tint[3]]);
+            continue;
+          }
+        }
         r.drawSign(s.pos, s.rotY || 0, s.scale, s.rect, s.tint);
       }
       // rotating brass gears

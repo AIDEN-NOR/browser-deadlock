@@ -100,6 +100,8 @@ class DeadlockGame {
     this.nightSky = (window.CAVisuals && window.CAVisuals.NightSky) ? new window.CAVisuals.NightSky() : null;
     // Phase 9: Living City environmental animation (isolated module; Brass Bridge only).
     this.livingCity = (window.CALivingCity && window.CALivingCity.LivingCity) ? new window.CALivingCity.LivingCity(this) : null;
+    // Phase 10: persistent reactive Combat World (isolated module; Brass Bridge only).
+    this.combatWorld = (window.CACombatWorld && window.CACombatWorld.CombatWorld) ? new window.CACombatWorld.CombatWorld(this) : null;
     this.bindInputs();
   }
 
@@ -237,6 +239,7 @@ class DeadlockGame {
       this.atmosphere.setDistrict(dist.id);
     }
     if (this.livingCity) this.livingCity.setDistrict(dist.id);
+    if (this.combatWorld) this.combatWorld.setDistrict(dist.id);
   }
 
   pushNarrative(speaker, text, color = '#e8c478', duration = 4.8) {
@@ -517,6 +520,7 @@ class DeadlockGame {
     if (this.combatFeel) this.combatFeel.reset();
     if (this.aftermath) this.aftermath.reset();
     if (this.destruction) this.destruction.reset();
+    if (this.combatWorld) this.combatWorld.reset();
     if (this.interiors) this.interiors.reset();
     if (this.cover) this.cover.reset();
     if (this.abilityVfx) this.abilityVfx.reset();
@@ -573,18 +577,24 @@ class DeadlockGame {
         this.startReload();
       }
       if (e.code === 'Digit1' || e.code === 'KeyQ') {
-        if (this.castPyromancy() && this.visuals) this.visuals.notifyAbility('Q');
+        if (this.castPyromancy()) {
+          if (this.visuals) this.visuals.notifyAbility('Q');
+        }
       }
       if (e.code === 'Digit2' || e.code === 'KeyE') {
         if (this.isAbilityUnlocked('E')) {
-          if (this.castChainLightning() && this.visuals) this.visuals.notifyAbility('E');
+          if (this.castChainLightning()) {
+            if (this.visuals) this.visuals.notifyAbility('E');
+          }
         } else {
           this.addFloatingText(this.player.x, this.player.y + 2.5, this.player.z, '🔒 [E]: НУЖЕН 2 УРОВЕНЬ', '#ffd166', 1.15);
         }
       }
       if (e.code === 'Digit3' || e.code === 'KeyR') {
         if (this.isAbilityUnlocked('R')) {
-          if (this.castOccultStorm() && this.visuals) this.visuals.notifyAbility('R');
+          if (this.castOccultStorm()) {
+            if (this.visuals) this.visuals.notifyAbility('R');
+          }
         } else {
           this.addFloatingText(this.player.x, this.player.y + 2.5, this.player.z, '🔒 [R]: НУЖЕН 5 УРОВЕНЬ', '#ffd166', 1.15);
         }
@@ -1042,6 +1052,7 @@ class DeadlockGame {
 
     const muzzle = this.getMuzzlePos();
     this.audio.playShot(muzzle);
+    if (this.combatWorld) this.combatWorld.onGunfire(muzzle[0], muzzle[1], muzzle[2]);
     let ray;
     if (aimPointOverride) {
       const dx = aimPointOverride[0] - muzzle[0];
@@ -1122,6 +1133,13 @@ class DeadlockGame {
       }
     }
 
+    // Combat World destructibles (lights, signs, pipes, vehicles, cables) — nearest wins.
+    let cwHit = null;
+    if (this.combatWorld) {
+      const h = this.combatWorld.raycast(ray, bestT);
+      if (h && h.t < bestT) { bestT = h.t; hitKind = 'combatworld'; hitObj = h; cwHit = h; }
+    }
+
     const hitPoint = [
       ray.ox + ray.dx * bestT,
       ray.oy + ray.dy * bestT,
@@ -1179,6 +1197,11 @@ class DeadlockGame {
       const shattered = this.interiors.glass.hitByBullet(glassHit.pane, glassHit.point, [ray.dx, ray.dy, ray.dz]);
       this.hitmarkerTimer = shattered ? 0.16 : 0.11;
       this.hitmarkerCrit = shattered;
+    } else if (hitKind === 'combatworld' && cwHit && this.combatWorld) {
+      const broken = this.combatWorld.applyHit(cwHit, p.bulletDmg, [ray.dx, ray.dy, ray.dz], 'bullet');
+      this.hitmarkerTimer = broken ? 0.16 : 0.10;
+      this.hitmarkerCrit = broken;
+      this.notifyHit(broken ? 'crit' : 'normal');
     } else if (hitKind === 'destructible' && destHit && this.destruction) {
       const broken = this.destruction.hit({
         prop: destHit.prop,
@@ -1660,6 +1683,12 @@ class DeadlockGame {
   }
 
   castPyromancy() {
+    const cast = this._castPyromancy();
+    if (cast) this.combatWorld?.onAbilityCast(this.selectedHeroId, 'Q', this.player.x, this.player.y, this.player.z, this.player.yaw);
+    return cast;
+  }
+
+  _castPyromancy() {
     const p = this.player;
     if (p.qCd > 0) return false;
     if(this.selectedHeroId==='ren')return window.Ren.cast(this,'Q');
@@ -1848,6 +1877,12 @@ class DeadlockGame {
   }
 
   castChainLightning() {
+    const cast = this._castChainLightning();
+    if (cast) this.combatWorld?.onAbilityCast(this.selectedHeroId, 'E', this.player.x, this.player.y, this.player.z, this.player.yaw);
+    return cast;
+  }
+
+  _castChainLightning() {
     const p = this.player;
     if (!this.isAbilityUnlocked('E') || p.eCd > 0) return false;
     if(this.selectedHeroId==='ren')return window.Ren.cast(this,'E');
@@ -1998,6 +2033,12 @@ class DeadlockGame {
   }
 
   castOccultStorm(centerOverride = null) {
+    const cast = this._castOccultStorm(centerOverride);
+    if (cast) this.combatWorld?.onAbilityCast(this.selectedHeroId, 'R', this.player.x, this.player.y, this.player.z, this.player.yaw);
+    return cast;
+  }
+
+  _castOccultStorm(centerOverride) {
     const p = this.player;
     if (!this.isAbilityUnlocked('R') || p.rCd > 0) return false;
     p.rCd = 16.0 * p.cdMult * (1 - .06*this.progress.ranks[2]);
@@ -2147,6 +2188,7 @@ class DeadlockGame {
       if (q && q !== this.destruction.quality) this.destruction.setQuality(q);
       this.destruction.update(dt);
     }
+    if (this.combatWorld) this.combatWorld.update(dt);
     if (this.interiors) this.interiors.update(dt);
     if (this.cover) this.cover.update(dt);
     if (this.abilityVfx) {
@@ -2403,6 +2445,7 @@ class DeadlockGame {
       p.z = Math.max(-88, Math.min(76, p.z));
     }
     if (this.destruction) this.destruction.resolvePlayerCollision(p);
+    if (this.combatWorld) this.combatWorld.resolvePlayerCollision(p);
     for (const pil of this.pillars) {
       const dx = p.x - pil.x, dz = p.z - pil.z;
       const d = Math.hypot(dx, dz);
@@ -3181,6 +3224,7 @@ class DeadlockGame {
       r.addPointLight(sl.x * 0.92, 4.9, sl.z, 17.5, 1.0 * lampDim * flk, 0.72 * lampDim * flk, 0.34 * lampDim * flk);
     }
     if (this.destruction) this.destruction.addDynamicLights(r);
+    if (this.combatWorld) this.combatWorld.injectLights(r);
 
     if (this.aftermath) this.aftermath.injectLights(r);
     if (this.interiors) this.interiors.injectLights(r);
@@ -3234,6 +3278,7 @@ class DeadlockGame {
     if (this.wetReflections) this.wetReflections.render(r, this);
     if (this.landmarks) this.landmarks.render(r);
     if (this.destruction) this.destruction.render(r);
+    if (this.combatWorld) this.combatWorld.render(r);
     if (this.combatFeel) this.combatFeel.render3D(r);
     if (this.combatVfx) this.combatVfx.render(r, this.footTrails && !this.footTrails.failed && !this.menuMode && this._muzzleLight ? this.getMuzzlePos() : null);
     if (!this.menuMode) this.eliteEffects?.render(r);

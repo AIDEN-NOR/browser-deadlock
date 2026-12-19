@@ -323,9 +323,16 @@
       if (game.neonSigns) {
         for (let i = 0; i < game.neonSigns.length; i++) {
           const ns = game.neonSigns[i];
+          // Phase 10: damaged/failed signs stop reflecting (same brightness the scene uses).
+          const cwS = game.combatWorld && game.combatWorld.signs;
+          if (cwS) {
+            const b = cwS.brightnessAt(ns.z);
+            if (b <= 0.01) continue;
+          }
           const c = ns.col || [0.3, 0.9, 0.85];
           const flick = 0.92 + 0.08 * Math.sin(time * 5.0 + ns.z * 0.4);
-          this._pushCandidate(ns.x, ns.y, ns.z, 2.8, c[0], c[1], c[2], 1.35 * flick, cx, cz);
+          const bmul = cwS ? cwS.brightnessAt(ns.z) : 1;
+          this._pushCandidate(ns.x, ns.y, ns.z, 2.8, c[0], c[1], c[2], 1.35 * flick * bmul, cx, cz);
         }
       }
 

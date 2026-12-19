@@ -133,8 +133,32 @@
     // MAESTRO NOIR — GOLDEN OCCULT MUSIC
     // =========================================================================
 
+    // Cast-time emitters only. Existing pools control quality, lifetime and blending.
+    _fan(x,y,z,yaw,arc,count,speed,kind,color,size,lift) {
+      const pool=this.particles;
+      if (!pool) return;
+      const n=pool.scaleCount(count);
+      const spray=kind==='droplet' || kind==='foam';
+      for (let i=0;i<n;i++) {
+        const a=yaw+arc*((i+.5)/n-.5);
+        const f=.67+.33*Math.sin(i*2.4)**2;
+        pool.spawn({x,y,z,kind,color,alpha:.84,additive:!spray && kind!=='bubble',
+          vx:Math.sin(a)*speed*f,vz:Math.cos(a)*speed*f,vy:lift*f,
+          size0:size*f,size1:kind==='foam'?size*1.6:size*.29,drag:.62,
+          grav:spray?12:1.15,maxAge:spray ? .74 : 1.21,fadeIn:.05,bounce:.08});
+      }
+    }
+
+    _coil(x,z,radius,sign,life,height,color) {
+      this.ribbons?.spawnSpiralRibbon?.({x,y:.09,z,radius0:radius*.98,radius1:radius*.41,
+        phase:sign>0?0:PI,turns:.74,rotSpeed:2.8,height0:.03,height1:height,
+        width0:.11,width1:.012,alpha:.68,color,segs:32,maxAge:life});
+    }
+
     // Q — АККОРД РАЗРЫВА
     spawnMaestroChord(x, y, z, yaw, opts) {
+      // A widening chord of notes travelling down the firing line.
+      this._fan(x,y,z,yaw,1.12,12,8,'note',[1,.74,.21],.28,1.8);
       // Three fine stave lines rising out of the chord.
       for (let i=0;i<3;i++) this.ribbons?.spawnSpiralRibbon?.({
         x,y,z,phase:Math.PI/2-yaw-.94,turns:.30,rotSpeed:0,
@@ -324,6 +348,13 @@
     // E — ТЕНЬ ЗАПОНКИ (Branching supernatural violet chain lightning)
     spawnMaestroChain(hops, opts) {
       if (!hops || hops.length < 2) return;
+      for (let i=1;i<Math.min(5,hops.length);i++) {
+        const [x,y,z]=hops[i];
+        this._fan(x,y,z,0,2*PI,7,2.4,'note',[.86,.55,1],.22,1.2);
+        this.ribbons?.spawnBezierStream?.({from:hops[i-1],to:hops[i],arcHeight:.17,
+          spiralAmp:.19,spiralFreq:2.5,spiralSpeed:14,width0:.065,width1:.014,
+          color:[1,.8,.39],alpha:.8,maxAge:.43,segs:22});
+      }
       const o = opts || {};
       if (this.lightning) {
         this.lightning.spawnChain(hops, {
@@ -391,6 +422,12 @@
 
     // Q — ПЕПЕЛЬНЫЙ ПАЛЛИАТИВ
     spawnSulfurFlasks(x, y, z, yaw, opts) {
+      for (let i=-1;i<=1;i++) {
+        const a=yaw+i*.2;
+        this.ribbons?.spawnBezierStream?.({from:[x,y,z],to:[x+Math.sin(a)*3.2,y+.46,z+Math.cos(a)*3.2],
+          arcHeight:.38,spiralAmp:.075,spiralFreq:1.75,spiralSpeed:10,
+          color:i?[.25,1,.65]:[1,.74,.29],width0:.084,width1:.008,maxAge:.36,segs:16});
+      }
       // Effervescence along the outward paths of the flasks.
       if (this.particles) for (let i=0;i<this.particles.scaleCount(15);i++) {
         const a=yaw+(i%3-1)*.20, speed=2+(i%5)*1.25;
@@ -623,6 +660,9 @@
     spawnSulfurSiphon(casterPos, targets, opts) {
       if (!targets || targets.length === 0) return;
       const g = this.game;
+      const [cx,cy,cz]=casterPos;
+      for (const sign of [-1,1]) this._coil(cx,cz,1.07,sign,.78,cy+.62,[.27,1,.72]);
+      this._fan(cx,cy,cz,0,2*PI,12,1.22,'heal_mote',[.55,1,.74],.17,1.1);
       const trackPlayerTorso = () => {
         if (g && g.player) return [g.player.x, g.player.y + 1.22, g.player.z];
         return casterPos;
@@ -715,6 +755,8 @@
     spawnCobbCleave(x, y, z, yaw, radius, opts) {
       const o = opts || {};
       const rad = radius || 4.6;
+      // Spray breaks away from the curled lip, independently of the hit cone.
+      this._fan(x,.52,z,yaw,2.38,28,rad*1.72,'droplet',[.57,.96,1],.14,4.6);
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
 
       this.addTempLight(x + fx * (rad * 0.5), y + 0.9, z + fz * (rad * 0.5), 13.0, [0.18, 0.76, 0.96], 0.36);
@@ -805,6 +847,7 @@
 
     // E — СОЛЯНАЯ БРОНЯ (Salt-crystal armor + curved spectral chains to pulled targets)
     spawnCobbArmor(casterPos, targets, opts) {
+      this._fan(casterPos[0],.18,casterPos[2],0,2*PI,25,2.6,'foam',[.52,.88,1],.28,3.2);
       for (let i=0;i<2;i++) this.ribbons?.spawnSpiralRibbon?.({
         x:casterPos[0],y:.07,z:casterPos[2],phase:i*PI,turns:.81,rotSpeed:5,
         radius0:2,radius1:.72,height0:0,height1:2.08,width0:.14,width1:.018,
@@ -919,6 +962,8 @@
     onStormStart(st) {
       if (!st) return;
       if (st.kind === 'maestro_march') {
+        this._fan(st.x,.4,st.z,0,2*PI,30,st.radius*.84,'note',[1,.72,.24],.36,4.6);
+        for (const sign of [-1,1]) this._coil(st.x,st.z,st.radius,sign,1.15,.22,[1,.72,.28]);
         // MAESTRO R — Expanding golden pressure wave + spiraling ribbons + light
         this.addTempLight(st.x, 2.2, st.z, 22.0, [1.0, 0.78, 0.30], 0.55);
         if (this.magic) {
@@ -944,13 +989,16 @@
               phase: (i / n) * PI * 2,
               style: 0,
               color: i % 2 === 0 ? [1.0, 0.78, 0.28] : [0.68, 0.38, 1.0],
-              width0: 0.28, width1: 0.09,
-              alpha: 0.78,
+              width0: 0.18, width1: 0.046,
+              alpha: 0.64,
               maxAge: Math.min(st.maxAge, 2.6),
             });
           }
         }
       } else if (st.kind === 'sulfur_anesthesia') {
+        this._fan(st.x,.26,st.z,0,2*PI,34,st.radius*.92,'bubble',[.27,1,.73],.39,3.8);
+        for (const sign of [-1,1]) this._coil(st.x,st.z,st.radius,sign,1.75,3.25,
+          sign>0?[.44,1,.72]:[.71,.53,1]);
         // SISTER SULFUR R — Expanding alchemical dome pulse
         this.addTempLight(st.x, 2.5, st.z, 22.0, [0.32, 0.96, 0.80], 0.55);
         if (this.magic) {
@@ -963,6 +1011,8 @@
           });
         }
       } else if (st.kind === 'cobb_abyss') {
+        // Pull the outer wake inward without masking the reticle.
+        for (const sign of [-1,1]) this._coil(st.x,st.z,st.radius,sign,1.5,.58,[.35,.86,1]);
         // COBB R — Massive ocean vortex: dark blue concentration + expanding water shockwave + spirals + chains!
         // Whitewater crown around the perimeter, leaving the central sightline clear.
         if (this.particles) {
@@ -1000,8 +1050,8 @@
               phase: (i / spN) * PI * 2,
               style: 0,
               color: i % 2 === 0 ? [0.22, 0.82, 0.98] : [0.78, 0.96, 1.0],
-              width0: 0.34, width1: 0.12,
-              alpha: 0.78,
+              width0: 0.19, width1: 0.055,
+              alpha: 0.59,
               maxAge: Math.min(st.maxAge, 2.8),
             });
           }

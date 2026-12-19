@@ -97,6 +97,7 @@
       const o = opts || {};
       const R = radius || 6.0;
       const dmg = force || 65;
+      const eventId = 'x' + (this._explodeSeq = (this._explodeSeq || 0) + 1);
 
       if (this.props) {
         const near = this.props.queryRadius(x, z, R);
@@ -118,6 +119,11 @@
 
       if (this.decals && o.scorch !== false) {
         this.decals.addScorch(x, Math.max(0.02, y || 0.02), z, Math.min(3.0, R * 0.38));
+      }
+
+      // Phase 10: let the persistent Combat World react (pipes rupture, windows break, puddles electrify).
+      if (this.game && this.game.combatWorld && typeof this.game.combatWorld.onExplosion === 'function') {
+        this.game.combatWorld.onExplosion(x, y || 0, z, R, dmg, eventId);
       }
     }
 

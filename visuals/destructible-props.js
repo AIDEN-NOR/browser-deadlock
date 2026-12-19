@@ -517,6 +517,10 @@
       if (g && g.aftermath && typeof g.aftermath.disturbArea === 'function') {
         g.aftermath.disturbArea(x, z, R * 1.1, 6.0);
       }
+      // Phase 10: barrel blasts can rupture nearby steam/water pipes & react Combat World objects.
+      if (g && g.combatWorld && typeof g.combatWorld.onExplosion === 'function') {
+        g.combatWorld.onExplosion(x, y || 0, z, R, BARREL_CONFIG.maxCreepDmg, 'b' + prop.id);
+      }
     }
 
     // Resolve player cylinder against intact solid props (destroyed props immediately stop blocking!)

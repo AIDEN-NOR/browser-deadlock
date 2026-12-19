@@ -94,13 +94,27 @@
     p.renAction={key,time:g.time,life:ult ? 0.86:basic ? 0.34:.56,side};
     if(!v)return;
     const palette=block?[[.18,.92,1],[.5,.62,1]]:ult?[[1,.12,.43],[1,.65,.14],[.66,.22,1]]:[[1,.14,.18],[1,.76,.35]];
+    const radius=ult?7+(g.progress.bonus.zone||0):block?1.35:basic?2.45:5.7+(g.progress.bonus.cleave||0);
+    if (!basic) {
+      // Crossing cut, lunar guard and radial sword fall.
+      const n=ult?8:2;
+      for (let i=0;i<n;i++) {
+        const a=p.yaw+2*PI*i/n, sign=i?1:-1;
+        const point=(angle,d,h)=>[p.x+sin(angle)*d,p.y+h,p.z+cos(angle)*d];
+        const from=ult?point(a+.38,radius*.72,3.8):block?point(a,1.21,.12):point(p.yaw-.83,2,1.08+sign*.82);
+        const to=ult?point(a,radius*.92,.12):block?point(a+PI,1.21,2.11):point(p.yaw+.83,3,1.08-sign*.82);
+        v.ribbons?.spawnBezierStream?.({from,to,ctrl:ult?point(a,radius*.85,2):
+          block?point(a+PI/2,2.1,1.27):point(p.yaw,5.3,1.2),
+          color:palette[i%palette.length],width0:ult ? .12 : .095,width1:.014,
+          alpha:.87,maxAge:ult ? .86 : block ? .66 : .34,segs:22});
+      }
+    }
     if (!basic) v.ribbons?.spawnSpiralRibbon?.({
       x:p.x,y:p.y+.07,z:p.z,phase:PI/2-p.yaw-1.25,rotSpeed:0,
       turns:block?1:.4,radius0:block?1.12:2.15,radius1:block?1.23:4.15,
       height0:block ? .1 : 1.51,height1:block?1.9:.22,color:block?[.68,1,1]:[1,.76,.53],
       width0:.068,width1:.012,alpha:.95,maxAge:.39,segs:32});
     const count=ult?9:block?4:basic?1:3;
-    const radius=ult?7+(g.progress.bonus.zone||0):block?1.35:basic?2.45:5.7+(g.progress.bonus.cleave||0);
     for(let i=0;i<count;i++){
       const color=palette[i%palette.length], speed=ult?3:block?-4:0;
       v.ribbons?.spawnSpiralRibbon({x:p.x,y:p.y+(ult ? 0.14:block ? 0.06:1.04),z:p.z,

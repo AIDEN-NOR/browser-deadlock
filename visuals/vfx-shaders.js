@@ -518,8 +518,8 @@
         col = mix(uColorA, uColorB, clamp(vUV.y * 0.85 + flow * 0.35, 0.0, 1.0));
         col += vec3(0.35, 0.75, 0.65) * (wave + healFlash + grid * 0.5);
         // Very restrained interior opacity so enemies & allies remain completely readable
-        float interior = 0.05 + 0.07 * flow;
-        outA = alpha * clamp(interior + fres * 0.52 + grid * (0.35 + 0.5 * fres) + wave * 0.38 + baseRim + healFlash * 0.4, 0.0, 0.72);
+        float interior = 0.025 + 0.035 * flow;
+        outA = alpha * clamp(interior + fres * 0.32 + grid * (0.23 + 0.32 * fres) + wave * 0.2 + baseRim * 0.58 + healFlash * 0.18, 0.0, 0.48);
       } else if (mode < 3.5) {
         // Mode 3: Maestro Q Expanding Curved Sonic Wave Arc
         float edgeX = smoothstep(0.0, 0.18, vUV.x) * smoothstep(1.0, 0.82, vUV.x);
