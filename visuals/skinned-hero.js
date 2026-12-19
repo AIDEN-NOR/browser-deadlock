@@ -737,6 +737,7 @@
           reloadTimer: p.reloadTimer || 0,
           reloadDuration: p.reloadDuration || 1.25,
           meleeSwing: game.combatFeel ? game.combatFeel.meleeSwing : 0,
+          comboStep: game.combatFeel?.comboStep,
           meleeMaxCd: game.combatFeel ? game.combatFeel.meleeMaxCd : 1.25,
           coverBlend: p.coverBlend || 0,
           peekBlend: p.peekBlend || 0,
@@ -839,7 +840,8 @@
           // ---- Milestone D: weapon handling & arm IK driven by measured skeleton dimensions.
           if (entry.armIK) {
             let relYaw = (p.yaw || 0) - yaw; relYaw = Math.atan2(Math.sin(relYaw), Math.cos(relYaw));
-            const pitch = p.pitch || 0;
+            const kick = window.CAVisuals.HeroGestures?.kick(p,heroId) || 0;
+            const pitch = (p.pitch || 0) + kick*.54;
             const aimDir = [ Math.sin(relYaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(relYaw) * Math.cos(pitch) ];
             const shoulderR = animator.nodeWorldPos(heroId === 'maestro_noir' ? 'ArmR' : 'Clavicle_R');
             const shoulderL = animator.nodeWorldPos('Clavicle_L');
@@ -856,7 +858,7 @@
                 const aim = Math.max(entry.aimBlend || 0, p.recoil || 0);
                 const carry = Math.min(1, lc?.speed || 0)*(1-aim);
                 const armBeat = Math.sin((lc?.phase || 0)-.35)*carry;
-                const reach = entry._armLen * (.87 + .07*aim - .23*carry + .04*armBeat) - .042*(p.recoil || 0);
+                const reach = entry._armLen * (.87 + .07*aim - .23*carry + .04*armBeat) - .042*(p.recoil || 0) - kick*.24;
                 const tgtR = [
                   shoulderR[0] + aimDir[0]*reach,
                   shoulderR[1] + aimDir[1]*reach - .09 - .17*carry + .07*aim + .014*armBeat,
@@ -971,6 +973,10 @@
           animator.applyArmIK([{thigh:'ArmL', shin:'Forearm_L', foot:'Hand_L',
             target, pole:hanging ? [-1,0,-.3] : [-.5,0,-1], weight:1}]);
         }
+      }
+      if (p.gesture) {
+        if (_abRes?.key || airborneNow || hanging || p.hp<=0 || p.reloadTimer>0 || p.recoil>0 || game.combatFeel?.meleeSwing>0) p.gesture=null;
+        else window.CAVisuals.HeroGestures?.pose(animator,heroId,game.time-p.gesture.start);
       }
       if (entry.previousPose) {
         entry.transition = Math.min(1,entry.transition + dt*9);
@@ -1300,7 +1306,7 @@
       }
       // Aim direction in model space: character faces +Z at relYaw=0.
       let relYaw = (p.yaw || 0) - yaw; relYaw = Math.atan2(Math.sin(relYaw), Math.cos(relYaw));
-      const pitch = p.pitch || 0;
+      const pitch = (p.pitch || 0) + (window.CAVisuals.HeroGestures?.kick(p,heroId) || 0);
       // camera-relative offset: weapon should point where crosshair aims incl. pitch.
       const cy = Math.cos(relYaw), sy = Math.sin(relYaw);
       let fz = [sy * Math.cos(pitch), Math.sin(pitch), cy * Math.cos(pitch)];

@@ -526,6 +526,11 @@ class DeadlockGame {
       if (this.paused || e.repeat) return;
       this.keys[e.code] = true;
       if (this.directorActive) return;
+      if (e.code === 'KeyY') {
+        window.CAVisuals?.HeroGestures?.start(this);
+        return;
+      }
+      if (this.player?.gesture && /^(Key[WASDQERXVCFGZBT]|Digit[123]|Space|ShiftLeft|ControlLeft)$/.test(e.code)) this.player.gesture=null;
       if (e.code === 'KeyB' || e.code === 'KeyT' || (e.code === 'Escape' && this.shopOpen)) {
         const tree = e.code === 'KeyT';
         this.shopOpen = e.code !== 'Escape' && (!this.shopOpen || tree !== this.progress.open);
@@ -2024,6 +2029,7 @@ class DeadlockGame {
 
     this.updateBell(dt);
     this.updatePlayer(dt);
+    window.CAVisuals?.HeroGestures?.tick(this);
     this.updateTeleportAndBase(dt);
     this.footTrails?.update(this,dt);
     this.updateOutposts(dt);

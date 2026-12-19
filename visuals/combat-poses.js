@@ -36,7 +36,7 @@
       this.suppressAbility = false;
       this.priorityTier = 0;
     }
-    reset() { this.recoil.reset(); this.meleeW.reset(); this.reloadBlend=this.coverBlend=this.peekBlend=this.deathBlend=0; this._prevRecoil=0; this.combo=0; this.heavy=0; this.heavyActive=false; }
+    reset() { this.recoil.reset(); this.meleeW.reset(); this.reloadBlend=this.coverBlend=this.peekBlend=this.deathBlend=0; this._prevRecoil=0; this._prevSwing=0; this.combo=0; this.heavy=0; this.heavyActive=false; }
     triggerHeavy() { this.heavyActive = true; this.heavy = 1; }
 
     // inp: { recoil, reloadTimer, reloadDuration, meleeSwing, meleeMaxCd, coverBlend, peekBlend,
@@ -84,21 +84,28 @@
 
       // ---- melee chain: combatFeel.meleeSwing counts down from 0.26. Derive strike phase.
       const swing = inp.meleeSwing || 0;
-      if (swing > 0 && this._prevSwing === undefined) this._prevSwing = swing;
       const inSwing = swing > 0;
-      // combo step advances on each new swing
-      if (inSwing && (this._prevSwing === undefined || this._prevSwing <= 0)) { this.combo = (this.combo % 3) + 1; this.comboTimer = 0.9; }
+      if (inSwing && !(this._prevSwing > 0)) {
+        this.combo = inp.comboStep || (this.combo % 3) + 1;
+        this.comboTimer = 1.1;
+      }
       this._prevSwing = swing;
-      this.comboTimer = Math.max(0, (this.comboTimer||0) - dt);
+      this.comboTimer = Math.max(0, this.comboTimer - dt);
       if (this.comboTimer <= 0) this.combo = 0;
-      const mw = step(this.meleeW.x[0] > 0 ? 1 : 0, inSwing ? 1 : 0, 18, dt);
       if (inSwing) {
-        const dur = inp.meleeMaxCd ? 0.26 : 0.26;
-        const sp = clamp(1 - swing / 0.26, 0, 1); // 0 start -> 1 end of 0.26s swing
-        const strike = Math.sin(sp * PI);
+        const sp = clamp(1 - swing / .26, 0, 1);
+        // Fast contact, then a longer deceleration and a small counter-turn.
+        const peak = this.combo === 3 ? .44 : .33;
+        const u = sp < peak ? sp/peak : (1-sp)/(1-peak);
+        const strike = u*u*(3-2*u);
         // per-combo variation: step1 diagonal R->L, step2 L->R, step3 overhead
         const dirSign = this.combo === 2 ? 1 : this.combo === 3 ? 0 : -1;
         const w = strike;
+        const follow = Math.sin(PI*sp)*Math.sin(2*PI*sp);
+        o.Chest[0] += this.combo===3 ? .29*w : .08*w;
+        o.Spine[1] += dirSign*.22*follow;
+        o.Clavicle_R[1] += dirSign*.21*w;
+        o.Hand_R[0] -= .24*follow;
         o.Chest[1] += dirSign * 0.35 * w; o.Spine[1] += dirSign * 0.18 * w;
         o.ArmR[0] -= 0.9 * w; o.Forearm_R[0] += 0.5 * w; o.ArmR[2] += (dirSign||-1) * 0.4 * w;
         if (this.combo === 3) { o.ArmR[0] -= 1.2*w; o.ArmL[0] -= 0.9*w; o.Forearm_L[0]+=0.6*w; }
