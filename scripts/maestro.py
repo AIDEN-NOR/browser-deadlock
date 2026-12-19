@@ -13,6 +13,14 @@ raw=path.read_bytes()
 end=20+struct.unpack_from('<I',raw,12)[0]
 doc=json.loads(raw[20:end])
 old=raw[end+8:]
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from articulation import extend, glove
+hand_scale=1
+inverse_binds=extend(doc,old,hand_scale)
+def bind_to(name):
+    global bind
+    bind=name
 bones=[doc['nodes'][i]['name'] for i in doc['skins'][0]['joints']]
 # Base colour, metallic, roughness, emission (small lift under the brim).
 palette=[
@@ -76,7 +84,7 @@ def torso(x,y,z):
     return blend('Spine_02','Chest',(y-1.44)/.125)
 bind=torso
 # Shaped frock, bib, shawl lapels and double-breasted waistcoat.
-suit([(0,y,0,w,d) for y,w,d in [( .953,.222,.153),(1.05,.202,.143),(1.17,.184,.145),(1.32,.226,.166),(1.47,.267,.184),(1.542,.258,.147),(1.602,.119,.101)]],0,28)
+suit([(0,y,0,w,d) for y,w,d in [( .953,.222,.153),(1.05,.202,.143),(1.17,.189,.148),(1.32,.226,.166),(1.47,.267,.184),(1.542,.258,.147),(1.602,.119,.101)]],0,28)
 suit([(0,1.53,0,.101,.1),(0,1.699,.015,.083,.086)],7)
 leaf([(-.145,1.563,.12),(0,1.247,.182),(.145,1.563,.12)],(0,1.494,.203),6)
 for s in [-1,1]:
@@ -155,8 +163,6 @@ for s in [-1,1]:
                 oval(*hem(.89,u),.012,.018,.012,4,6)
 # Portrait: recessed temples, high cheekbones, hollow cheeks, cut jaw and swept hair.
 bind='Head'
-import sys
-sys.path.insert(0,str(Path(__file__).resolve().parent))
 from portrait import portrait
 portrait(False,ringstack,oval,pipe)
 oval(0,1.767,-.059,.132,.152,.117,3,18)
@@ -193,15 +199,18 @@ for i in range(3):
 arc(-.124,1.864,.137,.034,4)
 oval(-.124,1.864,.139,.021,.029,.012,10)
 for s,L in [(-1,'L'),(1,'R')]:
-    bind='Clavicle_'+L
-    oval(.224*s,1.516,0,.117,.071,.133,1,14)
+    # Inner shoulder follows the collar, outer cap rolls with the arm.
+    def cap(x,y,z):
+        return blend('Clavicle_'+L,'Deltoid_'+L,.23+.69*max(0,min(1,(abs(x)-0.16)/0.16)))
+    bind=cap
+    oval(.224*s,1.509,0,.113,.079,.124,1,14)
     for i in range(9):
         a=i*pi/8
         pipe((s*(.232+.103*sin(a)),1.54,.12*cos(a)),(s*(.238+.108*sin(a)),1.469+.01*cos(3*a),.122*cos(a)),.01,4,.006,5)
     def sleeve(x,y,z):
-        return blend('Arm'+L,'Clavicle_'+L,(y-1.355)/.185)
+        return blend('Arm'+L,'Deltoid_'+L,(y-1.355)/.185)
     bind=sleeve
-    suit([(x*s,y,z,w,d) for x,y,z,w,d in [(.247,1.178,-.042,.065,.069),(.265,1.246,-.032,.094,.087),(.256,1.284,-.019,.087,.085),(.272,1.418,0,.092,.096),(.257,1.511,0,.094,.101),(.235,1.55,0,.069,.079)]],0 if s==1 else 2,16)
+    suit([(x*s,y,z,w,d) for x,y,z,w,d in [(.247,1.178,-.042,.065,.069),(.265,1.246,-.032,.094,.087),(.256,1.284,-.019,.087,.085),(.266,1.418,0,.086,.092),(.257,1.511,0,.094,.101),(.235,1.55,0,.069,.079)]],0 if s==1 else 2,16)
     elbow=Vector((.251,1.235,-.042) if s==1 else (-.245,1.223,-.045))
     wrist=Vector((.289,1.018,.158) if s==1 else (-.276,1.039,.143))
     bind='Forearm_'+L
@@ -225,16 +234,7 @@ for s,L in [(-1,'L'),(1,'R')]:
             pipe(elbow-Vector((x,0,0)),elbow-Vector((x+.014,0,0)),r,m,n=14)
     bind="ForearmTwist_"+L
     for t,m in [(.71,5),(.77,4),(.84,1),(.9,6 if s==1 else 4)]:pipe(arm(t),arm(t+.064),.078,m,n=14)
-    bind='Hand_'+L
-    oval(*wrist,.062,.074,.073,3)
-    for j in range(4):
-        a=wrist+Vector(((j-1.5)*.026,-.019,.033))
-        b=a+Vector((0,-.055,.03))
-        c=b+Vector((0,-.028,-.035))
-        pipe(a,b,.016,4 if s<0 else 2)
-        oval(*b,.017,.018,.018,5 if s<0 else 3,8)
-        pipe(b,c,.015,4 if s<0 else 2,.012)
-    pipe(wrist+Vector((-.045*s,0,.017)),wrist+Vector((-.062*s,-.043,.08)),.02,5 if s<0 else 2,.016)
+    glove(wrist,s,L,hand_scale,bind_to,suit,pipe,oval,(3,4 if s<0 else 2,5 if s<0 else 3))
     bind='Thigh'+L
     folded_leg([(x*s,y,z,w,d) for x,y,z,w,d in [(.17,.448,0,.075,.081),(.168,.511,.014,.089,.092),(.161,.553,0,.082,.086),(.159,.576,0,.093,.097),(.157,.593,0,.085,.091),(.155,.618,0,.101,.108),(.152,.644,0,.095,.105),(.143,.725,0,.114,.125),(.113,.89,0,.121,.137),(.104,1.025,0,.105,.116)]],s)
     pipe((s*.222,.512,.019),(s*.205,.992,.073),.008,5)
@@ -292,7 +292,7 @@ def pack():
             copied[i] = append(old[off:off+v['byteLength']],a)
         return copied[i]
     skin = doc['skins'][0]
-    skin['inverseBindMatrices'] = keep(skin['inverseBindMatrices'])
+    skin['inverseBindMatrices'] = append(inverse_binds,dict(type='MAT4',count=len(bones),componentType=5126))
     for clip in doc['animations']:
         for sampler in clip['samplers']:
             for key in ('input','output'):

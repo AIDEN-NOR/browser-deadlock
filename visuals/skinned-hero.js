@@ -8,9 +8,9 @@
   'use strict';
 
   const HERO_GLB_PATHS = {
-    maestro_noir: { path: 'assets/heroes/maestro.glb?v=101', height: 1.94 },
-    sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=101', height: 1.88 },
-    cobb_the_drowning: { path: 'assets/heroes/cobb.glb?v=101', height: 2.12 },
+    maestro_noir: { path: 'assets/heroes/maestro.glb?v=102', height: 1.94 },
+    sister_sulfur: { path: 'assets/heroes/sulfur.glb?v=102', height: 1.88 },
+    cobb_the_drowning: { path: 'assets/heroes/cobb.glb?v=102', height: 2.12 },
   };
 
   const CREEP_GLB_PATHS = {
@@ -612,6 +612,49 @@
       return Boolean(this.available && this.heroes[heroId] && this.heroes[heroId].status === 'ready');
     }
 
+    // Keep finger flexion downstream of the wrist so weapon sockets never inherit it.
+    articulate(entry, heroId, player, time, speed, dt) {
+      const heavy = heroId === 'cobb_the_drowning';
+      const pistol = heroId === 'maestro_noir';
+      if (!entry.hands) {
+        const offsets = {}, sides = [];
+        for (const sign of [-1,1]) {
+          const suffix = sign < 0 ? '_L' : '_R';
+          const axis = name => offsets[name+suffix] = [0,0,0];
+          sides.push({sign, shoulder:axis('Deltoid'), grip:0,
+            digits:['Index','Middle','Ring','Little','Thumb'].map(name=>[axis(name),axis(name+'Tip')])});
+        }
+        entry.hands = {offsets,sides};
+      }
+      const alive = player.hp > 0;
+      const run = alive && !player.onZipline && !player.onLadder ? Math.min(1,speed/6) : 0;
+      const phase = entry.locomotion?.phase || 0;
+      const reload = Math.sin(Math.PI*Math.min(1,Math.max(0,player.reloadTimer || 0)/(player.reloadDuration || 1.25)));
+      for (const hand of entry.hands.sides) {
+        const right = hand.sign > 0;
+        const rail = player.onZipline && right === heavy;
+        const free = pistol && !right;
+        const kick = alive && !heavy && !free ? (player.recoil || 0) : 0;
+        const beat = run*hand.sign*Math.sin(phase-.42);
+        const target = !alive ? -.5 : rail || player.onLadder ? .53 :
+          free ? -.36+.22*run+.08*beat+.46*reload : .19-.37*reload;
+        hand.grip += (target-hand.grip)*(1-Math.exp(-dt*16));
+        const breath = alive ? Math.sin(time*2.4)*.018 : 0;
+        hand.shoulder[0] = (heavy ? .082 : .14)*beat-.08*kick;
+        hand.shoulder[1] = .051*beat;
+        hand.shoulder[2] = hand.sign*(breath+.055*Math.abs(beat)+.14*rail);
+        for (let i=0;i<5;i++) {
+          const [base,tip] = hand.digits[i];
+          const trigger = i===0 && right && !heavy && !rail;
+          const curl = hand.grip*(.84+.07*i)+(trigger ? .32*kick-.13 : 0);
+          base[0] = curl*(i===4 ? .36 : .65);
+          base[2] = i===4 ? hand.sign*curl*.48 : 0;
+          tip[0] = curl*(i===4 ? .45 : .88);
+        }
+      }
+      entry.animator.applyJointOffsets(entry.hands.offsets,1);
+    }
+
     drawHero(renderer, game, heroId, x, y, z, yaw) {
       const entry = this.heroes[heroId];
       if (!this.available || !entry || entry.status !== 'ready') return false;
@@ -787,12 +830,13 @@
       // Procedural steps replace the baked run cycle, while action clips retain priority.
       animator.evaluate(dt, entry.locomotion && clip === 'run' ? 'idle' : clip);
       // Body-mechanics layer: distributed pelvis/spine/shoulder motion (additive, base-preserving).
+      this.articulate(entry,heroId,p,game.time,speed,dt);
       const _bmRes = entry._bodyMechRes;
       if (_bmRes && _bmRes.rot) {
         animator.applyJointOffsets(_bmRes.rot, 1);
         if (_bmRes.trn) animator.applyJointTranslations(_bmRes.trn, 1);
-        animator.rebuildSkin();
       }
+      animator.rebuildSkin();
       // Apply the ability pose on top of the evaluated base (ability overrides aim/arms with priority).
       const _abRes = entry._abilityRes;
       if (_abRes && _abRes.offsets) {

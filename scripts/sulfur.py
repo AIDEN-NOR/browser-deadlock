@@ -13,6 +13,14 @@ raw=path.read_bytes()
 end=20+struct.unpack_from('<I',raw,12)[0]
 doc=json.loads(raw[20:end])
 old=raw[end+8:]
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from articulation import extend, glove
+hand_scale=0.92
+inverse_binds=extend(doc,old,hand_scale)
+def bind_to(name):
+    global bind
+    bind=name
 bones=[doc['nodes'][i]['name'] for i in doc['skins'][0]['joints']]
 # Base colour, metallic, roughness, emission (small lift under the brim).
 palette=[
@@ -77,8 +85,8 @@ def torso(x,y,z):
 bind=torso
 def dress(rows,m):
     suit([(0,y,0,w,d) for y,w,d in rows],m,24)
-dress([(.87,.211,.157),(1,.219,.154),(1.19,.142,.109),(1.31,.148,.118),(1.5,.207,.158),(1.59,.219,.15),(1.68,.189,.108),(1.728,.083,.086)],0)
-dress([(1.07,.202,.149),(1.19,.15,.116),(1.255,.155,.122)],2)
+dress([(.87,.211,.157),(1,.219,.154),(1.19,.151,.117),(1.31,.148,.118),(1.5,.207,.158),(1.59,.219,.15),(1.68,.189,.108),(1.728,.083,.086)],0)
+dress([(1.07,.202,.149),(1.19,.158,.121),(1.255,.155,.122)],2)
 dress([(1.055,.212,.158),(1.12,.191,.144)],leather)
 dress([(1.66,.135,.12),(1.737,.113,.108),(1.777,.124,.11)],1)
 pipe((0,1.71,0),(0,1.82,0),.074,7)
@@ -116,8 +124,6 @@ for z,y in [(-.301,1.454),(.171,1.09)]:
     dz=z+(.018 if z>0 else -.018)
     for x,h in [(.03,0),(0,.03)]:pipe((-x,y-h,dz),(x,y+h,dz),.009,6)
 bind='Head'
-import sys
-sys.path.insert(0,str(Path(__file__).resolve().parent))
 from portrait import portrait
 portrait(True,ringstack,oval,pipe)
 oval(0,1.914,-.056,.144,.151,.131,13,18)
@@ -147,13 +153,16 @@ for s,L in [(-1,'L'),(1,'R')]:
     shoulder=Vector((s*.23,1.686,0))
     elbow=Vector((-.08,1.536,.3) if s<0 else (.229,1.435,.276))
     wrist=Vector((-.069,1.594,.524) if s<0 else (.147,1.455,.447))
-    bind='Clavicle_'+L
-    oval(.185*s,1.677,0,.098,.072,.101,0,16)
+    # Inner shoulder follows the collar, outer cap rolls with the arm.
+    def cap(x,y,z):
+        return blend('Clavicle_'+L,'Deltoid_'+L,.23+.69*max(0,min(1,(abs(x)-0.14)/0.14)))
+    bind=cap
+    oval(.194*s,1.665,0,.093,.079,.095,0,16)
     for t,m in [(.016,5),(.035,4)]:
         pipe(shoulder+Vector((0,t,0)),shoulder+Vector((0,t+.017,0)),.097,m,n=18)
     bind='Arm'+L
-    oval(*shoulder,.094,.092,.096,6)
-    pipe(shoulder,elbow,.084,0,.063,16)
+    oval(*shoulder,.085,.081,.087,6)
+    pipe(shoulder,elbow,.078,0,.058,16)
     for t,m in [(.24,2),(.31,4),(.38,6),(.55,4)]:
         pipe(shoulder.lerp(elbow,t),shoulder.lerp(elbow,t+.071),.085,m,n=16)
     oval(*elbow,.067,.067,.067,2)
@@ -164,18 +173,7 @@ for s,L in [(-1,'L'),(1,'R')]:
     for t,m in [(.11,5),(.23,4),(.51,10),(.72,5),(.8,6)]:
         pipe(elbow.lerp(wrist,t),elbow.lerp(wrist,t+.082),.072-.014*t,m,n=14)
 
-    bind='Hand_'+L
-    for j in range(3):
-        oval(*(wrist+Vector(((j-1)*.025,.052,.022))),.013,.009,.014,5,8)
-    oval(*wrist,.062,.074,.073,3)
-    for j in range(4):
-        a=wrist+Vector(((j-1.5)*.026,-.019,.033))
-        b=a+Vector((0,-.055,.03))
-        c=b+Vector((0,-.028,-.035))
-        pipe(a,b,.016,4 if s<0 else 2)
-        oval(*b,.017,.018,.018,5 if s<0 else 3,8)
-        pipe(b,c,.015,4 if s<0 else 2,.012)
-    pipe(wrist+Vector((-.045*s,0,.017)),wrist+Vector((-.062*s,-.043,.08)),.02,5 if s<0 else 2,.016)
+    glove(wrist,s,L,hand_scale,bind_to,suit,pipe,oval,(3,2,3))
     bind='Thigh'+L
     folded_leg([(x*s,y,z,w,d) for x,y,z,w,d in [(.17,.448,0,.075,.081),(.168,.511,.014,.089,.092),(.161,.553,0,.082,.086),(.159,.576,0,.093,.097),(.157,.593,0,.085,.091),(.155,.618,0,.101,.108),(.152,.644,0,.095,.105),(.143,.725,0,.114,.125),(.113,.89,0,.121,.137),(.104,1.025,0,.105,.116)]],s)
     pipe((s*.222,.512,.019),(s*.205,.992,.073),.008,5)
@@ -233,7 +231,7 @@ def pack():
             copied[i] = append(old[off:off+v['byteLength']],a)
         return copied[i]
     skin = doc['skins'][0]
-    skin['inverseBindMatrices'] = keep(skin['inverseBindMatrices'])
+    skin['inverseBindMatrices'] = append(inverse_binds,dict(type='MAT4',count=len(bones),componentType=5126))
     for clip in doc['animations']:
         for sampler in clip['samplers']:
             for key in ('input','output'):

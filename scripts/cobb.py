@@ -13,6 +13,14 @@ raw=path.read_bytes()
 end=20+struct.unpack_from('<I',raw,12)[0]
 doc=json.loads(raw[20:end])
 old=raw[end+8:]
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from articulation import extend, glove
+hand_scale=1.62
+inverse_binds=extend(doc,old,hand_scale)
+def bind_to(name):
+    global bind
+    bind=name
 bones=[doc['nodes'][i]['name'] for i in doc['skins'][0]['joints']]
 # Base colour, metallic, roughness, emission (small lift under the brim).
 palette=[
@@ -76,7 +84,7 @@ bind=torso
 def dress(rows,m):
     suit([(0,y,0,w,d) for y,w,d in rows],m,24)
 # Layered pressure suit
-dress([(.8,.218,.16),(.96,.27,.198),(1.2,.243,.19),(1.46,.325,.247),(1.62,.31,.215),(1.74,.184,.174)],2)
+dress([(.8,.218,.16),(.96,.27,.198),(1.2,.257,.202),(1.46,.325,.247),(1.62,.31,.215),(1.74,.184,.174)],2)
 for i in range(3):
     y=1.09+i*.099
     w=.26+.018*i
@@ -142,8 +150,11 @@ for s,L in [(-1,'L'),(1,'R')]:
     shoulder=Vector((s*.23,1.686,0))
     elbow=Vector((-.483,1.356,.053) if s<0 else (.461,1.25,-.108))
     wrist=Vector((-.568,.92,.218) if s<0 else (.445,1.042,-.051))
-    bind='Clavicle_'+L
-    x=.342*s
+    # Inner shoulder follows the collar, outer cap rolls with the arm.
+    def cap(x,y,z):
+        return blend('Clavicle_'+L,'Deltoid_'+L,.23+.69*max(0,min(1,(abs(x)-0.22)/0.22)))
+    bind=cap
+    x=.331*s
     suit([(x,y,0,w,w*1.05) for y,w in [(1.51,.167),(1.567,.208),(1.682,.197),(1.766,.142),(1.799,.061)]],0,28)
     for y,r,m in [(1.53,.207,5),(1.556,.215,4),(1.642,.207,1)]:
         pipe((x,y,0),(x,y+.025,0),r,m,n=20)
@@ -163,12 +174,7 @@ for s,L in [(-1,'L'),(1,'R')]:
     pipe(elbow,wrist,.141,0,.098,16)
     for t,m in [(.06,5),(.17,4),(.36,1),(.64,7),(.73,5),(.87,4)]:
         pipe(elbow.lerp(wrist,t),elbow.lerp(wrist,t+.084),.155-.044*t,m,n=16)
-    bind='Hand_'+L
-    oval(*wrist,.102,.107,.099,3)
-    for j in range(4):
-        a=wrist+Vector(((j-1.5)*.045,-.066,.062))
-        pipe(a,a+Vector((0,-.071,-.034)),.026,1,.021)
-        oval(*a,.024,.032,.031,5,8)
+    glove(wrist,s,L,hand_scale,bind_to,suit,pipe,oval,(3,1,5))
     bind='Thigh'+L
     folded_leg([(s*x,y,0,w,w) for x,y,w in [(.17,.48,.115),(.164,.548,.123),(.162,.576,.132),(.16,.593,.121),(.158,.618,.137),(.156,.644,.127),(.13,.937,.147)]],s)
     for y,m in [(.704,leather),(.742,5),(.817,3)]:
@@ -207,8 +213,6 @@ mesh.calc_loop_triangles()
 groups=[obj.vertex_groups.new(name=n) for n in bones]
 for i,w in enumerate(weights):
     for j,f in w.items():groups[j].add([i],f,'REPLACE')
-import sys
-sys.path.insert(0,str(Path(__file__).resolve().parent))
 from cavity import bake
 cavity = bake(mesh)
 if os.getenv('COBB_BLEND'):
@@ -231,7 +235,7 @@ def pack():
             copied[i] = append(old[off:off+v['byteLength']],a)
         return copied[i]
     skin = doc['skins'][0]
-    skin['inverseBindMatrices'] = keep(skin['inverseBindMatrices'])
+    skin['inverseBindMatrices'] = append(inverse_binds,dict(type='MAT4',count=len(bones),componentType=5126))
     for clip in doc['animations']:
         for sampler in clip['samplers']:
             for key in ('input','output'):

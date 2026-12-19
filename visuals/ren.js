@@ -4,7 +4,7 @@
   const ID='ren', PI=Math.PI, {sin,cos}=Math;
   const models=new WeakMap();
   async function load(r) {
-    const response=await fetch('assets/heroes/ren.glb?v=101');
+    const response=await fetch('assets/heroes/ren.glb?v=102');
     if(!response.ok) throw Error(response.statusText);
     const asset=await window.CursedAppleGLTF.parseGLB(await response.arrayBuffer());
     const parts={};
@@ -20,7 +20,7 @@
       for(const i of p.indices)b.i.push(i+off);
     }
     for(const [k,b] of Object.entries(parts)) parts[k]=r.createBatchMesh(b.v,b.n,b.c,b.m,b.i);
-    parts.transforms=Array.from({length:17},()=>new Float32Array(16));
+    parts.transforms=Array.from({length:22},()=>new Float32Array(16));
     return parts;
   }
   function draw(r,g,x,y,z,yaw) {
@@ -74,7 +74,12 @@
       const sword=s<0, hook=zip&&!sword;
       const shoulder=hook?-PI:sword?-.49-.56*salute+.18*step-.93*swing-.54*guard:.57*step-.61*bow+.32*swing-.62*guard;
       const arm=joint('arm'+L,chest,s*.303,1.49,0,shoulder,sword?cut:0,hook?-.425:s*(.14+.21*swing));
-      const hand=joint('hand'+L,arm,s*.303,1.148,0,hook?0:sword?-.52-.38*salute+.34*swing-.44*guard:-.59-.31*run-.66*guard);
+      joint('pauldron'+L,arm,s*.303,1.49,0,-.12*shoulder,.05*step,s*(.09*weight+.04*Math.abs(step)));
+      const forearm=joint('hand'+L,arm,s*.303,1.148,0,hook?0:sword?-.52-.38*salute+.34*swing-.44*guard:-.59-.31*run-.66*guard);
+      const wrist=hook ? 0 : sword ? -.13*swing+.09*guard : .135*step+.035*sin(2*t);
+      const hand=joint('palm'+L,forearm,s*.303,.883,0,wrist,0,s*.035*weight);
+      const curl=hook || sword ? .05+.13*weight : -.34+.2*run+.08*step;
+      joint('grip'+L,hand,s*.34,.835,0,0,0,-s*curl);
       if(hook && r.vpMat){
         const grip=[0,1,2].map(i=>hand[12+i]+.303*hand[i]+.83*hand[4+i]);
         r.drawBeam(grip,[x,y+2.55,z],.045,[.91,.54,.12],0);
