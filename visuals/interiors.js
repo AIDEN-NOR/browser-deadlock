@@ -408,7 +408,9 @@
 
       // 2. Horizontal bounds: street corridor [-11.4, +11.4] EXCEPT open room portals, interiors & balconies!
       const rad = 0.52;
-      if (p.y >= 3.8) {
+      if (window.CAVisuals?.Avenue?.constrain(p)) {
+        // Courtyard bounds already applied, including during jumps.
+      } else if (p.y >= 3.8) {
         // On 2nd-floor balcony level: allow stepping along balcony [-14.2 .. +14.2]
         let onBalc = null;
         for (const pl of this.platforms) {

@@ -38,7 +38,7 @@
     if (arch === 'brownstone') H = 13.6 + Math.floor(rnd() * 3) * 3.4;
     else if (arch === 'artdeco') H = bd.h + 8 + rnd() * 10;
     else if (arch === 'industrial') H = bd.h * 0.85 + 2;
-    const yaw = side < 0 ? PI / 2 : -PI / 2, ox = side * 13.8, fs = Math.sin(yaw), fc = Math.cos(yaw);
+    const yaw = side < 0 ? PI / 2 : -PI / 2, ox = side * (bd.court ? 23.8 : 13.8), fs = Math.sin(yaw), fc = Math.cos(yaw);
     const toWorld = (u, y, zl) => [ox + fs * zl + fc * u, y, bd.z - fs * u + fc * zl];
 
     const tiers = arch === 'artdeco'
@@ -54,7 +54,7 @@
     const both = fn => { fn(hi); fn(mi); };
     const signs = [];
     const bodyTiers = tiers.map(t => ({ x: 0, y: (t.y0 + t.y1) / 2, z: bd.z, sx: W - t.off, sy: t.y1 - t.y0, sz: t.half * 2, col: body }));
-    bodyTiers.forEach((bt, i) => { bt.x = side * 13.8 + side * (W + tiers[i].off) / 2; });
+    bodyTiers.forEach((bt, i) => { bt.x = ox + side * (W + tiers[i].off) / 2; });
 
     // ------------------------------------------------------------ facade per tier
     tiers.forEach((t, ti) => {

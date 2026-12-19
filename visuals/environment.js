@@ -572,7 +572,7 @@
       const rnd = V.rng(V.strHash(this.districtId) + 7);
       this.recs = V.Buildings ? V.Buildings.build(this) : [];
       const street = V.StreetDetails ? V.StreetDetails.build(this) : { chunks: [], dynamic: null };
-      this.chunks = street.chunks; this.streetDyn = street.dynamic;
+      this.chunks = street.chunks.concat(V.Avenue ? V.Avenue.build(r) : []); this.streetDyn = street.dynamic;
       // projecting neon signs over the avenue (face +-Z so they read when looking down the street)
       (this.game.neonSigns || []).slice(0, 6).forEach((ns, i) => {
         this.signs.push({ pos: [ns.side * (13.8 - 2.2), ns.y, ns.z], scale: [4.4, 1.1, 0.18], rect: SignAtlas.wideRect(i), tint: [0.1, 0.1, 0.13, 1], z: ns.z, glow: ns.col });

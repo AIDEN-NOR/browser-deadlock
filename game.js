@@ -132,9 +132,10 @@ class DeadlockGame {
         const d = 12.8 + rand() * 1.2;
         const h = 18 + Math.floor(rand() * 5) * 4.2;
         const isRecessed = recessedSlots.some(s => s.side === side && s.z === z);
-        const x = side * ((isRecessed ? 19.6 : 13.8) + w * 0.5);
+        const court = !!window.CAVisuals?.Avenue?.courts.some(c => c.z === z && c.side === side);
+        const x = side * ((court ? 23.8 : isRecessed ? 19.6 : 13.8) + w * 0.5);
         const col = brickColors[Math.floor(rand() * brickColors.length)];
-        this.buildings.push({ x, y: h * 0.5, z, w, h, d, col, side, roofTower: rand() > 0.55 });
+        this.buildings.push({ court, x, y: h * 0.5, z, w, h, d, col, side, roofTower: rand() > 0.55 });
       }
     }
 
@@ -162,8 +163,11 @@ class DeadlockGame {
     });
 
     for (let z = -76; z <= 68; z += 18) {
-      this.streetLamps.push({ x: -11.4, z, flickerPhase: (z + 76) * 0.13 });
-      this.streetLamps.push({ x: 11.4, z, flickerPhase: (z + 90) * 0.19 });
+      for (const side of [-1,1]) {
+        const court = window.CAVisuals?.Avenue?.courts.find(c => c.side === side && Math.abs(z-c.z)<5.5);
+        this.streetLamps.push({x:side*11.4, z:court ? court.z+5.9 : z,
+          flickerPhase:side<0 ? (z+76)*.13 : (z+90)*.19});
+      }
     }
 
     // Floating paper receipts (квитанции) drifting in the wind near the boss arena
@@ -2825,6 +2829,7 @@ class DeadlockGame {
       p.y + 1.65 + crouch + Math.sin(p.pitch) * 16.0,
       p.z + rightZ * (shoulder * 0.45) + fz * 18.0,
     ];
+    window.CAVisuals?.Avenue?.clipCamera(p,eye);
     return { eye, target };
   }
 
@@ -2988,8 +2993,16 @@ class DeadlockGame {
 
     // Cobblestone Avenue & Raised Sidewalks
     if (!this.road.draw(r,this.time)) r.drawTRS('box', [0, -0.25, 0], 0, [24.0, 0.5, 210], [0.16, 0.16, 0.20], 2);
-    r.drawTRS('box', [-13.1, 0.15, 0], 0, [2.4, 0.35, 210], [0.22, 0.21, 0.25], 3);
-    r.drawTRS('box', [13.1, 0.15, 0], 0, [2.4, 0.35, 210], [0.22, 0.21, 0.25], 3);
+    for (const side of [-1,1]) {
+      let start = -105;
+      for (const c of window.CAVisuals?.Avenue?.courts || []) {
+        if (c.side !== side) continue;
+        const end = c.z - 5.35;
+        r.drawTRS('box', [side*13.1,.15,(start+end)/2],0,[2.4,.35,end-start],[.22,.21,.25],3);
+        start = c.z + 5.35;
+      }
+      r.drawTRS('box',[side*13.1,.15,(start+105)/2],0,[2.4,.35,105-start],[.22,.21,.25],3);
+    }
 
     // Allied Sanctuary Platform (z = -82) & Enemy Meter Steps (z = +72..80)
     r.drawTRS('cylinder', [0, 0.18, -82], 0, [11, 0.36, 11], [0.18, 0.42, 0.40], 3);
@@ -2997,7 +3010,7 @@ class DeadlockGame {
     r.drawTRS('torus', [0, 0.45, -82], this.time * 0.4, [10.8, 1.6, 10.8], [0.85, 0.65, 0.25], 7);
 
     for (let step = 0; step < 4; step++) {
-      r.drawTRS('box', [0, 0.25 + step * 0.42, 72 + step * 2.6], 0, [18 - step * 1.4, 0.45, 12], [0.28, 0.24, 0.26], 3);
+      r.drawTRS('box', [0, 0.25 + step * 0.42, 78 + step * 2.6], 0, [18 - step * 1.4, 0.45, 8], [0.28, 0.24, 0.26], 3);
     }
 
     // Contact Shadows under Stone Cover Pillars

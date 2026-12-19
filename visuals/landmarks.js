@@ -24,8 +24,8 @@
   // Placed strictly outside the |x| <= 11.2 gameplay corridor along the sidewalks & lane ends
   const PLACEMENTS = [
     // 0. Grand Bases framing both ends of the avenue
-    { kind: 'playerBase', x:   0.0, y: 0.0, z: -85, yaw: Math.PI, scale: 1.0, maxDist: 185 },
-    { kind: 'enemyBase',  x:   0.0, y: 0.0, z:  91, yaw: Math.PI, scale: 1.0, maxDist: 185 },
+    { kind: 'playerBase', x:   0.0, y: 0.0, z: -87, yaw: Math.PI, scale: 0.46, maxDist: 185 },
+    { kind: 'enemyBase',  x:   0.0, y: 0.0, z:  87, yaw: Math.PI, scale: 0.40, maxDist: 185 },
     // 0b. Linked Occult Teleport Pads (Base <-> Forward Flank)
     { kind: 'telePad',    x:  -8.4, y: 0.0, z: -68, yaw:  0.4,    scale: 1.0, maxDist: 110 },
     { kind: 'telePad',    x:   8.4, y: 0.0, z:  16, yaw: -2.4,    scale: 1.0, maxDist: 110 },
@@ -36,8 +36,8 @@
     { kind: 'obelisk',    x: -12.3, y: 0.0, z:  -2, yaw:  0.22,   scale: 1.0 },
     { kind: 'obelisk',    x:  12.3, y: 0.0, z:  -2, yaw: -0.22,   scale: 1.0 },
     // 3. Guardian Approach — Gothic Sentinel Gargoyles staring down approaching heroes
-    { kind: 'gargoyle',   x: -12.0, y: 0.0, z:  46, yaw:  2.62,   scale: 1.0 },
-    { kind: 'gargoyle',   x:  12.0, y: 0.0, z:  46, yaw: -2.62,   scale: 1.0 },
+    { kind: 'gargoyle',   x: -12.0, y: 0.0, z:  51, yaw:  2.62,   scale: 1.0 },
+    { kind: 'gargoyle',   x:  12.0, y: 0.0, z:  51, yaw: -2.62,   scale: 1.0 },
   ];
 
   function bakeAssetToBatchMesh(r, asset) {

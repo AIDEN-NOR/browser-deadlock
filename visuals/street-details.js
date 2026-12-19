@@ -31,7 +31,10 @@
 
     // ---------------------------------------------------------------- utility poles + wires
     const poles = [];
-    for (let z = -67; z <= 77; z += 18) poles.push(z);
+    for (let z = -67; z <= 77; z += 18) {
+      const court = V.Avenue?.courts.find(c => Math.abs(z-c.z)<5.5);
+      poles.push(court ? court.z-6.4 : z);
+    }
     for (const sx of [-1, 1]) {
       const x = sx * 12.9;
       poles.forEach((z, i) => {
@@ -136,6 +139,7 @@
     };
     const propNames = ['trash', 'trash', 'crates', 'barrel', 'dumpster', 'hydrant', 'news', 'phone', 'bench', 'mail', 'barber'];
     for (const bd of game.buildings) {
+      if (bd.court) continue;
       const n = 1 + Math.floor(rnd() * 2.2);
       for (let k = 0; k < n; k++) {
         const x = bd.side * (12.3 + rnd() * 0.9), z = bd.z + (rnd() - 0.5) * (bd.d - 3.5);
