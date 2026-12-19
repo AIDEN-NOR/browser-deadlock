@@ -3401,9 +3401,9 @@ class DeadlockGame {
     const p = this.player;
     const g = this.guardian;
 
-    // 1. Projected 3D Neon Sign Labels (subtle atmospheric world signage)
+    // The 3D atlas already contains the lettering. Only plain fallback boards need HUD labels.
     ctx.textAlign = 'center';
-    for (const ns of this.neonSigns) {
+    for (const ns of (this.visuals?.ready ? [] : this.neonSigns)) {
       const sp = r.projectToScreen(ns.x - ns.side * 0.35, ns.y, ns.z);
       if (sp && sp.inView && sp.w < 68) {
         const px = (sp.x - ox) / uiScale, py = (sp.y - oy) / uiScale;
