@@ -96,6 +96,8 @@ class DeadlockGame {
     this.atmosphere = typeof AtmosphereManager === 'function'
       ? new AtmosphereManager(this)
       : null;
+    // Phase: Living Night Skyline (clouds / moon halo / brass airship). Cosmetic only.
+    this.nightSky = (window.CAVisuals && window.CAVisuals.NightSky) ? new window.CAVisuals.NightSky() : null;
     this.bindInputs();
   }
 
@@ -2091,6 +2093,11 @@ class DeadlockGame {
       if (q && q !== this.abilityVfx.quality) this.abilityVfx.setQuality(q);
       this.abilityVfx.update(dt);
     }
+    if (this.nightSky) {
+      this.nightSky.setQuality(this.atmosphere?.quality || this.postProcess?.preset || 'high');
+      const rr = this.atmosphere?.weather?.state?.rainRate;
+      this.nightSky.update(dt, rr === undefined ? 0.7 : rr);
+    }
     if (this.road && this.road.pos && this.visuals) this.visuals.refreshMarkings?.(null);
   }
 
@@ -2131,6 +2138,13 @@ class DeadlockGame {
     }
     if (this.combatVfx) this.combatVfx.update(dt);
     this.eliteEffects?.update(dt);
+    if (this.nightSky) {
+      this.nightSky.setQuality(this.atmosphere?.quality || this.postProcess?.preset || 'high');
+      const wName = (this.atmosphere?.weather?.currentName) || 'district';
+      this.nightSky.setWeather(wName);
+      const rr = this.atmosphere?.weather?.state?.rainRate;
+      this.nightSky.update(dt, rr === undefined ? 0.7 : rr);
+    }
     if (this._muzzleLight) { this._muzzleLight.age -= dt; if (this._muzzleLight.age <= 0) this._muzzleLight = null; }
 
     // Narrative subtitle timer
@@ -3236,6 +3250,10 @@ class DeadlockGame {
     // Occult Moon + Soft Lunar Halo & Distant 1949 Art-Deco NY Skyline with Spires
     r.drawTRS('sphere', [-28, 52, 145], 0, [15, 15, 15], [1.0, 0.88, 0.62], 4);
     r.drawTRS('sphere', [-28, 52, 146], 0, [24, 24, 24], [1.0, 0.76, 0.44, 0.14], 4);
+    // Phase: Living Night Skyline — layered storm clouds, moon halo fade, brass airship.
+    // Drawn after the static moon/backdrop so clouds occlude the halo; the airship is depth-tested
+    // against the skyline geometry drawn below it (rooftop occlusion).
+    this.nightSky?.render(r, this);
     if (this.visuals?.ready) this.visuals.drawBackdrop(r);
     else for (let i = -4; i <= 4; i++) {
       const h = 44 + Math.abs(i * 11) % 28;

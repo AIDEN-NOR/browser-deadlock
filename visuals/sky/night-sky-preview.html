@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Night Sky — Standalone Preview</title>
+<style>
+  html,body{margin:0;height:100%;background:#05070c;color:#e8dcc0;font-family:Georgia,serif;overflow:hidden}
+  #wrap{position:fixed;inset:0}
+  canvas{display:block;width:100%;height:100%}
+  #hud{position:absolute;top:10px;left:10px;background:rgba(8,12,20,.8);border:1px solid #b8964e;border-radius:6px;padding:10px 12px;font-size:12px;line-height:1.5}
+  #hud b{color:#ffe3a0;letter-spacing:1px}
+  #hud select,#hud button{background:#0e1522;color:#fff4db;border:1px solid #6d5a2e;border-radius:4px;padding:3px 6px;font-size:12px;margin-top:4px}
+  #hud button{cursor:pointer;background:linear-gradient(135deg,#ffd98a,#e8a63a);color:#120d05;font-weight:700}
+  #hint{position:absolute;bottom:10px;left:10px;font-size:11px;color:#8a7f6a}
+  #err{position:absolute;top:10px;right:10px;color:#ff7a6a;font-size:12px;max-width:360px}
+</style></head>
+<body>
+<div id="wrap"><canvas id="glCanvas"></canvas></div>
+<div id="hud">
+  <b>NIGHT SKY PREVIEW</b><br/>
+  Weather:
+  <select id="weather">
+    <option value="clear">clear</option>
+    <option value="light_rain">light rain</option>
+    <option value="rain" selected>rain</option>
+    <option value="heavy_rain">heavy rain</option>
+    <option value="storm">storm</option>
+  </select><br/>
+  Quality:
+  <select id="quality"><option value="high" selected>high</option><option value="low">low</option></select><br/>
+  Camera:
+  <select id="cam"><option value="spawn">spawn street</option><option value="mid">mid-lane</option><option value="high">balcony-high</option></select><br/>
+  <button id="rewind">↺ t = 0 (spawn shot)</button>
+</div>
+<div id="hint">Standalone dev preview of visuals/sky/night-sky.js — layered clouds, moon halo, brass airship with sweeping searchlight. Served over http from the repo root.</div>
+<div id="err"></div>
+
+<script src="../environment.js"></script>
+<script src="night-sky.js"></script>
+<script>
+(function(){
+  const errEl = document.getElementById('err');
+  const canvas = document.getElementById('glCanvas');
+  let gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+  if (!gl) { errEl.textContent = 'No WebGL context available.'; return; }
+
+  // Minimal GL renderer that reuses the REAL NightSky module's math and draw contract.
+  // We emulate engine3d's drawTRS/drawBeam by pushing GPU meshes; this is a faithful preview
+  // harness (same uniforms→mesh mapping), not the full game renderer.
+  const V = window.CAVisuals;
+  const sky = new V.NightSky();
+
+  // --- tiny shader ---
+  const vsSrc = `attribute vec3 aPos; attribute vec3 aNorm; uniform mat4 uMVP; uniform mat4 uModel;
+    varying vec3 vW; varying vec3 vN; void main(){ vec4 w=uModel*vec4(aPos,1.0); vW=w.xyz; vN=normalize(mat3(uModel)*aNorm); gl_Position=uMVP*w; }`;
+  const fsSrc = `precision mediump float; varying vec3 vW; varying vec3 vN; uniform vec4 uColor; uniform float uEmissive;
+    void main(){ float d=max(dot(normalize(vN), normalize(vec3(-0.4,0.8,-0.3))),0.0);
+      vec3 c=uColor.rgb*(0.35+0.65*d)+uColor.rgb*uEmissive; gl_FragColor=vec4(c, uColor.a); }`;
+  function sh(t,src){const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;}
+  const prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,vsSrc));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,fsSrc));gl.linkProgram(prog);gl.useProgram(prog);
+  const A={pos:gl.getAttribLocation(prog,'aPos'),norm:gl.getAttribLocation(prog,'aNorm')};
+  const U={mvp:gl.getUniformLocation(prog,'uMVP'),model:gl.getUniformLocation(prog,'uModel'),color:gl.getUniformLocation(prog,'uColor'),emis:gl.getUniformLocation(prog,'uEmissive')};
+
+  // --- primitive meshes (sphere, cone, box, torus, cylinder) mirroring engine3d ---
+  function mkm(verts,idx){const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(idx),gl.STATIC_DRAW);return{vb,ib,n:idx.length};}
+  function sphere(){const v=[],i=[];const seg=16,lat=10;for(let a=0;a<=lat;a++){const th=a/lat*Math.PI;for(let b=0;b<=seg;b++){const ph=b/seg*Math.PI*2;const x=Math.sin(th)*Math.cos(ph),y=Math.cos(th),z=Math.sin(th)*Math.sin(ph);v.push(x,y,z,x,y,z);}}for(let a=0;a<lat;a++)for(let b=0;b<seg;b++){const k=a*(seg+1)+b;i.push(k,k+1,k+seg+1,k+seg+1,k+1,k+seg+2);}return mkm(v,i);}
+  function box(){const c=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];const f=[[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]];const v=[],i=[];const nrm=[[0,0,-1],[0,0,1],[-1,0,0],[1,0,0],[0,1,0],[0,-1,0]];for(let q=0;q<6;q++){const b=v.length/6;for(const ci of f[q]){v.push(...c[ci],...nrm[q]);}i.push(b,b+1,b+2,b,b+2,b+3);}return mkm(v,i);}
+  const MESH={sphere:sphere(),box:box()};
+
+  // --- drawTRS/drawBeam contract (matching NightSky.module usage) ---
+  const gl2d = gl;
+  const m4=()=>new Float32Array(16);
+  function trs(out,pos,rx,ry,rz,sc){const cx=Math.cos(rx),sx=Math.sin(rx),cy=Math.cos(ry),sy=Math.sin(ry),cz=Math.cos(rz),sz=Math.sin(rz);
+    out[0]=(cy*cz+sy*sx*sz)*sc[0];out[1]=cx*sz*sc[0];out[2]=(cy*sx*sz-cz*sy)*sc[0];out[3]=0;
+    out[4]=(cz*sy*sx-cy*sz)*sc[1];out[5]=cx*cz*sc[1];out[6]=(sy*sz+cy*cz*sx)*sc[1];out[7]=0;
+    out[8]=cx*sy*sc[2];out[9]=-sx*sc[2];out[10]=cy*cx*sc[2];out[11]=0;out[12]=pos[0];out[13]=pos[1];out[14]=pos[2];out[15]=1;return out;}
+  function mul(o,a,b){for(let c=0;c<4;c++){const b0=b[c*4],b1=b[c*4+1],b2=b[c*4+2],b3=b[c*4+3];o[c*4]=a[0]*b0+a[4]*b1+a[8]*b2+a[12]*b3;o[c*4+1]=a[1]*b0+a[5]*b1+a[9]*b2+a[13]*b3;o[c*4+2]=a[2]*b0+a[6]*b1+a[10]*b2+a[14]*b3;o[c*4+3]=a[3]*b0+a[7]*b1+a[11]*b2+a[15]*b3;}return o;}
+
+  let cam={eye:[0,2.2,-68],target:[0,1.0,-50]};
+  function persp(fovy,asp,n,f){const t=1/Math.tan(fovy/2),o=m4();o[0]=t/asp;o[5]=t;o[10]=(f+n)/(n-f);o[11]=-1;o[14]=2*f*n/(n-f);return o;}
+  function look(eye,ctr){const zx=eye[0]-ctr[0],zy=eye[1]-ctr[1],zz=eye[2]-ctr[2];let l=Math.hypot(zx,zy,zz)||1;const z=[zx/l,zy/l,zz/l];
+    // x = normalize(up × z), up=(0,1,0)  =>  (1*z2 - 0*z1, 0*z0 - 0*z2, 0*z1 - 1*z0) = (z2, 0, -z0)
+    let x=[z[2],0,-z[0]];l=Math.hypot(...x)||1;x=x.map(v=>v/l);
+    const y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];
+    const o=m4();o[0]=x[0];o[1]=y[0];o[2]=z[0];o[3]=0;o[4]=x[1];o[5]=y[1];o[6]=z[1];o[7]=0;o[8]=x[2];o[9]=y[2];o[10]=z[2];o[11]=0;
+    o[12]=-(x[0]*eye[0]+x[1]*eye[1]+x[2]*eye[2]);o[13]=-(y[0]*eye[0]+y[1]*eye[1]+y[2]*eye[2]);o[14]=-(z[0]*eye[0]+z[1]*eye[1]+z[2]*eye[2]);o[15]=1;return o;}
+
+  let vp=m4();
+  function resize(){const dpr=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*dpr;canvas.height=innerHeight*dpr;gl.viewport(0,0,canvas.width,canvas.height);}
+  addEventListener('resize',resize);resize();
+
+  // Renderer facade handed to NightSky.render — implements its expected API on WebGL.
+  const facade={
+    gl, camPos:cam.eye, width:canvas.width, height:canvas.height, vpMat:vp,
+    projectToScreen(x,y,z){const m=vp;const cx=m[0]*x+m[4]*y+m[8]*z+m[12],cy=m[1]*x+m[5]*y+m[9]*z+m[13],cw=m[3]*x+m[7]*y+m[11]*z+m[15];if(cw<=0.1)return null;const nx=cx/cw,ny=cy/cw;return{x:(nx*.5+.5)*canvas.width,y:(.5-ny*.5)*canvas.height,inView:Math.abs(nx)<=1.2&&Math.abs(ny)<=1.2,w:cw};},
+    drawTRS(name,pos,rotY,scale,color,matType,rotX=0,rotZ=0){
+      const mesh=MESH[name]||MESH.sphere;const model=trs(m4(),pos,rotX,rotY,rotZ,scale);
+      const mvp=mul(m4(),vp,model);
+      gl.uniformMatrix4fv(U.mvp,false,mvp);gl.uniformMatrix4fv(U.model,false,model);
+      const emis=(matType===4||matType===6||matType===7)?0.8:0.0;
+      gl.uniform4f(U.color,color[0],color[1],color[2],color[3]===undefined?1:color[3]);gl.uniform1f(U.emis,emis);
+      gl.bindBuffer(gl.ARRAY_BUFFER,mesh.vb);gl.enableVertexAttribArray(A.pos);gl.vertexAttribPointer(A.pos,3,gl.FLOAT,false,24,0);
+      gl.enableVertexAttribArray(A.norm);gl.vertexAttribPointer(A.norm,3,gl.FLOAT,false,24,12);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.ib);gl.drawElements(gl.TRIANGLES,mesh.n,gl.UNSIGNED_SHORT,0);
+    },
+    drawBeam(p1,p2,thick,color){const dx=p2[0]-p1[0],dy=p2[1]-p1[1],dz=p2[2]-p1[2];const len=Math.hypot(dx,dy,dz);if(len<.001)return;
+      const mid=[(p1[0]+p2[0])/2,(p1[1]+p2[1])/2,(p1[2]+p2[2])/2];const yaw=Math.atan2(dx,dz);const pitch=-Math.asin(Math.max(-1,Math.min(1,dy/len)));
+      facade.drawTRS('box',mid,yaw,[thick,thick,len/2],color,6,pitch,0);}
+  };
+
+  // --- scene loop ---
+  let t=0,last=performance.now();
+  const weatherEl=document.getElementById('weather'),qualityEl=document.getElementById('quality'),camEl=document.getElementById('cam');
+  function setCam(){const c=camEl.value;if(c==='spawn')cam={eye:[0,2.2,-68],target:[0,1.0,-50]};else if(c==='mid')cam={eye:[0,2.2,0],target:[0,1.0,18]};else cam={eye:[0,6.0,20],target:[0,3.0,30]};}
+  setCam();camEl.onchange=setCam;
+  document.getElementById('rewind').onclick=()=>{t=0;};
+
+  function frame(now){
+    let dt=Math.min(0.05,(now-last)/1000);last=now;t+=dt;
+    vp=mul(m4(),persp(58*Math.PI/180,canvas.width/canvas.height,0.25,360),look(cam.eye,cam.target));
+    facade.camPos=cam.eye;facade.vpMat=vp;facade.width=canvas.width;facade.height=canvas.height;
+    // sky gradient clear
+    gl.clearColor(0.03,0.035,0.08,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    sky.setQuality(qualityEl.value);sky.setWeather(weatherEl.value);
+    const rr={clear:0,light_rain:0.42,rain:0.85,heavy_rain:1.0,storm:1.0}[weatherEl.value]||0.7;
+    sky.update(dt,rr);sky.render(facade,{menuMode:false});
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body></html>
