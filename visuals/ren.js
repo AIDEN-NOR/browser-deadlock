@@ -4,7 +4,7 @@
   const ID='ren', PI=Math.PI, {sin,cos}=Math;
   const models=new WeakMap();
   async function load(r) {
-    const response=await fetch('assets/heroes/ren.glb?v=1');
+    const response=await fetch('assets/heroes/ren.glb?v=2');
     if(!response.ok) throw Error(response.statusText);
     const asset=await window.CursedAppleGLTF.parseGLB(await response.arrayBuffer());
     const parts={};
@@ -56,28 +56,29 @@
       r.drawBatchMesh(parts[name],out);
       return out;
     }
-    const twist=.17*run*sin(cycle)+.66*cut+.08*sin(t*1.8);
+    const stance=zip||slide?0:1-run;
+    const twist=-.29*stance+.17*run*sin(cycle)+.66*cut+.08*sin(t*1.8);
     const chest=joint('chest',root,0,1.04,0,.45*bow+.19*run+.11*swing+.025*sin(3*t)-.22*slide,twist);
     joint('helm',chest,0,1.6,0,bow*.2-.14*run+.026*cos(t*2),-.78*twist);
     for(const s of [-1,1]){
       const L=s<0?'R':'L', step=sin(cycle)*s*run;
       const bend=zip ? 0.85+s*.34:slide ? 0.38:air*(.71+s*.31)+run*(.31+.82*Math.max(0,s*cos(cycle)*dir))+.14*weight;
       const thigh=zip?-.42:slide?-1.27:-.28*air-.67*step*(1-.65*Math.abs(strafe))-.49*bend;
-      const hip=joint('hip'+L,root,s*.133,.993,0,thigh,0,.045*s+step*strafe*.49);
+      const hip=joint('hip'+L,root,s*.133,.993,0,thigh,-.2*s*stance,.045*s+.142*s*stance+step*strafe*.49);
       const knee=joint('knee'+L,hip,s*.133,.508,0,bend);
       joint('foot'+L,knee,s*.133,.124,0,-thigh-bend+.32*bend);
-      joint('tail'+L,chest,0,1.56,-.174,-.97+.78*run+.12*sin(5*t+s),.37*s+.18*sin(3*t),0);
+      joint('tail'+L,chest,0,1.56,-.174,-.94+.63*run+.12*sin(5*t+s),.52*s+.18*sin(3*t),0);
       const sword=s<0, hook=zip&&!sword;
-      const shoulder=hook?-PI:sword?-.33+.18*step-.93*swing-.54*guard:.57*step-.61*bow+.32*swing-.62*guard;
+      const shoulder=hook?-PI:sword?-.49+.18*step-.93*swing-.54*guard:.57*step-.61*bow+.32*swing-.62*guard;
       const arm=joint('arm'+L,chest,s*.303,1.49,0,shoulder,sword?cut:0,hook?-.425:s*(.14+.21*swing));
-      const hand=joint('hand'+L,arm,s*.303,1.148,0,hook?0:sword?-.52+.34*swing-.44*guard:-.35-.46*run-.66*guard);
+      const hand=joint('hand'+L,arm,s*.303,1.148,0,hook?0:sword?-.52+.34*swing-.44*guard:-.59-.31*run-.66*guard);
       if(hook && r.vpMat){
         const grip=[0,1,2].map(i=>hand[12+i]+.303*hand[i]+.83*hand[4+i]);
         r.drawBeam(grip,[x,y+2.55,z],.045,[.91,.54,.12],0);
       }
       if(sword){
         const blade=parts.transforms[next++];
-        M.mat4TRS(blade,[-.303,.83,0],.93-.18*swing-1.26*guard,-.82+.85*swing+.72*cut+1.23*guard,0,unit);
+        M.mat4TRS(blade,[-.303,.83,0],.93-.18*swing-1.26*guard,-.44+.47*swing+.72*cut+1.23*guard,0,unit);
         M.mat4Mul(blade,hand,blade);
         r.drawBatchMesh(parts.katana,blade);
       }
