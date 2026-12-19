@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cursed Apple — Phase 9 Ability VFX Showcase</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #0a0910; color: #f1e6cc; font-family: "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+    #glCanvas { width: 100vw; height: 100vh; display: block; }
+    #hudCanvas { display: none; }
+    #toolbar {
+      position: fixed; top: 12px; left: 12px; right: 12px;
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      background: rgba(12, 10, 18, 0.82); border: 1px solid rgba(224, 178, 86, 0.35);
+      padding: 8px 12px; border-radius: 6px; backdrop-filter: blur(6px); z-index: 20;
+    }
+    .group { display: flex; gap: 4px; align-items: center; padding-right: 10px; border-right: 1px solid rgba(255,255,255,0.12); }
+    .group-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #c7b897; margin-right: 4px; }
+    button, select {
+      background: rgba(34, 28, 46, 0.9); color: #f6ebd1; border: 1px solid rgba(224, 178, 86, 0.45);
+      padding: 5px 9px; border-radius: 4px; font-size: 12px; cursor: pointer; font-weight: 600;
+    }
+    button:hover { background: rgba(68, 52, 92, 0.95); }
+    button.active { background: #c9922c; color: #120d18; border-color: #ffd97d; }
+    #telemetry {
+      position: fixed; bottom: 12px; left: 12px;
+      background: rgba(10, 9, 16, 0.82); border: 1px solid rgba(110, 220, 210, 0.35);
+      padding: 8px 12px; border-radius: 6px; font-family: ui-monospace, monospace; font-size: 12px;
+      line-height: 1.5; z-index: 20; min-width: 320px;
+    }
+    #caption {
+      position: fixed; bottom: 12px; right: 12px;
+      background: rgba(10, 9, 16, 0.82); border: 1px solid rgba(224, 178, 86, 0.45);
+      padding: 8px 14px; border-radius: 6px; font-size: 14px; font-weight: 700; letter-spacing: 0.6px; z-index: 20;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="glCanvas" width="1280" height="720"></canvas>
+  <canvas id="hudCanvas" width="1280" height="720"></canvas>
+
+  <div id="toolbar">
+    <div class="group">
+      <span class="group-label">Maestro</span>
+      <button data-hero="maestro_noir" data-key="Q">Q · Аккорд</button>
+      <button data-hero="maestro_noir" data-key="E">E · Цепь</button>
+      <button data-hero="maestro_noir" data-key="R">R · Марш</button>
+    </div>
+    <div class="group">
+      <span class="group-label">Sulfur</span>
+      <button data-hero="sister_sulfur" data-key="Q">Q · Колбы</button>
+      <button data-hero="sister_sulfur" data-key="E">E · Ревизия</button>
+      <button data-hero="sister_sulfur" data-key="R">R · Анестезия</button>
+    </div>
+    <div class="group">
+      <span class="group-label">Cobb</span>
+      <button data-hero="cobb_the_drowning" data-key="Q">Q · Прилив</button>
+      <button data-hero="cobb_the_drowning" data-key="E">E · Броня</button>
+      <button data-hero="cobb_the_drowning" data-key="R">R · Похороны</button>
+    </div>
+    <div class="group" style="border-right:none">
+      <select id="qualitySel">
+        <option value="low">LOW (150)</option>
+        <option value="medium">MEDIUM (400)</option>
+        <option value="high" selected>HIGH (900)</option>
+      </select>
+      <button id="recastBtn">Recast</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+  </div>
+
+  <div id="telemetry">Initializing WebGL...</div>
+  <div id="caption">PHASE 9 — ABILITY VFX SHOWCASE</div>
+
+  <script src="lore_data.js"></script>
+  <script src="audio.js"></script>
+  <script src="engine3d.js?v=9"></script>
+  <script src="lod.js"></script>
+  <script src="postprocess.js"></script>
+  <script src="combat_feel.js"></script>
+  <script src="visuals/combat-aftermath.js?v=9"></script>
+  <script src="visuals/debris-physics.js?v=9"></script>
+  <script src="visuals/destruction-vfx.js?v=9"></script>
+  <script src="visuals/impact-decals.js?v=9"></script>
+  <script src="visuals/destructible-props.js?v=9"></script>
+  <script src="visuals/destruction.js?v=9"></script>
+  <script src="visuals/destructible-glass.js?v=9"></script>
+  <script src="visuals/interiors.js"></script>
+  <script src="visuals/cover-system.js"></script>
+  <script src="visuals/environment.js?v=6"></script>
+  <script src="visuals/vfx-shaders.js?v=11"></script>
+  <script src="visuals/vfx-particles.js?v=11"></script>
+  <script src="visuals/vfx-ribbons.js?v=11"></script>
+  <script src="visuals/vfx-lightning.js?v=11"></script>
+  <script src="visuals/vfx-water.js?v=11"></script>
+  <script src="visuals/vfx-magic.js?v=11"></script>
+  <script src="visuals/ability-vfx.js?v=11"></script>
+  <script src="visuals/talent-tree.js?v=10"></script>
+  <script src="visuals/animations.js"></script>
+  <script src="visuals/locomotion.js?v=8"></script>
+  <script src="visuals/foot-ik.js"></script>
+  <script src="visuals/upper-body.js?v=8"></script>
+  <script src="visuals/body-mechanics.js?v=7"></script>
+  <script src="visuals/arm-ik.js"></script>
+  <script src="visuals/abilities.js?v=8"></script>
+  <script src="visuals/combat-poses.js?v=4b"></script>
+  <script src="visuals/creep-anim.js?v=4b"></script>
+  <script src="visuals/combat-vfx.js?v=5"></script>
+  <script src="visuals/weapons.js?v=4c"></script>
+  <script src="visuals/gltf-loader.js"></script>
+  <script src="visuals/skinned-hero.js?v=7c"></script>
+  <script src="visuals/characters.js?v=4b"></script>
+  <script src="visuals/buildings.js"></script>
+  <script src="visuals/street-details.js"></script>
+  <script src="visuals/guardian.js"></script>
+  <script src="visuals/atmosphere/depth-utils.js"></script>
+  <script src="visuals/atmosphere/atmospheric-scattering.js"></script>
+  <script src="visuals/atmosphere/soft-particles.js"></script>
+  <script src="visuals/atmosphere/wind.js"></script>
+  <script src="visuals/atmosphere/particles.js"></script>
+  <script src="visuals/atmosphere/rain.js"></script>
+  <script src="visuals/atmosphere/fog.js"></script>
+  <script src="visuals/atmosphere/fog-volumes.js"></script>
+  <script src="visuals/atmosphere/lightning.js"></script>
+  <script src="visuals/atmosphere/volumetric.js"></script>
+  <script src="visuals/atmosphere/volumetric-fog.js"></script>
+  <script src="visuals/atmosphere/god-rays.js"></script>
+  <script src="visuals/atmosphere/temporal-filter.js"></script>
+  <script src="visuals/atmosphere/weather.js"></script>
+  <script src="visuals/atmosphere/atmosphere-manager.js"></script>
+  <script src="ai/targets.js"></script>
+  <script src="visuals/road-damage.js?v=9"></script>
+  <script src="progression.js?v=10"></script>
+  <script src="hud.js?v=4b"></script>
+  <script src="visuals/foot-trails.js?v=9"></script>
+  <script src="game.js?v=10"></script>
+  <script>
+    const glCanvas = document.getElementById('glCanvas');
+    const hudCanvas = document.getElementById('hudCanvas');
+    const telemetry = document.getElementById('telemetry');
+    const caption = document.getElementById('caption');
+    const qualitySel = document.getElementById('qualitySel');
+
+    const audio = new DeadlockAudio();
+    const game = new DeadlockGame(glCanvas, hudCanvas, audio);
+    window.deadlockGame = game;
+    game.menuMode = false;
+    game.directorActive = true;
+    game.resize(1280, 720);
+
+    const LABELS = {
+      'maestro_noir:Q': 'MAESTRO NOIR · Q — АККОРД РАЗРЫВА',
+      'maestro_noir:E': 'MAESTRO NOIR · E — ТЕНЬ ЗАПОНКИ',
+      'maestro_noir:R': 'MAESTRO NOIR · R — ТРИУМФАЛЬНЫЙ МАРШ',
+      'sister_sulfur:Q': 'SISTER SULFUR · Q — ПЕПЕЛЬНЫЙ ПАЛЛИАТИВ',
+      'sister_sulfur:E': 'SISTER SULFUR · E — РЕВИЗИЯ',
+      'sister_sulfur:R': 'SISTER SULFUR · R — АНЕСТЕЗИЯ',
+      'cobb_the_drowning:Q': 'COBB THE DROWNING · Q — ПРИЛИВ ДОЛГА',
+      'cobb_the_drowning:E': 'COBB THE DROWNING · E — СОЛЯНАЯ БРОНЯ',
+      'cobb_the_drowning:R': 'COBB THE DROWNING · R — ПОХОРОНЫ НА ПИРСЕ',
+    };
+
+    let currentHero = 'maestro_noir';
+    let currentKey = 'Q';
+    let autoLoopTimer = 0;
+
+    function setupArena(heroId, key) {
+      currentHero = heroId;
+      currentKey = key;
+      game.selectHero(heroId);
+      game.resetMatch();
+      game.menuMode = false;
+      game.directorActive = true;
+      game.player.level = 6; // unlock all abilities + road fracture on R
+      game.player.x = 0;
+      game.player.y = 0;
+      game.player.z = -38;
+      game.player.yaw = 0;
+      game.player.qCd = 0;
+      game.player.eCd = 0;
+      game.player.rCd = 0;
+      game.creeps = [];
+
+      // Spawn a clean cluster of enemy & ally targets in front of the hero
+      const enemyCoords = [[-2.4, -31], [0.0, -29.5], [2.6, -31.5], [0.8, -26]];
+      enemyCoords.forEach((pt, idx) => {
+        game.creeps.push({
+          id: 100 + idx, team: -1, hp: 500, maxHp: 500,
+          x: pt[0], y: 0, z: pt[1], vx: 0, vz: 0,
+          shootCd: 99, radius: 0.65, markedTimer: 0, poisonTimer: 0, burnTimer: 0, slowTimer: 0,
+        });
+      });
+      // Allied creep for Sister Sulfur healing showcase
+      game.creeps.push({
+        id: 200, team: 1, hp: 160, maxHp: 400,
+        x: -3.2, y: 0, z: -34.5, vx: 0, vz: 0,
+        shootCd: 99, radius: 0.65,
+      });
+
+      // Set cinematic camera angle framing hero + ability area
+      if (key === 'R') {
+        const cz = heroId === 'cobb_the_drowning' ? -38 : -29.5;
+        game.cameraOverride = { eye: [10.5, 9.5, cz - 13.5], target: [0, 1.8, cz] };
+      } else {
+        game.cameraOverride = { eye: [6.8, 5.2, -45.5], target: [0, 1.5, -31.5] };
+      }
+
+      caption.textContent = LABELS[heroId + ':' + key] || (heroId + ' ' + key);
+      document.querySelectorAll('#toolbar button[data-hero]').forEach(b => {
+        b.classList.toggle('active', b.dataset.hero === heroId && b.dataset.key === key);
+      });
+      triggerCast(key);
+    }
+
+    function triggerCast(key) {
+      game.player.qCd = 0;
+      game.player.eCd = 0;
+      game.player.rCd = 0;
+      game.player.x = 0;
+      game.player.z = -38;
+      // Refresh enemy positions so recast always has clean targets
+      const enemyCoords = [[-2.4, -31], [0.0, -29.5], [2.6, -31.5], [0.8, -26]];
+      for (let i = 0; i < 4 && i < game.creeps.length; i++) {
+        game.creeps[i].hp = 500;
+        game.creeps[i].x = enemyCoords[i][0];
+        game.creeps[i].z = enemyCoords[i][1];
+        game.creeps[i].trip = null;
+      }
+      if (key === 'Q') game.castPyromancy();
+      else if (key === 'E') game.castChainLightning();
+      else if (key === 'R') game.castOccultStorm();
+      if (game.visuals) game.visuals.notifyAbility(key);
+      autoLoopTimer = key === 'R' ? 5.8 : 2.2;
+    }
+
+    document.querySelectorAll('#toolbar button[data-hero]').forEach(btn => {
+      btn.addEventListener('click', () => setupArena(btn.dataset.hero, btn.dataset.key));
+    });
+    document.getElementById('recastBtn').addEventListener('click', () => triggerCast(currentKey));
+    document.getElementById('resetBtn').addEventListener('click', () => setupArena(currentHero, currentKey));
+    qualitySel.addEventListener('change', () => {
+      if (game.abilityVfx) game.abilityVfx.setQuality(qualitySel.value);
+    });
+
+    // URL query support: ?hero=cobb_the_drowning&ability=R&quality=high&freeze=0.35
+    const params = new URLSearchParams(window.location.search);
+    const qQuality = params.get('quality') || 'high';
+    qualitySel.value = qQuality;
+    if (game.abilityVfx) game.abilityVfx.setQuality(qQuality);
+
+    const initHero = params.get('hero') || 'maestro_noir';
+    const initAbility = (params.get('ability') || 'Q').toUpperCase();
+    const freezeAt = params.get('freeze') ? parseFloat(params.get('freeze')) : null;
+    setupArena(initHero, initAbility);
+
+    if (freezeAt !== null && Number.isFinite(freezeAt)) {
+      // Step deterministically to exact visual peak frame for crisp screenshot capture
+      const steps = Math.max(1, Math.round(freezeAt * 60));
+      for (let i = 0; i < steps; i++) {
+        game.update(1 / 60);
+      }
+      const t0 = performance.now();
+      game.render();
+      const dtMs = (performance.now() - t0).toFixed(2);
+      const glErr = game.renderer.gl.getError();
+      const st = game.abilityVfx ? game.abilityVfx.getStats() : {};
+      telemetry.innerHTML =
+        `WebGL Error: <b>${glErr === 0 ? 'NONE (0)' : glErr}</b> | Render: <b>${dtMs} ms</b><br>` +
+        `Quality: <b>${st.quality}</b> | Particles: <b>${st.activeParticles}/${st.maxParticles}</b> | Ribbons: <b>${st.activeRibbons}</b><br>` +
+        `Bolts: <b>${st.activeBolts}</b> | Draw Calls (VFX): <b>${st.drawCallsLastFrame}</b> | Temp Lights: <b>${st.activeTempLights}</b>`;
+    } else {
+      let last = performance.now();
+      let smoothMs = 16.6;
+      function loop(now) {
+        const dt = Math.max(0.001, Math.min(0.05, (now - last) / 1000));
+        last = now;
+        const f0 = performance.now();
+        game.update(dt);
+        game.render();
+        const fMs = performance.now() - f0;
+        smoothMs = smoothMs * 0.9 + fMs * 0.1;
+
+        autoLoopTimer -= dt;
+        if (autoLoopTimer <= 0) triggerCast(currentKey);
+
+        const glErr = game.renderer.gl.getError();
+        const st = game.abilityVfx ? game.abilityVfx.getStats() : {};
+        telemetry.innerHTML =
+          `WebGL Error: <b>${glErr === 0 ? 'NONE (0)' : glErr}</b> | Frame: <b>${smoothMs.toFixed(2)} ms</b><br>` +
+          `Quality: <b>${st.quality}</b> | Particles: <b>${st.activeParticles}/${st.maxParticles}</b> | Ribbons: <b>${st.activeRibbons}</b><br>` +
+          `Bolts: <b>${st.activeBolts}</b> | Draw Calls (VFX): <b>${st.drawCallsLastFrame}</b> | Temp Lights: <b>${st.activeTempLights}</b>`;
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    }
+  </script>
+</body>
+</html>
