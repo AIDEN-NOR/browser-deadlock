@@ -7,7 +7,7 @@
   const V = (window.CAVisuals = window.CAVisuals || {});
 
   const MAX_RIBBONS = 64;
-  const MAX_SEGMENTS = 18; // max segments per ribbon
+  const MAX_SEGMENTS = 28; // max segments per ribbon
   const MAX_VERTS = MAX_RIBBONS * MAX_SEGMENTS * 6;
   // pos(3) + uv(2) + col(4) + style(1) = 10 floats
   const FLOATS_PER_VERT = 10;
@@ -74,7 +74,7 @@
     setQuality(level) {
       const k = String(level || 'high').toLowerCase();
       this.quality = k;
-      this.segScale = k === 'low' ? 0.5 : (k === 'medium' ? 0.78 : 1.0);
+      this.segScale = k === 'low' ? 0.65 : (k === 'medium' ? 0.85 : 1.0);
     }
 
     reset() {
@@ -177,7 +177,7 @@
       const c = opts.color || [1.0, 0.76, 0.26];
       rb.r = c[0]; rb.g = c[1]; rb.b = c[2];
       rb.a = opts.alpha !== undefined ? opts.alpha : 0.86;
-      rb.segs = Math.max(6, Math.min(MAX_SEGMENTS, Math.round((opts.segs || 16) * this.segScale)));
+      rb.segs = Math.max(10, Math.min(MAX_SEGMENTS, Math.round((opts.segs || 24) * this.segScale)));
 
       rb.p0x = opts.x || 0;
       rb.p0y = opts.y || 0.1;

@@ -89,7 +89,7 @@
   <script src="visuals/interiors.js"></script>
   <script src="visuals/cover-system.js"></script>
   <script src="visuals/environment.js?v=6"></script>
-  <script src="visuals/vfx-shaders.js?v=11"></script>
+  <script src="visuals/vfx-shaders.js?v=12"></script>
   <script src="visuals/vfx-particles.js?v=11"></script>
   <script src="visuals/vfx-ribbons.js?v=11"></script>
   <script src="visuals/vfx-lightning.js?v=11"></script>
@@ -168,7 +168,7 @@
     function setupArena(heroId, key) {
       currentHero = heroId;
       currentKey = key;
-      game.selectHero(heroId);
+      game.setHero(heroId);
       game.resetMatch();
       game.menuMode = false;
       game.directorActive = true;
@@ -240,6 +240,8 @@
     document.getElementById('recastBtn').addEventListener('click', () => triggerCast(currentKey));
     document.getElementById('resetBtn').addEventListener('click', () => setupArena(currentHero, currentKey));
     qualitySel.addEventListener('change', () => {
+      if (game.atmosphere) game.atmosphere.quality = qualitySel.value;
+      if (game.postProcess) game.postProcess.preset = qualitySel.value;
       if (game.abilityVfx) game.abilityVfx.setQuality(qualitySel.value);
     });
 
@@ -247,6 +249,8 @@
     const params = new URLSearchParams(window.location.search);
     const qQuality = params.get('quality') || 'high';
     qualitySel.value = qQuality;
+    if (game.atmosphere) game.atmosphere.quality = qQuality;
+    if (game.postProcess) game.postProcess.preset = qQuality;
     if (game.abilityVfx) game.abilityVfx.setQuality(qQuality);
 
     const initHero = params.get('hero') || 'maestro_noir';

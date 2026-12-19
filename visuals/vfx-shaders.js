@@ -37,6 +37,7 @@
 
   // 1. BATCHED SOFT PARTICLE SHADER (billboard + velocity-stretched sparks + musical note SDF)
   const PARTICLE_VS = `
+    precision highp float;
     attribute vec3 aCenter;
     attribute vec2 aCorner;
     attribute float aSize;
@@ -81,7 +82,7 @@
   `;
 
   const PARTICLE_FS = `
-    precision mediump float;
+    precision highp float;
     varying vec2 vUV;
     varying vec4 vCol;
     varying float vKind;
@@ -190,6 +191,7 @@
 
   // 2. SMOOTH ENERGY RIBBON / TRAIL / SPECTRAL CHAIN / PROCEDURAL LIGHTNING SHADER
   const RIBBON_VS = `
+    precision highp float;
     attribute vec3 aPos;
     attribute vec2 aUV;
     attribute vec4 aCol;
@@ -210,7 +212,7 @@
   `;
 
   const RIBBON_FS = `
-    precision mediump float;
+    precision highp float;
     varying vec2 vUV;
     varying vec4 vCol;
     varying float vStyle;
@@ -281,6 +283,7 @@
 
   // 3. ANIMATED ABYSSAL WATER & OCEAN VORTEX SHADER (Cobb Q, E, R)
   const WATER_VS = `
+    precision highp float;
     attribute vec3 aPos;
     attribute vec3 aNorm;
     attribute vec2 aUV;
@@ -321,7 +324,7 @@
   `;
 
   const WATER_FS = `
-    precision mediump float;
+    precision highp float;
     varying vec3 vWorldPos;
     varying vec3 vNorm;
     varying vec2 vUV;
@@ -405,6 +408,7 @@
 
   // 4. TRANSPARENT MAGIC / OCCULT / ALCHEMICAL SURFACE SHADER (Maestro Q/R, Sulfur Q/E/R, Shockwaves)
   const MAGIC_VS = `
+    precision highp float;
     attribute vec3 aPos;
     attribute vec3 aNorm;
     attribute vec2 aUV;
@@ -427,7 +431,7 @@
   `;
 
   const MAGIC_FS = `
-    precision mediump float;
+    precision highp float;
     varying vec3 vWorldPos;
     varying vec3 vNorm;
     varying vec2 vUV;
