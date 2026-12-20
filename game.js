@@ -1474,7 +1474,27 @@ class DeadlockGame {
     const len = Math.hypot(dx, dz) || 1;
     p.dashDir = [dx / len, dz / len];
     this.audio.playDash();
-    this.spawnBurstParticles(p.x, p.y + 1.0, p.z, [1.0, 0.55, 0.18], 14, 6.5, 0.2);
+    if (this.combatFeel) this.combatFeel.addShake(0.024);
+    // Physical launch puff of wet-street mist / boot dust at ground level
+    const ps = this.atmosphere?.particles;
+    if (ps && typeof ps.spawn === 'function') {
+      const hd = this.getHeroData();
+      const ac = hd ? hd.accentColor : [0.85, 0.72, 0.48];
+      for (let i = 0; i < 4; i++) {
+        ps.spawn(
+          p.x + (Math.random() - 0.5) * 0.45,
+          p.y + 0.22 + Math.random() * 0.25,
+          p.z + (Math.random() - 0.5) * 0.45,
+          -p.dashDir[0] * (2.5 + Math.random() * 2.2) + (Math.random() - 0.5) * 1.1,
+          0.6 + Math.random() * 0.7,
+          -p.dashDir[1] * (2.5 + Math.random() * 2.2) + (Math.random() - 0.5) * 1.1,
+          0.42 + Math.random() * 0.22,
+          0.26, 0.95,
+          0.65 * 0.6 + ac[0] * 0.4, 0.70 * 0.6 + ac[1] * 0.4, 0.78 * 0.6 + ac[2] * 0.4,
+          0.26, 0, 0.4
+        );
+      }
+    }
     return true;
   }
 
@@ -2352,36 +2372,56 @@ class DeadlockGame {
     if (p.dashTimer > 0) {
       const step = Math.min(dt, p.dashTimer);
       const prevX = p.x, prevZ = p.z;
+      const u = Math.max(0, Math.min(1, 1 - p.dashTimer / 0.26));
       p.dashTimer -= step;
-      const dashSpd = 27.0;
+      // Smooth ease-out burst: crisp initial acceleration settling naturally into run momentum
+      const dashSpd = 31.5 * (1 - 0.50 * u * u);
       p.x += p.dashDir[0] * dashSpd * step;
       p.z += p.dashDir[1] * dashSpd * step;
+      p.vx = p.dashDir[0] * dashSpd * 0.42;
+      p.vz = p.dashDir[1] * dashSpd * 0.42;
       p._dashTrailCd = (p._dashTrailCd || 0) - step;
       if (p._dashTrailCd <= 0) {
-        p._dashTrailCd = 0.032;
+        p._dashTrailCd = 0.036;
         this.afterimages.push({
           x: p.x, y: p.y, z: p.z,
           prevX, prevZ,
           dx: p.dashDir[0], dz: p.dashDir[1],
           yaw: p.yaw,
           age: 0,
-          maxAge: 0.28,
+          maxAge: 0.20,
         });
       }
-      if (Math.random() < 0.7) {
+      // Subtle aerodynamic sparks & low boot-level wet-street mist
+      const ps = this.atmosphere?.particles;
+      if (ps && typeof ps.spawn === 'function' && Math.random() < 0.55) {
+        ps.spawn(
+          p.x + (Math.random() - 0.5) * 0.35,
+          p.y + 0.16 + Math.random() * 0.18,
+          p.z + (Math.random() - 0.5) * 0.35,
+          -p.dashDir[0] * 1.8 + (Math.random() - 0.5) * 0.6,
+          0.35 + Math.random() * 0.45,
+          -p.dashDir[1] * 1.8 + (Math.random() - 0.5) * 0.6,
+          0.34 + Math.random() * 0.16,
+          0.20, 0.72,
+          0.62, 0.68, 0.76,
+          0.18, 0, 0.35
+        );
+      }
+      if (Math.random() < 0.42) {
         const hd = this.getHeroData();
-        const ac = hd ? hd.accentColor : [1.0, 0.68, 0.24];
+        const ac = hd ? hd.accentColor : [1.0, 0.72, 0.32];
         this.particles.push({
-          x: p.x + (Math.random() - 0.5) * 0.7,
-          y: p.y + 0.35 + Math.random() * 1.2,
-          z: p.z + (Math.random() - 0.5) * 0.7,
-          vx: -p.dashDir[0] * 3.5 + (Math.random() - 0.5) * 1.6,
-          vy: 0.4 + Math.random() * 0.9,
-          vz: -p.dashDir[1] * 3.5 + (Math.random() - 0.5) * 1.6,
-          color: [ac[0] * 1.25, ac[1] * 1.25, ac[2] * 1.25],
-          size: 0.085,
+          x: p.x + (Math.random() - 0.5) * 0.45,
+          y: p.y + 0.35 + Math.random() * 0.95,
+          z: p.z + (Math.random() - 0.5) * 0.45,
+          vx: -p.dashDir[0] * 2.8 + (Math.random() - 0.5) * 0.9,
+          vy: 0.25 + Math.random() * 0.55,
+          vz: -p.dashDir[1] * 2.8 + (Math.random() - 0.5) * 0.9,
+          color: [ac[0] * 1.05, ac[1] * 1.05, ac[2] * 1.05],
+          size: 0.045,
           age: 0,
-          maxAge: 0.26,
+          maxAge: 0.20,
         });
       }
     } else if (p.slideTimer > 0) {
@@ -3271,29 +3311,24 @@ class DeadlockGame {
     if (this.afterimages.length > 0) {
       const gl = r.gl;
       const hd = this.getHeroData();
-      const ac = hd ? hd.accentColor : [1.0, 0.68, 0.24];
+      const ac = hd ? hd.accentColor : [0.95, 0.75, 0.42];
       gl.depthMask(false);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
       for (const ai of this.afterimages) {
         const t = ai.age / ai.maxAge;
         const inv = Math.max(0, 1 - t);
-        const alpha = inv * inv * 0.52;
-        const len = 1.65 * (0.45 + 0.55 * inv);
+        const alpha = inv * inv * 0.24;
+        const len = 0.95 * (0.4 + 0.6 * inv);
         const rx = -(ai.dz || 0), rz = (ai.dx || 1);
-        // 3 sleek noir speed-ribbons (shoulder, waist, cloak hem)
-        const heights = [1.55, 1.05, 0.42];
-        const offsets = [-0.26, 0.0, 0.26];
-        for (let k = 0; k < 3; k++) {
+        // 2 fine, understated aerodynamic wind-shear threads (shoulder + hip; no bulky cones/rings)
+        const heights = [1.42, 0.88];
+        const offsets = [-0.24, 0.24];
+        for (let k = 0; k < 2; k++) {
           const sx = ai.x + rx * offsets[k], sz = ai.z + rz * offsets[k];
           const p1 = [sx, ai.y + heights[k], sz];
-          const p2 = [sx - (ai.dx || 0) * len, ai.y + heights[k] - 0.08, sz - (ai.dz || 0) * len];
-          r.drawBeam(p1, p2, 0.065 * inv, [ac[0] * 1.35, ac[1] * 1.35, ac[2] * 1.35, alpha], 4);
+          const p2 = [sx - (ai.dx || 0) * len, ai.y + heights[k] - 0.04, sz - (ai.dz || 0) * len];
+          r.drawBeam(p1, p2, 0.018 * inv, [0.78 + ac[0] * 0.22, 0.84 + ac[1] * 0.16, 0.90 + ac[2] * 0.10, alpha], 4);
         }
-        // Soft tapered cloak-shadow wisp + expanding mist ring on wet asphalt
-        const sc = 0.48 * inv + 0.14;
-        r.drawTRS('cone', [ai.x, ai.y + 0.85, ai.z], ai.yaw, [sc * 1.15, 1.55, sc * 0.85], [ac[0] * 0.75, ac[1] * 0.75, ac[2] * 0.75, alpha * 0.36], 4);
-        const ringR = 0.55 + t * 1.15;
-        r.drawTRS('torus', [ai.x, ai.y + 0.06, ai.z], ai.yaw, [ringR, 0.06, ringR], [ac[0] * 1.2, ac[1] * 1.2, ac[2] * 1.2, alpha * 0.48], 4);
       }
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(true);
