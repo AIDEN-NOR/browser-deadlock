@@ -491,7 +491,7 @@
       }
     }
 
-    return [{ pos: [0, 23, -24], radius: 85, meshes: b.finish(renderer) }];
+    return [{ pos: [0, 23, -24], radius: 120, cullable: false, meshes: b.finish(renderer) }];
   }
 
   // Animated steam vents + sliding energy pulses along every rooftop zipline cable!
@@ -520,9 +520,45 @@
     }
   }
 
+  // Prevent the camera from ever clipping inside a building or underneath a roof slab
+  // while on rooftops or flying on a rooftop zipline (which caused backface-culled invisible roofs!).
+  function clipCamera(p, eye, buildings) {
+    if (!p || !eye) return;
+    if (p.y < 11.5 && !p._roofZip) return;
+
+    // 1. Keep camera above any rooftop deck it hovers right underneath during a zipline approach
+    for (const d of decks) {
+      if (eye[0] >= d.xMin - 0.5 && eye[0] <= d.xMax + 0.5 &&
+          eye[2] >= d.zMin - 0.5 && eye[2] <= d.zMax + 0.5) {
+        if (eye[1] < d.y + 0.65 && eye[1] > d.y - 3.5) {
+          eye[1] = d.y + 0.65;
+        }
+      }
+    }
+
+    // 2. Prevent camera from entering any solid building volume (left or right side)
+    if (buildings) {
+      for (const b of buildings) {
+        if (!b) continue;
+        const hw = b.w * 0.5 + 0.45, hd = b.d * 0.5 + 0.45;
+        const bx = b.side * (b.quarter ? (V.Cellars?.end ?? V.Quarters?.back ?? 35) : b.court ? 23.8 : 13.8) + b.side * b.w * 0.5;
+        if (Math.abs(eye[0] - bx) < hw && Math.abs(eye[2] - b.z) < hd && eye[1] < b.h + 0.65) {
+          // If camera is near the top of the building, lift it cleanly above the roof;
+          // if deep below a tall skyscraper wall (like z=-40 h=34.8), pull eye toward the street side of the facade!
+          if (eye[1] > b.h - 4.5) {
+            eye[1] = b.h + 0.75;
+          } else {
+            const frontX = b.side * (b.quarter ? (V.Cellars?.end ?? V.Quarters?.back ?? 35) : b.court ? 23.8 : 13.8);
+            eye[0] = frontX - b.side * 0.55;
+          }
+        }
+      }
+    }
+  }
+
   V.Rooftops = {
     decks, ramps, vents, ziplines,
-    reset, floor, constrain, update, rayHit, prompt, build, draw,
+    reset, floor, constrain, update, rayHit, prompt, build, draw, clipCamera,
     findZipline, useZipline, tickZipline, detachZipline, cablePos
   };
 })(window.CAVisuals);

@@ -544,7 +544,7 @@
       });
       this.chunks.forEach(c => {
         lod.register({
-          position: c.pos, radius: c.radius, levels: { high: 'box', mid: 'box', low: 'box' }, distances: [90, 170],
+          position: c.pos, radius: c.radius, cullable: c.cullable !== false, levels: { high: 'box', mid: 'box', low: 'box' }, distances: [90, 170],
           onDraw: (r) => {
             if(c.quarter && Math.abs(r.camPos[2]-c.quarter.z)>47)return;
             c.meshes.forEach(m => r.drawBatchMesh(m, null, null));

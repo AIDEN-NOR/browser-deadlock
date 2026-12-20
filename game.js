@@ -3171,10 +3171,10 @@ class DeadlockGame {
     const crouch = p.slideTimer > 0 ? -0.55 : 0;
     const abSt = this.visuals?.getAbilityState ? this.visuals.getAbilityState(0.25) : null;
     const abPullback = abSt ? (abSt.camBoost || 0) * 0.72 : 0;
-    const zipBack = (p.onZipline ? 5.2 : 3.85) + abPullback;
-    const shoulder = p.onZipline ? 1.55 : 1.08;
+    const zipBack = (p._roofZip ? 4.35 : p.onZipline ? 5.2 : 3.85) + abPullback;
+    const shoulder = p._roofZip ? 0.85 : p.onZipline ? 1.55 : 1.08;
     const minEye = Math.abs(p.x)>30 ? p.y+.65 : .75;
-    const camY = p.onZipline ? (p.y + 1.45) : Math.max(minEye, p.y + 2.18 + crouch + abPullback * 0.18 - Math.sin(p.pitch) * 1.4);
+    const camY = p._roofZip ? (p.y + 2.95) : p.onZipline ? (p.y + 1.45) : Math.max(minEye, p.y + 2.18 + crouch + abPullback * 0.18 - Math.sin(p.pitch) * 1.4);
 
     const eye = [
       p.x + rightX * shoulder - fx * zipBack,
@@ -3187,6 +3187,7 @@ class DeadlockGame {
       p.z + rightZ * (shoulder * 0.45) + fz * 18.0,
     ];
     window.CAVisuals?.Avenue?.clipCamera(p,eye);
+    window.CAVisuals?.Rooftops?.clipCamera(p,eye,this.buildings);
     return { eye, target };
   }
 

@@ -494,7 +494,7 @@
       for (let i = 0; i < 4; i++) box(19.2, 20.015, z + 1.2 + i * 1.45, 0.12, 0.03, 0.85, light, 1);
     }
 
-    return [{ pos: [0, 11, z], radius: 34, meshes: b.finish(renderer) }];
+    return [{ pos: [0, 11, z], radius: 48, cullable: false, meshes: b.finish(renderer) }];
   }
 
   function draw(r) {
