@@ -15,10 +15,13 @@
     // Mid-lane Brass Skywalk spanning across the avenue at z = -26, y = 22.2
     { id: 'mid_skywalk', xMin: -14.2, xMax: 14.2, zMin: -27.7, zMax: -24.3, y: 22.2, kind: 'skywalk', side: 0 },
 
-    // West rooftop corridor (side = -1)
-    { id: 'west_catwalk_south', xMin: -20.5, xMax: -15.5, zMin: -62.0, zMax: -28.0, y: 20.0, kind: 'catwalk', side: -1 },
-    { id: 'west_landing_26', xMin: -21.5, xMax: -13.8, zMin: -28.2, zMax: -23.5, y: 22.2, kind: 'catwalk', side: -1 },
-    { id: 'west_catwalk_north', xMin: -20.5, xMax: -15.5, zMin: -23.8, zMax: -18.5, y: 22.2, kind: 'catwalk', side: -1 },
+    // West rooftop corridor (side = -1):
+    // Cantilevered facade catwalk at x in [-13.6, -10.2] clears the tall z=-40 brick facade (-13.8) completely!
+    { id: 'west_catwalk_join', xMin: -18.5, xMax: -10.2, zMin: -63.0, zMax: -59.0, y: 20.0, kind: 'catwalk', side: -1 },
+    { id: 'west_catwalk_south', xMin: -13.6, xMax: -10.2, zMin: -60.0, zMax: -28.0, y: 20.0, kind: 'catwalk', side: -1 },
+    { id: 'west_landing_26', xMin: -14.2, xMax: -10.2, zMin: -28.2, zMax: -23.5, y: 22.2, kind: 'catwalk', side: -1 },
+    { id: 'west_catwalk_north', xMin: -13.6, xMax: -10.2, zMin: -23.8, zMax: -17.5, y: 22.2, kind: 'catwalk', side: -1 },
+    { id: 'west_roof_12_join', xMin: -16.5, xMax: -10.2, zMin: -18.8, zMax: -14.5, y: 22.2, kind: 'catwalk', side: -1 },
     { id: 'west_roof_12', xMin: -26.0, xMax: -13.8, zMin: -18.8, zMax: -5.2, y: 22.2, kind: 'roof', side: -1 },
     { id: 'west_roof_02', xMin: -25.2, xMax: -13.8, zMin: -4.8, zMax: 8.8, y: 18.0, kind: 'roof', side: -1 },
   ];
@@ -31,8 +34,8 @@
     { id: 'east_ramp_40', xMin: 22.0, xMax: 25.4, z0: -48.6, z1: -45.4, y0: 22.2, y1: 26.4 },
     // East Roof 40 (y=26.4) -> East Roof 26 (y=22.2)
     { id: 'east_ramp_26', xMin: 15.2, xMax: 19.2, z0: -33.8, z1: -31.2, y0: 26.4, y1: 22.2 },
-    // West Catwalk (y=20.0) -> West Mid-Lane Landing (y=22.2)
-    { id: 'west_ramp_26', xMin: -20.5, xMax: -15.5, z0: -28.8, z1: -26.0, y0: 20.0, y1: 22.2 },
+    // West Facade Catwalk (y=20.0) -> West Mid-Lane Landing (y=22.2)
+    { id: 'west_ramp_26', xMin: -13.6, xMax: -10.2, z0: -28.8, z1: -26.0, y0: 20.0, y1: 22.2 },
     // West Roof 12 (y=22.2) -> West Roof 02 (y=18.0)
     { id: 'west_ramp_02', xMin: -22.5, xMax: -18.5, z0: -5.8, z1: -3.2, y0: 22.2, y1: 18.0 },
   ];
@@ -95,45 +98,25 @@
   }
 
   // Constrain player horizontally while on rooftops/catwalks/skywalks.
-  // Keeps walking players safely inside outer parapets & skywalk railings;
-  // jumping or dashing lets them leap gaps or drop-slam onto the avenue!
+  // No invisible walls: only clamp at the outer map back-parapet (|x| <= 26.2)
+  // and allow free walking/jumping across every roof, ramp, catwalk, and skywalk!
   function constrain(p, buildings) {
-    if (p.y < 15.0) return false;
+    if (p.y < 14.5) return false;
     const fY = floor(p.x, p.z, p.y, buildings);
     if (fY === undefined) {
       // Allow mid-air jumps/dashes between rooftops without snapping back to street [-11.4, +11.4]
-      if (p.y >= 16.5 && Math.abs(p.x) <= 26.6 && p.z >= -86 && p.z <= 72) {
-        p.x = Math.max(-26.4, Math.min(26.4, p.x));
+      if (p.y >= 15.5 && Math.abs(p.x) <= 26.6 && p.z >= -86 && p.z <= 72) {
+        p.x = Math.max(-26.2, Math.min(26.2, p.x));
         return true;
       }
       return false;
     }
 
-    const jumping = p.y > fY + 0.55 || (p.vy || 0) > 1.5;
-
-    // On Mid-Lane Skywalk: waist-high brass railings keep walking players on the bridge.
-    if (Math.abs(p.x) < 13.8 && Math.abs(p.z + 26.0) <= 2.1) {
-      if (!jumping) {
-        p.z = Math.max(-27.35, Math.min(-24.65, p.z));
-      }
-      return true;
-    }
-
-    // On West Elevated Catwalks: outer side railings keep walking players on the catwalk.
-    if (p.x <= -15.0 && p.x >= -21.0 && p.z >= -62.0 && p.z <= -18.5 && Math.abs(p.y - fY) < 0.8) {
-      if (!jumping) {
-        p.x = Math.max(-20.1, Math.min(-15.9, p.x));
-      }
-      return true;
-    }
-
-    // On outer building roofs: clamp to outer building wall parapet so you can't fall off the back of the map.
+    // Clamp only to the visible outer back parapet wall (|x| <= 25.8) so you don't fall behind buildings.
     if (Math.abs(p.x) >= 13.8) {
       const s = Math.sign(p.x);
       p.x = s * Math.min(25.8, Math.abs(p.x));
-      return true;
     }
-
     return true;
   }
 
@@ -296,16 +279,16 @@
       const w = d.xMax - d.xMin, l = d.zMax - d.zMin;
       b.box(cx, d.y - 0.16, cz, w, 0.32, l, iron);
       b.box(d.xMax - 0.12, d.y + 0.015, cz, 0.08, 0.03, l - 0.4, lamp, { g: 1.5 });
-      // Side railings along the catwalk edges
-      for (const rx of [d.xMin + 0.08, d.xMax - 0.08]) {
-        if (d.id === 'west_landing_26' && rx > -14.5) continue; // open toward skywalk!
+      // Street-facing outer railing only along long N-S catwalks (leave junctions open!)
+      if (d.id === 'west_catwalk_south' || d.id === 'west_catwalk_north') {
+        const rx = d.xMax - 0.08;
         b.box(rx, d.y + 0.98, cz, 0.09, 0.09, l, brass);
         b.box(rx, d.y + 0.50, cz, 0.06, 0.06, l, iron);
         for (let zz = d.zMin + 0.5; zz <= d.zMax - 0.4; zz += 2.6) {
           b.box(rx, d.y + 0.49, zz, 0.08, 0.98, 0.08, iron);
         }
       }
-      // Cantilever support struts underneath the catwalk
+      // Cantilever support struts underneath the catwalk back into the building facade
       for (let zz = d.zMin + 2.0; zz <= d.zMax - 1.5; zz += 6.5) {
         pipe([d.xMin, d.y - 2.6, zz], [d.xMax - 0.2, d.y - 0.2, zz], 0.11, darkIron);
       }

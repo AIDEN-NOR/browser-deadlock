@@ -62,4 +62,12 @@ test('rooftop ramps, mid-lane skywalk, steam vents, and ledge mantling',()=>{
   rt.update(m,0.016,null);
   assert.equal(m.y,26.4);
   assert.equal(m.vy,0);
+  // Seamless transition from Lift Roof -> West Facade Catwalk -> Mid-Lane Skywalk (no invisible wall at z=-60.8)
+  const w={x:-17,y:20,z:-61.0,vy:0};
+  assert.equal(l.constrain(w),false);
+  assert.equal(rt.constrain(w),true);
+  assert.equal(w.z,-61.0);
+  const w2={x:-12,y:20,z:-40.0,vy:0};
+  assert.equal(rt.floor(w2.x,w2.z,w2.y),20.0);
+  assert.equal(rt.constrain(w2),true);
 });

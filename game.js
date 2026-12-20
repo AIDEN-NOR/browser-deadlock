@@ -2460,9 +2460,12 @@ class DeadlockGame {
       p.x = Math.max(-11.2, Math.min(11.2, p.x));
       p.z = Math.max(-88, Math.min(76, p.z));
     }
-    if (this.destruction) this.destruction.resolvePlayerCollision(p);
-    if (this.combatWorld) this.combatWorld.resolvePlayerCollision(p);
+    if (p.y < 4.5) {
+      if (this.destruction) this.destruction.resolvePlayerCollision(p);
+      if (this.combatWorld) this.combatWorld.resolvePlayerCollision(p);
+    }
     for (const pil of this.pillars) {
+      if (p.y >= pil.h) continue;
       const dx = p.x - pil.x, dz = p.z - pil.z;
       const d = Math.hypot(dx, dz);
       const minD = pil.r + 0.55;
