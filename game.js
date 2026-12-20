@@ -2316,7 +2316,7 @@ class DeadlockGame {
       p.hp = Math.min(p.maxHp, p.hp + 42 * dt);
     }
 
-    if (window.CAVisuals?.Lifts?.tick(p,dt,this.audio)) return;
+    if (window.CAVisuals?.Lifts?.tick(p,dt,this.audio,this.combatFeel)) return;
     if (p.onZipline) {
       const bend = Math.abs(this.railX(p.z))/3.25;
       const speed = p.railSpeed || 18;
@@ -3253,6 +3253,7 @@ class DeadlockGame {
 
     if (this.aftermath) this.aftermath.injectLights(r);
     if (this.interiors) this.interiors.injectLights(r);
+    window.CAVisuals?.Lifts?.injectLights(r);
     if (this.atmosphere) this.atmosphere.injectLights(r);
     if (this.livingCity) this.livingCity.injectLights(r);
 

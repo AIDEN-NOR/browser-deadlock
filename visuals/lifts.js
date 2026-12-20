@@ -1,5 +1,8 @@
-// Brass Bridge real physical freight elevators, animated gates, counterweights,
-// spinning hoist sheaves, and elevated skywalk.
+// Brass Bridge realistic 1949 industrial freight elevators:
+// Full wrought-iron & oak freight cage, expanding brass scissor gates,
+// live 1940s semicircular floor-indicator dials, spinning twin hoist sheaves,
+// stacked cast-iron counterweights, dynamic tungsten cab lighting, suspension
+// jolt/sway, rail-seam clicks, and elevated skywalk.
 (function(V){
   'use strict';
   const z = -68, stop = z + 3, span = z - 3, height = 20, duration = 4;
@@ -15,9 +18,9 @@
       const ctx = c._hum.ctx;
       const now = ctx.currentTime;
       c._hum.gain.gain.cancelScheduledValues(now);
-      c._hum.gain.gain.setTargetAtTime(0.0001, now, 0.06);
-      c._hum.osc.stop(now + 0.25);
-      c._hum.osc2.stop(now + 0.25);
+      c._hum.gain.gain.setTargetAtTime(0.0001, now, 0.05);
+      c._hum.osc.stop(now + 0.22);
+      c._hum.osc2.stop(now + 0.22);
     } catch (_) {}
     c._hum = null;
   }
@@ -35,6 +38,10 @@
         gateStreet: 1,
         gateRoof: 0,
         beaconPhase: 0,
+        joltY: 0,
+        joltV: 0,
+        sway: 0,
+        lastSeam: 0,
         _hum: null
       });
     }
@@ -49,13 +56,11 @@
 
   function floor(x, d, y) {
     const u = Math.abs(x);
-    // Real moving elevator deck supports the player at any cab height c.y.
     if (aboard(x, d)) {
       const c = car(x);
       if (y >= c.y - 0.95 && y <= c.y + 3.4) return c.y;
       if (c.y === height && y >= height - 0.6) return height;
     }
-    // Elevated skywalk & lift tower roofs.
     if (y >= height - 0.6) {
       if (Math.abs(d - span) <= 1.75 && u <= 14.2) return height;
       if (u >= 14 && u <= 27 && Math.abs(d - z) <= 6.5) return height;
@@ -73,20 +78,17 @@
       const nearCab = Math.abs(p.y - c.y) <= 1.35 || c.rider === p;
       if (nearCab) {
         if (c.moving) {
-          // Closed safety gates keep the rider safely inside while moving.
           p.x = s * Math.max(CAB_IN_MIN, Math.min(CAB_IN_MAX, u));
           p.z = Math.max(stop - CAB_IN_Z, Math.min(stop + CAB_IN_Z, p.z));
           return true;
         }
         if (c.y <= 0.1) {
-          // Docked at street: street-side gate is OPEN, rear shaft wall closed.
           if (u > 9.5) {
             p.x = s * Math.min(CAB_IN_MAX, u);
             p.z = Math.max(stop - CAB_IN_Z, Math.min(stop + CAB_IN_Z, p.z));
             return true;
           }
         } else if (c.y >= height - 0.1) {
-          // Docked at roof: roof-side gate is OPEN, street-side gate closed.
           if (u < 14.2) {
             p.x = s * Math.max(CAB_IN_MIN, u);
             p.z = Math.max(stop - CAB_IN_Z, Math.min(stop + CAB_IN_Z, p.z));
@@ -128,13 +130,11 @@
   }
 
   function guard(p, previousX) {
-    // Upper roof landing gate: block walking into empty shaft when car is not docked at roof.
     if (p.y >= height - 0.3 && Math.abs(previousX) >= 14 && Math.abs(p.x) < 14.4 &&
         Math.abs(p.z - stop) < 2.05 && car(p.x).y !== height) {
       p.x = Math.sign(previousX) * 14.4;
       p.vx = 0;
     }
-    // Lower street shaft barrier: block walking into shaft recess when car is elevated.
     if (p.y < 2.5 && Math.abs(previousX) <= 11.5 && Math.abs(p.x) > 11.4 &&
         Math.abs(p.z - stop) < 2.05 && car(p.x).y > 0.35) {
       p.x = Math.sign(p.x) * 11.4;
@@ -157,7 +157,8 @@
     const c = car(p.x);
     if (c.moving && (c.rider === p || (aboard(p.x, p.z) && Math.abs(p.y - c.y) < 1.35))) {
       const dir = c.vel >= 0 ? '▲' : '▼';
-      return 'ЛИФТ ' + dir + '  ·  ' + Math.round(c.y) + ' м';
+      const fl = Math.min(5, Math.max(1, 1 + Math.round((c.y / height) * 4)));
+      return 'ЛИФТ ' + dir + '  ·  ЭТАЖ ' + fl + '  (' + Math.round(c.y) + ' м)';
     }
     const level = station(p);
     if (level == null) return '';
@@ -167,34 +168,58 @@
     return level ? '[F] СПУСТИТЬСЯ НА УЛИЦУ' : '[F] ПОДНЯТЬСЯ НА КРЫШУ';
   }
 
-  function soundBell(audio, hz) {
+  // --- Authentic 1940s mechanical elevator audio ---
+  function soundBell(audio) {
     const ctx = audio?.ctx;
     if (!ctx || !audio.master) return;
     const t = ctx.currentTime;
-    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), v = ctx.createGain();
-    o1.type = 'triangle'; o1.frequency.value = hz;
-    o2.type = 'sine'; o2.frequency.value = hz * 2.02;
-    v.gain.setValueAtTime(0.001, t);
-    v.gain.linearRampToValueAtTime(0.16, t + 0.025);
-    v.gain.exponentialRampToValueAtTime(0.001, t + 0.72);
-    o1.connect(v); o2.connect(v); v.connect(audio.master);
-    o1.start(t); o2.start(t);
-    o1.stop(t + 0.75); o2.stop(t + 0.75);
+    // Warm struck bronze elevator chime (3 harmonic partials)
+    const freqs = [587.3, 880.0, 1764.0];
+    const amps = [0.14, 0.08, 0.035];
+    freqs.forEach((f, idx) => {
+      const o = ctx.createOscillator(), v = ctx.createGain();
+      o.type = idx === 0 ? 'triangle' : 'sine';
+      o.frequency.value = f;
+      v.gain.setValueAtTime(0.0005, t);
+      v.gain.linearRampToValueAtTime(amps[idx], t + 0.014);
+      v.gain.exponentialRampToValueAtTime(0.0005, t + (idx === 2 ? 0.45 : 0.92));
+      o.connect(v); v.connect(audio.master);
+      o.start(t); o.stop(t + 0.96);
+    });
   }
 
-  function soundGateClank(audio) {
+  function soundGateClank(audio, closing) {
+    const ctx = audio?.ctx;
+    if (!ctx || !audio.master) return;
+    const t = ctx.currentTime;
+    // Double metallic scissor-gate rattle + latch click
+    for (let i = 0; i < 2; i++) {
+      const dt = i * 0.085;
+      const o = ctx.createOscillator(), v = ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(closing ? (165 - i * 45) : (120 + i * 55), t + dt);
+      o.frequency.exponentialRampToValueAtTime(52, t + dt + 0.11);
+      v.gain.setValueAtTime(0.001, t + dt);
+      v.gain.linearRampToValueAtTime(0.095, t + dt + 0.012);
+      v.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.12);
+      o.connect(v); v.connect(audio.master);
+      o.start(t + dt); o.stop(t + dt + 0.14);
+    }
+  }
+
+  function soundRailClick(audio) {
     const ctx = audio?.ctx;
     if (!ctx || !audio.master) return;
     const t = ctx.currentTime;
     const o = ctx.createOscillator(), v = ctx.createGain();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(145, t);
-    o.frequency.exponentialRampToValueAtTime(62, t + 0.14);
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(190, t);
+    o.frequency.exponentialRampToValueAtTime(70, t + 0.045);
     v.gain.setValueAtTime(0.001, t);
-    v.gain.linearRampToValueAtTime(0.11, t + 0.015);
-    v.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    v.gain.linearRampToValueAtTime(0.045, t + 0.006);
+    v.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
     o.connect(v); v.connect(audio.master);
-    o.start(t); o.stop(t + 0.18);
+    o.start(t); o.stop(t + 0.06);
   }
 
   function updateHum(c, audio, speedRatio) {
@@ -204,9 +229,9 @@
       const t = ctx.currentTime;
       const osc = ctx.createOscillator(), osc2 = ctx.createOscillator();
       const filter = ctx.createBiquadFilter(), gain = ctx.createGain();
-      osc.type = 'sawtooth'; osc.frequency.value = 54;
-      osc2.type = 'triangle'; osc2.frequency.value = 108;
-      filter.type = 'lowpass'; filter.frequency.value = 210;
+      osc.type = 'sawtooth'; osc.frequency.value = 50;
+      osc2.type = 'triangle'; osc2.frequency.value = 100;
+      filter.type = 'lowpass'; filter.frequency.value = 195;
       gain.gain.setValueAtTime(0.001, t);
       osc.connect(filter); osc2.connect(filter);
       filter.connect(gain); gain.connect(audio.master);
@@ -214,10 +239,10 @@
       c._hum = { ctx, osc, osc2, filter, gain };
     }
     const now = ctx.currentTime;
-    const f = 52 + speedRatio * 34;
+    const f = 48 + speedRatio * 36;
     c._hum.osc.frequency.setTargetAtTime(f, now, 0.05);
-    c._hum.osc2.frequency.setTargetAtTime(f * 2.0, now, 0.05);
-    c._hum.gain.gain.setTargetAtTime(0.025 + speedRatio * 0.045, now, 0.05);
+    c._hum.osc2.frequency.setTargetAtTime(f * 2.01, now, 0.05);
+    c._hum.gain.gain.setTargetAtTime(0.022 + speedRatio * 0.048, now, 0.05);
   }
 
   function use(p, audio) {
@@ -232,35 +257,54 @@
     c.from = c.y;
     c.time = 0;
     c.moving = true;
-    soundGateClank(audio);
-    soundBell(audio, 96);
+    // Physical cable suspension jolt when motor engages!
+    c.joltV = (c.from === 0 ? -0.45 : 0.45);
+    c.lastSeam = Math.floor(c.y / 3.5);
+    soundGateClank(audio, true);
     return true;
   }
 
-  function tick(p, dt, audio) {
+  function tick(p, dt, audio, combatFeel) {
     for (const c of cars) {
-      // Smoothly animate street and roof safety gates.
+      // Smooth damped suspension spring for realistic start/stop mechanical jolt
+      const springDt = Math.min(0.05, dt);
+      c.joltV += (-115 * c.joltY - 14 * c.joltV) * springDt;
+      c.joltY += c.joltV * springDt;
+
+      // Animate expanding brass scissor gates (fast close on launch, smooth open on arrival)
       const wantStreet = (!c.moving && c.y <= 0.05) ? 1 : 0;
       const wantRoof = (!c.moving && c.y >= height - 0.05) ? 1 : 0;
-      const gateStep = Math.min(1, dt * 6.0);
+      const gateRate = c.moving ? 14.0 : 5.5;
+      const gateStep = Math.min(1, dt * gateRate);
       c.gateStreet += (wantStreet - c.gateStreet) * gateStep;
       c.gateRoof += (wantRoof - c.gateRoof) * gateStep;
 
-      if (!c.moving) continue;
+      if (!c.moving) {
+        c.sway *= Math.max(0, 1 - dt * 8);
+        continue;
+      }
 
       const prevY = c.y;
       c.time = Math.min(duration, c.time + dt);
       const t = c.time / duration;
       c.y = c.from + (height - 2 * c.from) * t * t * (3 - 2 * t);
       c.vel = dt > 0 ? (c.y - prevY) / dt : 0;
-      c.beaconPhase = (c.beaconPhase || 0) + dt * 7.0;
+      c.beaconPhase = (c.beaconPhase || 0) + dt * 7.5;
 
       const speedRatio = Math.min(1, Math.abs(c.vel) / 7.5);
+      c.sway = Math.sin(c.beaconPhase * 2.4) * 0.012 * speedRatio;
       updateHum(c, audio, speedRatio);
 
-      // Carry the player physically if standing inside the moving cab!
+      // Subtle metallic click each time the cab passes a 3.5m steel guide-rail joint!
+      const seam = Math.floor(c.y / 3.5);
+      if (seam !== c.lastSeam) {
+        c.lastSeam = seam;
+        if (c.rider === p) soundRailClick(audio);
+      }
+
       const playerOnCab = c.rider === p || (p && aboard(p.x, p.z) && Math.abs(p.y - prevY) <= 1.25);
       if (playerOnCab && p) {
+        if (c.time <= dt + 0.001 && combatFeel) combatFeel.addShake(0.035);
         c.rider = p;
         const onDeck = p.y <= prevY + 0.18 && (p.vy || 0) <= 0.5;
         if (onDeck) {
@@ -268,10 +312,8 @@
           p._peakY = c.y;
           if ((p.vy || 0) < 0) p.vy = 0;
         } else {
-          // Player jumped inside the moving cab: keep them above the rising floor.
           p.y = Math.max(c.y, p.y);
         }
-        // Keep rider safely inside the closed cab gates while allowing free movement/shooting.
         const u = Math.abs(p.x);
         const s = c.side;
         if (u < CAB_IN_MIN || u > CAB_IN_MAX) {
@@ -284,25 +326,43 @@
       }
 
       if (t === 1) {
+        const hadRider = c.rider === p;
         c.moving = false;
         c.vel = 0;
         c.rider = null;
+        // Electromagnetic brake settle bounce
+        c.joltV = c.y >= height - 0.1 ? 0.52 : -0.52;
+        if (hadRider && combatFeel) combatFeel.addShake(0.045);
         stopHum(c);
-        soundGateClank(audio);
-        soundBell(audio, 660);
+        soundGateClank(audio, false);
+        soundBell(audio);
       }
     }
-    // Return false so the player can walk, aim, shoot, and cast inside the real moving cab!
     return false;
+  }
+
+  // Real dynamic tungsten cab lamp + amber transit beacon light sweeping the brick shaft!
+  function injectLights(r) {
+    if (!r || !r.addPointLight) return;
+    const camZ = r.camPos ? r.camPos[2] : 0;
+    if (Math.abs(camZ - stop) > 46) return;
+    for (const c of cars) {
+      const s = c.side;
+      // Warm tungsten cage lantern inside the cab illuminates the hero & shaft walls
+      r.addPointLight(11.7 * s, c.y + 2.85, stop, 9.5, 1.0, 0.72, 0.30);
+      if (c.moving) {
+        const pulse = 0.55 + 0.45 * Math.sin(c.beaconPhase || 0);
+        r.addPointLight(11.7 * s, c.y + 3.65, stop, 6.5 * pulse, 1.0, 0.52, 0.12);
+      }
+    }
   }
 
   function cabHit(ray, maxT) {
     let bestT = maxT, hit = null;
     for (const c of cars) {
-      // Deck slab AABB: x in [s*9.5, s*14.0], y in [c.y-0.32, c.y+0.02], z in [stop-1.85, stop+1.85]
       const x0 = Math.min(c.side * CAB_MIN_X, c.side * CAB_MAX_X);
       const x1 = Math.max(c.side * CAB_MIN_X, c.side * CAB_MAX_X);
-      const y0 = c.y - 0.34, y1 = c.y + 0.04;
+      const y1 = c.y + 0.04;
       const z0 = stop - CAB_HALF_Z, z1 = stop + CAB_HALF_Z;
       if (Math.abs(ray.dy) > 0.001) {
         const ty = (y1 - ray.oy) / ray.dy;
@@ -314,7 +374,6 @@
           }
         }
       }
-      // Roof deck AABB
       if (ray.dy < -0.001) {
         const tr = (height - ray.oy) / ray.dy;
         if (tr > 0.05 && tr < bestT) {
@@ -329,21 +388,21 @@
     return hit;
   }
 
-  const iron = [0.085, 0.115, 0.16], darkIron = [0.055, 0.072, 0.105];
-  const brass = [0.73, 0.42, 0.14], lamp = [1, 0.72, 0.26];
-  const cyan = [0.23, 1, 0.87], readyCol = [0.32, 0.96, 0.56];
+  const iron = [0.085, 0.115, 0.16], darkIron = [0.052, 0.068, 0.098];
+  const steel = [0.16, 0.19, 0.23], oak = [0.24, 0.14, 0.085];
+  const brass = [0.75, 0.45, 0.15], darkBrass = [0.46, 0.28, 0.10];
+  const lamp = [1, 0.74, 0.28], cyan = [0.23, 1, 0.87], readyCol = [0.32, 0.96, 0.56];
 
   function build(renderer) {
     const b = new V.MeshBatch();
     const pipe = (a, d, r, col, g = 0) => b.tube(a, d, r, r, col, { sides: 8, g });
 
-    // Main skywalk deck (z = -71, y = 20) + structural truss + waist-high safety railings!
+    // Main skywalk deck (z = -71, y = 20) + structural truss + waist-high safety railings
     b.box(0, height - 0.16, span, 28.2, 0.32, 3.4, iron);
     for (const a of [-1, 1]) {
       const edge = span + a * 1.63;
       b.box(0, height - 0.24, edge, 28, 0.32, 0.16, brass);
       b.box(0, height + 0.01, edge - a * 0.15, 28, 0.025, 0.055, lamp, { g: 2 });
-      // Waist-high brass handrail & mid-bar along skywalk edges
       b.box(0, height + 1.02, edge, 27.8, 0.09, 0.10, brass);
       b.box(0, height + 0.54, edge, 27.8, 0.05, 0.07, iron);
       for (let x = -14; x <= 14; x += 2) {
@@ -377,52 +436,68 @@
         }
       }
 
-      // Shaft guide columns, counterweight rails, and overhead hoist gantry
+      // Open industrial steel shaft tower with horizontal cross-bracing every 3.5m!
       for (const a of [-1, 1]) {
-        const d = stop + a * 1.93;
+        const d = stop + a * 1.96;
         box(13.67, 11.7, d, 0.32, 23.4, 0.35, brass);
         box(13.46, 11.7, d, 0.08, 23.4, 0.08, light, 2);
-        // Street-side front guide rails (full height 0..23.4)
-        pipe([s * 9.55, 0.05, d], [s * 9.55, 23.4, d], 0.065, iron);
-        // Counterweight track rails along rear of shaft
-        pipe([s * 13.78, 0.1, stop + a * 0.62], [s * 13.78, 23.4, stop + a * 0.62], 0.045, darkIron);
-        // Overhead cantilever beams & cross-braces
-        pipe([s * 9.5, 23.4, d], [s * 13.8, 23.4, d], 0.14, brass);
-        pipe([s * 11.4, 0.05, d], [s * 11.4, 23.4, d], 0.043, iron);
-        // Illuminated directional chevrons on facade above ground landing
+        // Street-side corner I-beam guide columns
+        box(9.42, 11.7, d, 0.22, 23.4, 0.22, darkIron);
+        // Counterweight T-rails along rear of shaft
+        pipe([s * 13.78, 0.1, stop + a * 0.62], [s * 13.78, 23.4, stop + a * 0.62], 0.048, steel);
+        // Overhead cantilever beams & top tie-bars
+        pipe([s * 9.35, 23.45, d], [s * 13.85, 23.45, d], 0.15, brass);
+        pipe([s * 11.55, 0.05, d], [s * 11.55, 23.45, d], 0.045, steel);
+        // Illuminated chevrons above ground station
         pipe([s * 13.4, 2.6, stop + a * 0.86], [s * 13.4, 3.45, stop], 0.085, light, 3);
       }
+      // Horizontal shaft steel cross-girders & X-bracing along both sides every 3.5m
+      for (let sy = 3.5; sy <= 21.0; sy += 3.5) {
+        for (const a of [-1, 1]) {
+          const d = stop + a * 1.96;
+          box(11.55, sy, d, 4.2, 0.14, 0.14, iron);
+          if (sy <= 17.5) {
+            pipe([s * 9.5, sy, d], [s * 13.5, sy + 3.5, d], 0.04, darkIron);
+          }
+        }
+      }
 
-      // Overhead hoist motor housing & axle beam
-      box(11.75, 23.62, stop, 4.4, 0.38, 4.15, darkIron);
-      box(11.75, 23.88, stop, 1.4, 0.42, 1.6, brass);
-      box(13.65, 23.4, stop, 0.4, 0.32, 4.2, iron);
+      // Overhead machine-room gantry, twin-sheave bridge & winding motor housing
+      box(11.65, 23.62, stop, 4.65, 0.36, 4.25, darkIron);
+      box(11.65, 24.08, stop, 1.85, 0.56, 2.25, iron);
+      box(11.65, 24.40, stop, 1.92, 0.12, 2.32, brass);
+      box(13.65, 23.4, stop, 0.42, 0.34, 4.25, iron);
+
+      // 1940s Semicircular Brass Floor-Dial Housings at Ground (y=3.55) & Roof (y=23.15)
+      for (const dialY of [3.55, height + 3.15]) {
+        const dx = dialY < 10 ? 9.35 : 14.12;
+        box(dx, dialY, stop, 0.18, 0.72, 1.55, darkBrass);
+        box(dx - (dialY < 10 ? 0.08 : -0.08), dialY + 0.02, stop, 0.06, 0.56, 1.34, [0.14, 0.12, 0.09]);
+      }
 
       // Call-button brass pedestals at Ground (y=0) and Roof (y=20) stations
       for (const baseY of [0, height]) {
-        const px = baseY === 0 ? 9.25 : 14.35;
+        const px = baseY === 0 ? 9.15 : 14.35;
         const pz = stop + 2.28;
         box(px, baseY + 0.68, pz, 0.34, 1.36, 0.34, darkIron);
-        box(px, baseY + 1.38, pz, 0.40, 0.14, 0.40, brass);
+        box(px, baseY + 1.38, pz, 0.42, 0.14, 0.42, brass);
       }
 
-      // Roof parapet walls: South wall closed; North wall has an open portal to the rooftop route!
+      // Roof parapet walls (South closed; North has wide open portal to Rooftops!)
       box(20.5, 20.45, z - 6.4, 13, 0.9, 0.22, col);
       box(20.5, 20.94, z - 6.4, 13, 0.1, 0.26, brass);
-      // North parapet left/right wings (leave 4.5m walkway opening toward z = -61.5!)
       box(24.6, 20.45, z + 6.4, 4.8, 0.9, 0.22, col);
       box(24.6, 20.94, z + 6.4, 4.8, 0.1, 0.26, brass);
       box(15.1, 20.45, z + 6.4, 2.2, 0.9, 0.22, col);
       box(15.1, 20.94, z + 6.4, 2.2, 0.1, 0.26, brass);
-      // Outer parapet
       box(26.9, 20.5, z, 0.2, 1, 13, col);
       box(26.9, 21.02, z, 0.26, 0.1, 13, brass);
 
-      // Copper condenser on the outside of the parapet
+      // Copper condenser on outside of parapet
       pipe([s * 28, 17, z], [s * 28, 23, z], 1.3, iron);
       for (let j = 0; j < 4; j++) pipe([s * 28, 19 + j, z], [s * 28, 19.15 + j, z], 1.34, brass);
 
-      // Illuminated rooftop deck guide strips toward skywalk & north passage
+      // Illuminated rooftop deck guide strips
       for (let i = 0; i < 5; i++) box(15 + i * 2.35, 20.015, span, 0.96, 0.03, 0.11, light, 1);
       for (let i = 0; i < 4; i++) box(19.2, 20.015, z + 1.2 + i * 1.45, 0.12, 0.03, 0.85, light, 1);
     }
@@ -433,91 +508,144 @@
   function draw(r) {
     for (const c of cars) {
       const s = c.side;
+      // Visual cab height includes subtle physical cable suspension jolt!
+      const cy = c.y + (c.joltY || 0);
+      const swayZ = c.sway || 0;
       const box = (u, y, d, w, h, l, col, m = 0) =>
-        r.drawTRS('box', [u * s, c.y + y, d], 0, [w, h, l], col, m);
+        r.drawTRS('box', [u * s, cy + y, d + swayZ], 0, [w, h, l], col, m);
       const pulse = 0.55 + 0.45 * Math.sin(c.beaconPhase || 0);
 
-      // 1. Heavy freight deck + brass threshold + safety edge lights
-      box(11.75, -0.15, stop, 4.5, 0.30, 3.7, iron);
-      box(11.75, -0.34, stop, 4.1, 0.12, 3.3, darkIron);
-      box(9.53, 0.01, stop, 0.14, 0.06, 3.68, lamp, 4);
-      box(13.92, 0.01, stop, 0.14, 0.06, 3.68, brass, 0);
+      // 1. Heavy steel under-chassis + riveted iron deck + oiled oak freight planks
+      box(11.72, -0.18, stop, 4.46, 0.28, 3.68, iron);
+      box(11.72, -0.38, stop, 4.05, 0.14, 3.25, darkIron);
+      for (let p = -2; p <= 2; p++) {
+        box(11.72, -0.02, stop + p * 0.68, 4.18, 0.05, 0.58, oak);
+      }
+      // Brass threshold plates + amber safety edge strip
+      box(9.56, 0.015, stop, 0.16, 0.05, 3.66, lamp, 4);
+      box(13.86, 0.015, stop, 0.16, 0.05, 3.66, brass, 0);
 
-      // 2. Full structural cab cage: 4 corner stanchions + side rails + overhead canopy crosshead
+      // 2. Detailed 1949 Freight Cage: riveted lower wainscot + open iron lattice + brass trim
       for (const a of [-1, 1]) {
         const d = stop + a * 1.78;
-        box(11.7, 1.02, d, 4.4, 0.10, 0.10, brass);
-        box(11.7, 0.52, d, 4.3, 0.06, 0.06, iron);
-        box(11.7, 3.16, d, 4.45, 0.14, 0.14, brass);
-        for (const x of [9.6, 13.75]) {
-          box(x, 1.58, d, 0.13, 3.18, 0.13, iron);
+        // Solid riveted iron lower wainscot panel (0..1.05m) with brass handrail cap
+        box(11.7, 0.52, d, 4.32, 1.04, 0.08, darkIron);
+        box(11.7, 1.06, d, 4.42, 0.10, 0.13, brass);
+        box(11.7, 0.14, d, 4.38, 0.10, 0.11, darkBrass);
+        // Open vertical iron cage bars from wainscot (1.06m) to canopy (3.14m)
+        for (let ix = 0; ix < 6; ix++) {
+          const xu = 9.95 + ix * 0.70;
+          box(xu, 2.10, d, 0.05, 2.08, 0.05, iron);
+        }
+        // Horizontal mid-transom bar + top brass cornice
+        box(11.7, 2.18, d, 4.36, 0.06, 0.07, steel);
+        box(11.7, 3.16, d, 4.46, 0.14, 0.15, brass);
+        // Heavy corner stanchions
+        for (const x of [9.58, 13.78]) {
+          box(x, 1.60, d, 0.15, 3.22, 0.15, darkIron);
         }
       }
-      // Overhead steel crosshead & warm cab lantern
-      box(11.7, 3.22, stop, 4.5, 0.16, 0.42, darkIron);
-      box(11.7, 3.34, stop, 0.65, 0.24, 0.65, brass);
-      box(11.7, 3.04, stop, 0.52, 0.12, 0.52, lamp, 4);
-      // Top amber warning beacon (pulses brightly while in transit)
-      const beaconCol = c.moving ? [1.0, 0.68 * pulse + 0.25, 0.16] : [0.45, 0.30, 0.12];
-      box(11.7, 3.54, stop, 0.24, 0.22, 0.24, beaconCol, c.moving ? 4 : 0);
 
-      // 3. Animated sliding brass safety gates (street-side & roof-side)
-      const drawGate = (uPos, openAmt) => {
+      // Interior brass lever control panel mounted on north side wall inside cab
+      box(11.7, 1.32, stop + 1.66, 0.42, 0.54, 0.12, darkBrass);
+      box(11.7, 1.42, stop + 1.60, 0.14, 0.14, 0.08, c.moving ? [1, 0.65, 0.15] : readyCol, 4);
+
+      // 3. Vaulted steel roof canopy, heavy crosshead I-beam, caged tungsten lantern & top beacon
+      box(11.7, 3.24, stop, 4.48, 0.12, 3.68, darkIron);
+      box(11.7, 3.38, stop, 4.56, 0.18, 0.48, steel);
+      box(11.7, 3.52, stop, 0.72, 0.24, 0.72, brass); // cable shackle block
+      // Overhead caged tungsten bulb lantern inside cab
+      box(11.7, 3.08, stop, 0.46, 0.08, 0.46, darkBrass);
+      r.drawTRS('sphere', [11.7 * s, cy + 2.94, stop + swayZ], 0, [0.18, 0.22, 0.18], lamp, 4);
+      // Rotating amber safety beacon on roof of cab
+      const beaconCol = c.moving ? [1.0, 0.62 * pulse + 0.28, 0.14] : [0.42, 0.28, 0.12];
+      box(11.7, 3.74, stop, 0.24, 0.24, 0.24, beaconCol, c.moving ? 4 : 0);
+
+      // 4. Authentic Expanding Brass Scissor / Pantograph Gates (street-side & roof-side)
+      const drawScissorGate = (uPos, openAmt) => {
         const closed = Math.max(0.08, 1 - openAmt * 0.88);
         const spanZ = 3.44 * closed;
         const centerZ = stop + (1 - closed) * 1.72;
-        box(uPos, 1.12, centerZ, 0.08, 0.09, spanZ, brass);
-        box(uPos, 0.56, centerZ, 0.06, 0.06, spanZ, iron);
-        const bars = 5;
-        for (let i = 0; i < bars; i++) {
-          const f = bars > 1 ? i / (bars - 1) - 0.5 : 0;
-          box(uPos, 0.58, centerZ + f * spanZ * 0.92, 0.055, 1.12, 0.055, brass);
+        // Top & bottom sliding tracks
+        box(uPos, 2.28, centerZ, 0.08, 0.09, spanZ, brass);
+        box(uPos, 1.18, centerZ, 0.06, 0.06, spanZ, darkBrass);
+        box(uPos, 0.12, centerZ, 0.07, 0.08, spanZ, iron);
+        // Vertical pickets that compress tightly together as the gate opens
+        const pickets = 7;
+        for (let i = 0; i < pickets; i++) {
+          const f = i / (pickets - 1) - 0.5;
+          const pz = centerZ + f * spanZ * 0.94;
+          box(uPos, 1.20, pz, 0.05, 2.20, 0.05, brass);
+        }
+        // Diagonal scissor cross-latches (visual diamond lattice)
+        if (closed > 0.22) {
+          const diagZ = spanZ / 3.4;
+          for (let i = -1; i <= 1; i++) {
+            const pz = centerZ + i * diagZ;
+            r.drawTRS('box', [uPos * s, cy + 1.18, pz + swayZ], 0, [0.04, 0.05, diagZ * 0.92], darkBrass, 0);
+          }
         }
       };
-      drawGate(9.62, c.gateStreet);
-      drawGate(13.80, c.gateRoof);
+      drawScissorGate(9.62, c.gateStreet);
+      drawScissorGate(13.80, c.gateRoof);
 
-      // 4. Upper roof landing shaft barrier (closed & glowing amber whenever car isn't docked at roof)
+      // 5. Upper roof landing shaft safety gate (closed & glowing amber whenever car isn't docked at roof)
       if (c.gateRoof < 0.95) {
         const closed = Math.max(0.1, 1 - c.gateRoof * 0.9);
         const spanZ = 3.7 * closed;
         const centerZ = stop + (1 - closed) * 1.85;
-        r.drawTRS('box', [14.08 * s, height + 0.96, centerZ], 0, [0.10, 0.11, spanZ], lamp, 4);
-        r.drawTRS('box', [14.08 * s, height + 0.48, centerZ], 0, [0.08, 0.08, spanZ], iron, 0);
+        r.drawTRS('box', [14.08 * s, height + 1.06, centerZ], 0, [0.10, 0.11, spanZ], lamp, 4);
+        r.drawTRS('box', [14.08 * s, height + 0.54, centerZ], 0, [0.08, 0.08, spanZ], iron, 0);
       }
 
-      // 5. Dynamic taut hoist cables stretching from overhead sheave (y=23.4) to cab crosshead
-      const topY = 23.45;
-      const cabTop = c.y + 3.34;
+      // 6. Dual taut steel hoist cables stretching from twin overhead sheaves (y=23.5) to cab shackle
+      const topY = 23.55;
+      const cabTop = cy + 3.55;
       const cableLen = Math.max(0.2, topY - cabTop);
       const cableMid = (topY + cabTop) * 0.5;
-      for (const dz of [-0.22, 0.22]) {
-        r.drawTRS('box', [11.7 * s, cableMid, stop + dz], 0, [0.045, cableLen, 0.045], iron, 0);
+      for (const dz of [-0.26, 0.26]) {
+        r.drawTRS('box', [11.7 * s, cableMid, stop + dz], 0, [0.048, cableLen, 0.048], steel, 0);
       }
 
-      // 6. Spinning brass overhead sheave (pulley) wheel (rotates with c.y)
-      const wheelAngle = c.y * 1.35;
-      r.drawTRS('torus', [11.7 * s, 23.52, stop], wheelAngle, [0.58, 0.58, 0.22], brass, 0);
-      r.drawTRS('box', [11.7 * s, 23.52, stop], wheelAngle, [0.95, 0.09, 0.14], iron, 0);
+      // 7. Twin Spinning Brass-Rimmed Hoist Sheave (Pulley) Wheels at top of shaft
+      const wheelAngle = c.y * 1.4;
+      for (const dz of [-0.26, 0.26]) {
+        r.drawTRS('torus', [11.7 * s, 23.62, stop + dz], wheelAngle, [0.64, 0.64, 0.16], brass, 0);
+        r.drawTRS('box', [11.7 * s, 23.62, stop + dz], wheelAngle, [1.05, 0.09, 0.12], darkIron, 0);
+      }
 
-      // 7. Moving cast-iron counterweight (moves opposite to the cab!) + its cable
-      const cwY = Math.max(1.2, height - c.y + 1.2);
-      r.drawTRS('box', [13.78 * s, cwY, stop], 0, [0.34, 1.85, 1.15], darkIron, 0);
-      r.drawTRS('box', [13.78 * s, cwY + 0.96, stop], 0, [0.38, 0.12, 1.20], brass, 0);
-      const cwCableLen = Math.max(0.2, topY - (cwY + 0.96));
-      r.drawTRS('box', [13.78 * s, (topY + cwY + 0.96) * 0.5, stop], 0, [0.04, cwCableLen, 0.04], iron, 0);
+      // 8. Stacked Cast-Iron Counterweight (moves opposite to cab!) + counterweight cables
+      const cwY = Math.max(1.3, height - c.y + 1.3);
+      r.drawTRS('box', [13.78 * s, cwY, stop], 0, [0.32, 2.10, 1.22], darkIron, 0);
+      for (let k = -2; k <= 2; k++) {
+        r.drawTRS('box', [13.78 * s, cwY + k * 0.36, stop], 0, [0.38, 0.24, 1.12], steel, 0);
+      }
+      r.drawTRS('box', [13.78 * s, cwY + 1.08, stop], 0, [0.40, 0.14, 1.26], brass, 0);
+      const cwCableLen = Math.max(0.2, topY - (cwY + 1.08));
+      for (const dz of [-0.22, 0.22]) {
+        r.drawTRS('box', [13.78 * s, (topY + cwY + 1.08) * 0.5, stop + dz], 0, [0.04, cwCableLen, 0.04], steel, 0);
+      }
 
-      // 8. Station call-button status LEDs (ground & roof)
+      // 9. Live 1940s Semicircular Floor-Indicator Dials (rotating glowing brass pointer!)
+      const frac = Math.max(0, Math.min(1, c.y / height));
+      const dialPosZ = stop + (frac - 0.5) * 1.05;
+      for (const dialY of [3.55, height + 3.15]) {
+        const dx = dialY < 10 ? 9.24 : 14.23;
+        // Glowing indicator bar sliding across the brass dial from Ground (left) to Roof (right)
+        r.drawTRS('box', [dx * s, dialY + 0.02, dialPosZ], 0, [0.07, 0.42, 0.12], lamp, 4);
+      }
+
+      // 10. Station Call-Button Status Lamps (ground & roof)
       const colG = c.moving ? [1, 0.65 * pulse + 0.25, 0.12] : (c.y <= 0.1 ? readyCol : lamp);
       const colR = c.moving ? [1, 0.65 * pulse + 0.25, 0.12] : (c.y >= height - 0.1 ? readyCol : lamp);
-      r.drawTRS('box', [9.25 * s, 1.50, stop + 2.28], 0, [0.16, 0.14, 0.16], colG, 4);
+      r.drawTRS('box', [9.15 * s, 1.50, stop + 2.28], 0, [0.16, 0.14, 0.16], colG, 4);
       r.drawTRS('box', [14.35 * s, height + 1.50, stop + 2.28], 0, [0.16, 0.14, 0.16], colR, 4);
     }
   }
 
   V.Lifts = {
     z, stop, span, height, cars,
-    reset, guard, use, tick, build, draw, prompt, floor, constrain,
+    reset, guard, use, tick, injectLights, build, draw, prompt, floor, constrain,
     cabHit, isRiding, aboard
   };
 })(window.CAVisuals);
