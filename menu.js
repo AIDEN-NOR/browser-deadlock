@@ -42,7 +42,7 @@
       this.mast = el('div', 'm-mast', `
         <div class="m-title">CURSED APPLE</div>
         <div class="m-rule"></div>
-        <div class="m-sub">ПРОКЛЯТОЕ ЯБЛОКО · НУАР-АРЕНА</div>
+        <div class="m-sub">НОЧНОЙ ВЫПУСК  /  1949</div>
         <div class="m-district" id="mDistrict">◆ <span></span></div>
       `);
       root.appendChild(this.mast);
@@ -94,6 +94,7 @@
         c.setAttribute('data-hero', h.id);
         const fac = lore.factions?.[h.faction];
         c.innerHTML = `
+          <span class="sigil" aria-hidden="true">${({maestro_noir:'♫',sister_sulfur:'⚕',ren:'⚔',cobb_the_drowning:'⚓'})[h.id]||'◆'}</span>
           <div class="cn">${h.name}</div>
           <div class="cm">${fac ? fac.name : h.faction}</div>
           <div class="ct">${h.role || ''}</div>

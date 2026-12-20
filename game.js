@@ -647,7 +647,7 @@ class DeadlockGame {
       if (this.directorActive || this.shopOpen) return;
       if (document.pointerLockElement === this.glCanvas) {
         this.player.yaw -= e.movementX * 0.0024 * this.sensitivity;
-        this.player.pitch = Math.max(-0.65, Math.min(0.72, this.player.pitch - e.movementY * 0.0022 * this.sensitivity));
+        this.player.pitch = Math.max(this.player.y>15 ? -1.32 : -0.65, Math.min(0.72, this.player.pitch - e.movementY * 0.0022 * this.sensitivity));
       }
     });
 
@@ -989,7 +989,7 @@ class DeadlockGame {
     for (const orb of this.soulOrbs) {
       if (!orb.alive) continue;
       const vx = orb.x - p.x, vz = orb.z - p.z;
-      const dist = Math.hypot(vx, vz);
+      const dist = Math.hypot(vx, vz, (orb.y||0)-p.y);
       if (dist <= range + 1.8) {
         this.secureSoulOrb(orb);
         hitCount++;
@@ -1000,7 +1000,7 @@ class DeadlockGame {
     for (const c of this.creeps) {
       if (c.team !== -1 || c.hp <= 0) continue;
       const vx = c.x - p.x, vz = c.z - p.z;
-      const dist = Math.hypot(vx, vz) || 1;
+      const dist = Math.hypot(vx, vz, (c.y||0)-p.y) || 1;
       const dot = (vx * fx + vz * fz) / dist;
       if (dist <= range && (dist < 1.8 || dot > arcCos)) {
         hitCount++;
@@ -1545,7 +1545,7 @@ class DeadlockGame {
   railSlope(z) { return 3.25 * Math.PI / 30 * Math.cos(z * Math.PI / 30); }
 
   canGrabRail(p) {
-    return p.z >= -85 && p.z <= 65 && Math.abs(p.x-this.railX(p.z)) < 4.5;
+    return p.y < 12 && p.z >= -85 && p.z <= 65 && Math.abs(p.x-this.railX(p.z)) < 4.5;
   }
 
   drawRail(r) {
@@ -1660,7 +1660,7 @@ class DeadlockGame {
     if (!p || p.hp <= 0) return;
 
     // 1. Player Base Golden Sanctuary healing fountain (z <= -66, |x| <= 8.0)
-    const inBase = p.z <= -66 && Math.abs(p.x) <= 8.0 && !p.onZipline;
+    const inBase = p.y < 3 && p.z <= -66 && Math.abs(p.x) <= 8.0 && !p.onZipline;
     this.inBaseSanctuary = inBase;
     if (inBase) {
       if (p.hp < p.maxHp) {
@@ -1791,7 +1791,7 @@ class DeadlockGame {
       for (const c of this.creeps) {
         if (c.hp <= 0) continue;
         const vx = c.x - p.x, vz = c.z - p.z;
-        const dist = Math.hypot(vx, vz);
+        const dist = Math.hypot(vx, vz, (c.y||0)-p.y);
         if (c.team === 1 && dist < 19) {
           // Heal allied creeps!
           const heal = Math.round((90 + (this.progress.bonus.allyHeal||0)) * p.spiritMult);
@@ -1845,7 +1845,7 @@ class DeadlockGame {
       const cobbHits = [];
       for (const c of this.creeps) {
         if (c.team !== -1 || c.hp <= 0) continue;
-        const vx = c.x - p.x, vz = c.z - p.z, dist = Math.hypot(vx, vz) || 1;
+        const vx = c.x - p.x, vz = c.z - p.z, dist = Math.hypot(vx, vz, (c.y||0)-p.y) || 1;
         if (dist <= cleaveR && (vx * fx + vz * fz) / dist > arcCos) {
           qhits++;
           this.damageCreep(c, cleaveDmg, true, '⚓ ');
@@ -1907,7 +1907,7 @@ class DeadlockGame {
     for (const c of this.creeps) {
       if (c.team !== -1 || c.hp <= 0) continue;
       const vx = c.x - p.x, vz = c.z - p.z;
-      const dist = Math.hypot(vx, vz);
+      const dist = Math.hypot(vx, vz, (c.y||0)-p.y);
       if (dist < qRange && (vx * fx + vz * fz) / (dist || 1) > 0.72) {
         mHits++;
         this.damageCreep(c, dmg, true, '🔥 ');
@@ -3281,6 +3281,16 @@ class DeadlockGame {
       p.y + 1.65 + crouch + Math.sin(p.pitch) * 16.0,
       p.z + rightZ * (shoulder * 0.45) + fz * 18.0,
     ];
+    // Orbit a shoulder pivot so steep shots clear the roof edge under the crosshair.
+    if(p.y>12 && p.pitch<0){
+      const blend=Math.min(1,(p.y-12)/7,-p.pitch*3);
+      const dir=[fx*Math.cos(p.pitch),Math.sin(p.pitch),fz*Math.cos(p.pitch)];
+      const pivot=[p.x+rightX*.85,p.y+1.67+crouch,p.z+rightZ*.85];
+      for(let i=0;i<3;i++){
+        eye[i]+=blend*(pivot[i]-dir[i]*zipBack-eye[i]);
+        target[i]+=blend*(pivot[i]+dir[i]*18-target[i]);
+      }
+    }
     window.CAVisuals?.Avenue?.clipCamera(p,eye);
     window.CAVisuals?.Rooftops?.clipCamera(p,eye,this.buildings);
     return { eye, target };

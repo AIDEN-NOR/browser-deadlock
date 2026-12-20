@@ -262,3 +262,30 @@
   .m-mast{max-width:60vw}
   .m-mast .m-title{font-size:28px;letter-spacing:2px}
 }
+
+/* Night edition */
+#menuRoot{
+ --gold:#f2ca89;--teal:#9ce4bf;--ivory:#fff0d4;
+ background:linear-gradient(90deg,rgba(8,19,19,.96),rgba(8,19,19,.72) 16%,transparent 44%,transparent 57%,rgba(9,19,20,.94)),linear-gradient(0deg,#071313,transparent 30%);
+}
+.m-mast .m-title{color:var(--ivory);background:none;letter-spacing:-.055em;font-size:clamp(31px,4vw,70px);text-shadow:2px 3px #312415}
+.m-mast .m-sub{color:var(--teal);font:700 11px Georgia;letter-spacing:.28em}
+.m-mast .m-district{padding:0;background:none;border:0}
+.m-rail{top:32%;gap:3px}
+.m-tab,.m-tab.active,.m-tab:hover{background:none;border:0;box-shadow:none;padding:11px 0;color:#d4cbb7;font: bold 18px Georgia;letter-spacing:1px}
+.m-tab.active,.m-tab:hover{color:var(--teal);transform:translateX(6px)}
+.m-tab.active:before{content:'◆  ';font-size:13px}
+.m-cta{margin-bottom:14px;clip-path:polygon(0 5%,100% 0,94% 95%,0 100%);border:0;background:var(--hero-accent);color:#122821;font:900 28px Georgia;text-align:left;letter-spacing:1px}
+.m-cta:after{right:28px}
+.m-inspector{background:linear-gradient(135deg,#10201ff5,#081313ed);border:0;border-top:3px double var(--gold);border-radius:0;box-shadow:none}
+.m-hero-name{font: bold 31px/1 Georgia;letter-spacing:-.035em;color:var(--ivory)}
+.m-ab{border:0;border-top:1px solid #dbc39138;background:none;border-radius:0;padding:10px 0}
+.m-ab .k{border-radius:50%;color:var(--teal);border-color:#9ce4bf77}
+.m-roster{gap:4px;counter-reset:hero}
+.m-card,.m-card.selected{border:none;border-top:2px solid #f3dbac55;background:#10201fe6;border-radius:0;box-shadow:none;padding:12px;min-width:0}
+.m-card.selected{border-color:var(--card-accent);background:linear-gradient(var(--card-bg),#122725);transform:translateY(-6px)}
+.sigil{display:block;color:var(--card-accent);font:25px Georgia;margin-bottom:6px}
+.m-card .cn{font:bold clamp(13px,1.25vw,21px) Georgia;letter-spacing:0}
+.m-card .cm,.m-card .ct{display:none}
+.m-card .cstyle{background:none;border:none;padding:0;color:var(--teal)}
+@media(max-height:650px){.m-rail{top:145px}.m-tab{padding:6px 0}.m-card .cstyle,.sigil{display:none}.m-cta{padding:10px 15px}}

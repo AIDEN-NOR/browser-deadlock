@@ -206,7 +206,7 @@ class CursedAppleCombatFeel {
 
     for (const c of g.creeps) {
       if (c.team !== -1 || c.hp <= 0) continue;
-      const dist = Math.hypot(c.x - strikeX, c.z - strikeZ);
+      const dist = Math.hypot(c.x - strikeX, c.z - strikeZ, (c.y||0)-p.y);
       if (dist <= 4.1) {
         hitAny = true;
         const willKill = c.hp <= meleeDmg;
