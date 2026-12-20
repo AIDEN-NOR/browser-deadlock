@@ -609,7 +609,7 @@ class DeadlockGame {
       if (e.code === 'KeyV') this.startReload();
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.triggerDash();
       if (e.code === 'ControlLeft' || e.code === 'KeyC') this.triggerSlide();
-      if (e.code === 'KeyF' && !e.repeat && !window.CAVisuals?.Lifts?.use(this.player,this.audio)) this.handleJumpOrZipline();
+      if (e.code === 'KeyF' && !e.repeat && !window.CAVisuals?.Lifts?.use(this.player,this.audio) && !window.CAVisuals?.Rooftops?.useZipline(this.player,this.audio)) this.handleJumpOrZipline();
       if (e.code === 'KeyZ' && !e.repeat) this.triggerTeleport();
       if (e.code === 'KeyG' && this.cover) {
         this.cover.toggleCover();
@@ -1543,6 +1543,7 @@ class DeadlockGame {
 
   detachZipline(slam = true) {
     const p = this.player;
+    if (window.CAVisuals?.Rooftops?.detachZipline(p, slam, this.audio)) return;
     if (!p.onZipline) return;
     p.onZipline = false;
     this.audio.setZiplineActive(false);
@@ -2317,6 +2318,7 @@ class DeadlockGame {
     }
 
     if (window.CAVisuals?.Lifts?.tick(p,dt,this.audio,this.combatFeel)) return;
+    if (window.CAVisuals?.Rooftops?.tickZipline(p,dt,this)) return;
     if (p.onZipline) {
       const bend = Math.abs(this.railX(p.z))/3.25;
       const speed = p.railSpeed || 18;
@@ -3839,7 +3841,7 @@ class DeadlockGame {
       const liftHint=window.CAVisuals?.Lifts?.prompt(p);
       const roofHint=window.CAVisuals?.Rooftops?.prompt(p);
       if(liftHint)this.drawPill(ctx,960,814,liftHint,'#ffd166');
-      else if(roofHint)this.drawPill(ctx,960,814,roofHint,'#72f2eb');
+      else if(roofHint)this.drawPill(ctx,960,814,roofHint,roofHint.startsWith('⚡')?'#b6ff51':'#72f2eb');
       else if (!p.onZipline && this.canGrabRail(p)) {
         this.drawPill(ctx, 960, 814, '⚡ [F] НЕБЕСНЫЙ ЗИПЛАЙН', '#b6ff51');
       } else if (p.onZipline) {

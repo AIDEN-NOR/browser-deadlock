@@ -102,27 +102,19 @@
     if (p.y < height - 0.6 || Math.abs(p.z - z) > 9.5) return false;
 
     // Seamless handoff to Rooftops network with zero invisible walls:
-    if (p.z > z + 5.6 && V.Rooftops && V.Rooftops.floor(p.x, p.z, p.y) !== undefined) {
+    if (V.Rooftops && V.Rooftops.floor(p.x, p.z, p.y) !== undefined) {
       return false;
     }
 
-    // Skywalk railings: keep walking players on the bridge; jumping vaults over!
+    // Main skywalk: zero invisible walls — walk freely or jump off any edge!
     if (u < 14 && Math.abs(p.z - span) <= 2.15) {
-      const jumpingOver = p.y > height + 0.45 || (p.vy || 0) > 1.0;
-      if (!jumpingOver) {
-        p.z = Math.max(span - 1.38, Math.min(span + 1.38, p.z));
-      }
       return floor(p.x, p.z, p.y) === height;
     }
 
-    // Lift tower roof decks: only clamp against actual visible parapet walls.
+    // Lift tower roof decks: only clamp at the far outer map edge behind the building (|x| <= 26.45).
+    // No invisible walls along Z — walk or jump freely onto ramps, catwalks, or rooftop ziplines!
     if (u >= 14) {
-      const inNorthPortal = u >= 15.8 && u <= 22.5;
       p.x = s * Math.min(26.45, u);
-      p.z = Math.max(z - 6.0, p.z);
-      if (!inNorthPortal) {
-        p.z = Math.min(z + 6.0, p.z);
-      }
       return floor(p.x, p.z, p.y) === height;
     }
 

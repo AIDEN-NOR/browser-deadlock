@@ -70,4 +70,12 @@ test('rooftop ramps, mid-lane skywalk, steam vents, and ledge mantling',()=>{
   const w2={x:-12,y:20,z:-40.0,vy:0};
   assert.equal(rt.floor(w2.x,w2.z,w2.y),20.0);
   assert.equal(rt.constrain(w2),true);
+  // Rooftop-to-rooftop zipline: grab at West Lift Roof (-15.6, 20, -63) and fly cleanly to East Sniper Roof (15.6, 26.4, -40)
+  const zp={x:-15.6,y:20,z:-63.0,vx:0,vy:0,vz:0,onZipline:false};
+  assert.equal(rt.useZipline(zp),true);
+  assert.equal(zp.onZipline,true);
+  for(let i=0;i<60 && zp.onZipline;i++) rt.tickZipline(zp,0.05,null);
+  assert.equal(zp.onZipline,false);
+  assert.equal(zp.y,26.4);
+  assert.ok(zp.x>14 && zp.z>-42);
 });

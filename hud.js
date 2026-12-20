@@ -207,6 +207,13 @@ const BattleHUD = (() => {
       for(const v of rooftops.vents){
         c.beginPath();c.arc(X(v),-v.z*1.4,2.8,0,Math.PI*2);c.fill();
       }
+      if(rooftops.ziplines){
+        c.save();c.strokeStyle='#9aff47';c.lineWidth=1.5;c.setLineDash([3,3]);
+        for(const zl of rooftops.ziplines){
+          c.beginPath();c.moveTo(X(zl.a),-zl.a.z*1.4);c.lineTo(X(zl.b),-zl.b.z*1.4);c.stroke();
+        }
+        c.restore();
+      }
     }
     if(lifts){
       c.fillStyle='#ab8d53';

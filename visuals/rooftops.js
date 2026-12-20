@@ -1,22 +1,25 @@
-// Brass Bridge Rooftop Network & Traversal Mechanics:
+// Brass Bridge Rooftop Network, Parkour & Rooftop-to-Rooftop Ziplines:
 // Walkable building roofs, elevated iron catwalks, Mid-Lane Brass Skywalk,
-// smooth ramps, pressurized steam vent updrafts, and automatic ledge mantling.
+// smooth ramps, pressurized steam vent updrafts, automatic ledge mantling,
+// and bidirectional glowing rooftop ziplines. Zero invisible walls.
 (function(V) {
   'use strict';
 
   // Walkable elevated decks: flat roofs, catwalks, and mid-lane skywalk.
-  // Aligned with game.buildings heights at z = -54 (22.2), -40 (26.4), -26 (22.2), -12 (22.2), +2 (18.0).
+  // Aligned with game.buildings heights at z = -54 (22.2), -40 (26.4), -26 (22.2), -12 (22.2), +2 (18.0/22.2), +16 (26.4).
   const decks = [
     // East rooftop corridor (side = +1)
     { id: 'east_roof_54', xMin: 13.8, xMax: 26.3, zMin: -60.5, zMax: -47.5, y: 22.2, kind: 'roof', side: 1 },
     { id: 'east_roof_40', xMin: 13.8, xMax: 25.8, zMin: -46.9, zMax: -33.1, y: 26.4, kind: 'roof', side: 1 },
     { id: 'east_roof_26', xMin: 13.8, xMax: 25.3, zMin: -32.8, zMax: -19.2, y: 22.2, kind: 'roof', side: 1 },
+    { id: 'east_roof_02', xMin: 13.8, xMax: 25.3, zMin: -4.8,  zMax: 8.8,   y: 22.2, kind: 'roof', side: 1 },
+    { id: 'east_roof_16', xMin: 13.8, xMax: 24.0, zMin: 9.5,   zMax: 22.5,  y: 26.4, kind: 'roof', side: 1 },
 
     // Mid-lane Brass Skywalk spanning across the avenue at z = -26, y = 22.2
     { id: 'mid_skywalk', xMin: -14.2, xMax: 14.2, zMin: -27.7, zMax: -24.3, y: 22.2, kind: 'skywalk', side: 0 },
 
     // West rooftop corridor (side = -1):
-    // Cantilevered facade catwalk at x in [-13.6, -10.2] clears the tall z=-40 brick facade (-13.8) completely!
+    // Cantilevered facade catwalk at x in [-13.6, -10.2] clears the tall z=-40 brick facade (-13.8) completely.
     { id: 'west_catwalk_join', xMin: -18.5, xMax: -10.2, zMin: -63.0, zMax: -59.0, y: 20.0, kind: 'catwalk', side: -1 },
     { id: 'west_catwalk_south', xMin: -13.6, xMax: -10.2, zMin: -60.0, zMax: -28.0, y: 20.0, kind: 'catwalk', side: -1 },
     { id: 'west_landing_26', xMin: -14.2, xMax: -10.2, zMin: -28.2, zMax: -23.5, y: 22.2, kind: 'catwalk', side: -1 },
@@ -28,15 +31,10 @@
 
   // Sloped iron stairs/ramps connecting roof tiers smoothly.
   const ramps = [
-    // East lift roof (z=-61.5, y=20.0) -> East Roof 54 (z=-60.2, y=22.2)
     { id: 'east_ramp_lift', xMin: 16.0, xMax: 22.0, z0: -62.2, z1: -59.4, y0: 20.0, y1: 22.2 },
-    // East Roof 54 (y=22.2) -> East Roof 40 (y=26.4)
     { id: 'east_ramp_40', xMin: 22.0, xMax: 25.4, z0: -48.6, z1: -45.4, y0: 22.2, y1: 26.4 },
-    // East Roof 40 (y=26.4) -> East Roof 26 (y=22.2)
     { id: 'east_ramp_26', xMin: 15.2, xMax: 19.2, z0: -33.8, z1: -31.2, y0: 26.4, y1: 22.2 },
-    // West Facade Catwalk (y=20.0) -> West Mid-Lane Landing (y=22.2)
     { id: 'west_ramp_26', xMin: -13.6, xMax: -10.2, z0: -28.8, z1: -26.0, y0: 20.0, y1: 22.2 },
-    // West Roof 12 (y=22.2) -> West Roof 02 (y=18.0)
     { id: 'west_ramp_02', xMin: -22.5, xMax: -18.5, z0: -5.8, z1: -3.2, y0: 22.2, y1: 18.0 },
   ];
 
@@ -46,10 +44,166 @@
     { id: 'west_vent', x: -16.8, y: 18.0, z: -2.6, r: 1.55, boost: 12.2 },
   ];
 
+  // Bidirectional Rooftop-to-Rooftop Ziplines!
+  // Each cable connects roof point A (floor height a.roofY) to roof point B (floor height b.roofY).
+  const ziplines = [
+    {
+      id: 'zip_w68_to_e40',
+      name: 'ЗИПЛАЙН: КРЫША ↔ СНАЙПЕРСКАЯ',
+      a: { x: -15.6, y: 22.85, z: -63.0, roofY: 20.0 },
+      b: { x: 15.6,  y: 29.25, z: -40.0, roofY: 26.4 },
+      sag: 1.2
+    },
+    {
+      id: 'zip_e40_to_w12',
+      name: 'ЗИПЛАЙН: МИД ↔ СЕВЕРНАЯ КРЫША',
+      a: { x: 15.6,  y: 29.25, z: -34.5, roofY: 26.4 },
+      b: { x: -15.6, y: 25.05, z: -12.0, roofY: 22.2 },
+      sag: 1.1
+    },
+    {
+      id: 'zip_w02_to_e16',
+      name: 'ЗИПЛАЙН: СЕВЕР ↔ БАШНЯ СТРАЖА',
+      a: { x: -15.6, y: 20.85, z: 5.5,  roofY: 18.0 },
+      b: { x: 15.6,  y: 29.25, z: 16.0, roofY: 26.4 },
+      sag: 1.0
+    },
+    {
+      id: 'zip_east_express',
+      name: 'ВОСТОЧНЫЙ ЭКСПРЕСС ПО КРЫШАМ',
+      a: { x: 16.8, y: 25.05, z: -21.0, roofY: 22.2 },
+      b: { x: 16.8, y: 29.25, z: 13.5,  roofY: 26.4 },
+      sag: 1.1
+    },
+    {
+      id: 'zip_west_express',
+      name: 'ЗАПАДНЫЙ ЭКСПРЕСС ПО КРЫШАМ',
+      a: { x: -12.0, y: 22.85, z: -61.5, roofY: 20.0 },
+      b: { x: -15.8, y: 25.05, z: -15.5, roofY: 22.2 },
+      sag: 1.4
+    }
+  ];
+
   let ventCooldown = 0;
 
   function reset() {
     ventCooldown = 0;
+  }
+
+  function cablePos(line, t) {
+    const u = Math.max(0, Math.min(1, t));
+    const sag = 4 * u * (1 - u) * (line.sag || 1.0);
+    return {
+      x: line.a.x + (line.b.x - line.a.x) * u,
+      y: line.a.y + (line.b.y - line.a.y) * u - sag,
+      z: line.a.z + (line.b.z - line.a.z) * u
+    };
+  }
+
+  function cableLength(line) {
+    return Math.hypot(line.b.x - line.a.x, line.b.y - line.a.y, line.b.z - line.a.z);
+  }
+
+  // Find nearest rooftop zipline anchor (or mid-air cable grab) within reach.
+  function findZipline(p) {
+    if (!p || p.onZipline || p.onLadder || p.y < 14.0) return null;
+    let best = null, bestDist = 4.6;
+    for (const line of ziplines) {
+      const da = Math.hypot(p.x - line.a.x, p.z - line.a.z);
+      if (da < bestDist && Math.abs(p.y - line.a.roofY) < 4.0) {
+        bestDist = da;
+        best = { line, t: 0.02, dir: 1 };
+      }
+      const db = Math.hypot(p.x - line.b.x, p.z - line.b.z);
+      if (db < bestDist && Math.abs(p.y - line.b.roofY) < 4.0) {
+        bestDist = db;
+        best = { line, t: 0.98, dir: -1 };
+      }
+    }
+    return best;
+  }
+
+  function useZipline(p, audio) {
+    const hit = findZipline(p);
+    if (!hit) return false;
+    const { line, t, dir } = hit;
+    const pos = cablePos(line, t);
+    p.onZipline = true;
+    p._roofZip = { line, t, dir, speed: 27.0, len: cableLength(line) };
+    p.dashTimer = p.slideTimer = p.vx = p.vy = p.vz = 0;
+    p.pendingSlam = false;
+    p.x = pos.x;
+    p.y = pos.y - 2.35;
+    p.z = pos.z;
+    p._peakY = p.y;
+    // Face along the cable toward destination roof
+    const tx = (line.b.x - line.a.x) * dir;
+    const tz = (line.b.z - line.a.z) * dir;
+    p.yaw = Math.atan2(tx, tz);
+    if (audio && typeof audio.setZiplineActive === 'function') {
+      audio.setZiplineActive(true);
+    }
+    return true;
+  }
+
+  function detachZipline(p, slam, audio) {
+    if (!p || !p._roofZip) return false;
+    p._roofZip = null;
+    p.onZipline = false;
+    if (audio && typeof audio.setZiplineActive === 'function') {
+      audio.setZiplineActive(false);
+    }
+    p.vy = slam ? -11.5 : 0;
+    p.pendingSlam = !!slam;
+    return true;
+  }
+
+  function tickZipline(p, dt, game) {
+    if (!p || !p._roofZip) return false;
+    const rz = p._roofZip;
+    const stepT = (rz.speed * dt) / Math.max(1, rz.len);
+    rz.t += rz.dir * stepT;
+
+    const arrived = (rz.dir > 0 && rz.t >= 1) || (rz.dir < 0 && rz.t <= 0);
+    if (arrived) {
+      const dest = rz.dir > 0 ? rz.line.b : rz.line.a;
+      p.x = dest.x;
+      p.y = dest.roofY;
+      p.z = dest.z;
+      p.vx = p.vy = p.vz = 0;
+      p._peakY = dest.roofY;
+      p.pendingSlam = false;
+      p._roofZip = null;
+      p.onZipline = false;
+      if (game?.audio?.setZiplineActive) game.audio.setZiplineActive(false);
+      if (game?.spawnBurstParticles) {
+        game.spawnBurstParticles(dest.x, dest.roofY + 0.3, dest.z, [0.48, 1.0, 0.32], 14, 5.2, 0.2);
+      }
+      return true;
+    }
+
+    const pos = cablePos(rz.line, rz.t);
+    p.x = pos.x;
+    p.y = pos.y - 2.35;
+    p.z = pos.z;
+    p._peakY = p.y;
+    p.vx = (rz.line.b.x - rz.line.a.x) * rz.dir * (rz.speed / Math.max(1, rz.len));
+    p.vz = (rz.line.b.z - rz.line.a.z) * rz.dir * (rz.speed / Math.max(1, rz.len));
+    p.vy = 0;
+    if (game?.audio?.updateRailSound) game.audio.updateRailSound(rz.speed, 0.25);
+    if (game?.particles && Math.random() < 0.72) {
+      game.particles.push({
+        x: pos.x, y: pos.y - 0.1, z: pos.z,
+        vx: (Math.random() - 0.5) * 3.0,
+        vy: -1.4 - Math.random() * 1.8,
+        vz: (Math.random() - 0.5) * 3.0,
+        color: [0.58, 1.0, 0.24],
+        size: 0.06,
+        age: 0,
+        maxAge: 0.26,
+      });
+    }
+    return true;
   }
 
   function rampY(rm, z) {
@@ -60,8 +214,7 @@
   function floor(x, z, curY, buildings) {
     let best = undefined;
 
-    // 1. Check sloped ramps first: when directly on a ramp footprint, return its exact
-    // interpolated height so climbing/descending never snaps early to an adjacent flat deck.
+    // 1. Check sloped ramps first for smooth climbing/descending without early snapping.
     for (const rm of ramps) {
       const zLo = Math.min(rm.z0, rm.z1), zHi = Math.max(rm.z0, rm.z1);
       if (x >= rm.xMin - 0.25 && x <= rm.xMax + 0.25 && z >= zLo && z <= zHi) {
@@ -72,7 +225,7 @@
       }
     }
 
-    // 2. Check explicit rooftop decks, catwalks, and mid-lane skywalk
+    // 2. Check explicit rooftop decks, catwalks, and mid-lane skywalk.
     for (const d of decks) {
       if (x >= d.xMin - 0.35 && x <= d.xMax + 0.35 && z >= d.zMin - 0.35 && z <= d.zMax + 0.35) {
         if (curY >= d.y - 0.85 && (best === undefined || d.y > best)) {
@@ -81,13 +234,13 @@
       }
     }
 
-    // 3. Also allow landing on any standard building roof in game.buildings!
-    if (buildings && curY >= 15.0) {
+    // 3. Every building roof in game.buildings is walkable!
+    if (buildings && curY >= 12.0) {
       for (const b of buildings) {
-        if (!b || b.court || b.quarter) continue;
-        const hw = b.w * 0.5 + 0.25, hd = b.d * 0.5 + 0.25;
+        if (!b) continue;
+        const hw = b.w * 0.5 + 0.3, hd = b.d * 0.5 + 0.3;
         if (Math.abs(x - b.x) <= hw && Math.abs(z - b.z) <= hd) {
-          if (curY >= b.h - 0.85 && (best === undefined || b.h > best)) {
+          if (curY >= b.h - 0.9 && (best === undefined || b.h > best)) {
             best = b.h;
           }
         }
@@ -97,26 +250,12 @@
     return best;
   }
 
-  // Constrain player horizontally while on rooftops/catwalks/skywalks.
-  // No invisible walls: only clamp at the outer map back-parapet (|x| <= 26.2)
-  // and allow free walking/jumping across every roof, ramp, catwalk, and skywalk!
+  // Zero invisible walls on rooftops!
+  // Above balcony/street height (y >= 11.5), allow complete horizontal freedom across
+  // all roofs, skywalks, catwalks, and mid-air jumps — only clamp outer map void |x| <= 26.8.
   function constrain(p, buildings) {
-    if (p.y < 14.5) return false;
-    const fY = floor(p.x, p.z, p.y, buildings);
-    if (fY === undefined) {
-      // Allow mid-air jumps/dashes between rooftops without snapping back to street [-11.4, +11.4]
-      if (p.y >= 15.5 && Math.abs(p.x) <= 26.6 && p.z >= -86 && p.z <= 72) {
-        p.x = Math.max(-26.2, Math.min(26.2, p.x));
-        return true;
-      }
-      return false;
-    }
-
-    // Clamp only to the visible outer back parapet wall (|x| <= 25.8) so you don't fall behind buildings.
-    if (Math.abs(p.x) >= 13.8) {
-      const s = Math.sign(p.x);
-      p.x = s * Math.min(25.8, Math.abs(p.x));
-    }
+    if (p.y < 11.5) return false;
+    p.x = Math.max(-26.8, Math.min(26.8, p.x));
     return true;
   }
 
@@ -150,13 +289,12 @@
     o.start(t); o.stop(t + 0.16);
   }
 
-  // Per-frame rooftop mechanics: smooth ramp attachment, steam vent updrafts, and ledge mantling!
   function update(p, dt, game) {
     if (!p || p.onZipline || p.onLadder) return;
     if (ventCooldown > 0) ventCooldown = Math.max(0, ventCooldown - dt);
     if (p._mantleTimer > 0) p._mantleTimer = Math.max(0, p._mantleTimer - dt);
 
-    // 1. Smoothly hug sloped rooftop ramps when walking up or down (no jitter/bouncing)
+    // 1. Smoothly hug sloped rooftop ramps when walking up or down
     if (p.y >= 17.0 && (p.vy || 0) <= 0.1) {
       for (const rm of ramps) {
         if (p.x >= rm.xMin - 0.25 && p.x <= rm.xMax + 0.25 &&
@@ -172,7 +310,7 @@
       }
     }
 
-    // 2. Steam Vent Updrafts: launch player cleanly onto higher rooftop tiers!
+    // 2. Steam Vent Updrafts
     if (ventCooldown <= 0 && p.y >= 16.5) {
       for (const v of vents) {
         if (Math.hypot(p.x - v.x, p.z - v.z) <= v.r && Math.abs(p.y - v.y) <= 0.75) {
@@ -193,8 +331,7 @@
       }
     }
 
-    // 3. Automatic Ledge Mantle: when airborne near a slightly higher roof/catwalk edge (+0.25..+2.45m),
-    // smoothly vault up onto the deck instead of bonking and falling 20m!
+    // 3. Automatic Ledge Mantle onto nearby slightly higher roofs
     if (p.y >= 15.0 && (Math.abs(p.vy || 0) > 0.05 || p.dashTimer > 0)) {
       const probeX = p.x + (p.vx || 0) * 0.08;
       const probeZ = p.z + (p.vz || 0) * 0.08;
@@ -237,30 +374,35 @@
   }
 
   function prompt(p) {
-    if (!p || p.y < 16.5) return '';
-    for (const v of vents) {
-      if (Math.hypot(p.x - v.x, p.z - v.z) <= v.r + 1.4 && Math.abs(p.y - v.y) <= 1.0) {
-        return '💨 ПАРОВОЙ ПОТОК — ВСТАНЬ ДЛЯ ПОДЪЁМА';
+    if (!p) return '';
+    if (p._roofZip) return '⚡ ПЕРЕЛЁТ ПО КРЫШАМ — [SPACE] СПРЫГНУТЬ';
+    const zip = findZipline(p);
+    if (zip) return '⚡ [F] ' + zip.line.name;
+    if (p.y >= 16.5) {
+      for (const v of vents) {
+        if (Math.hypot(p.x - v.x, p.z - v.z) <= v.r + 1.4 && Math.abs(p.y - v.y) <= 1.0) {
+          return '💨 ПАРОВОЙ ПОТОК — ВСТАНЬ ДЛЯ ПОДЪЁМА';
+        }
       }
     }
     return '';
   }
 
   const iron = [0.085, 0.115, 0.16], darkIron = [0.055, 0.072, 0.105];
-  const brass = [0.73, 0.42, 0.14], lamp = [1, 0.72, 0.26], cyan = [0.23, 1, 0.87];
+  const brass = [0.73, 0.42, 0.14], lamp = [1, 0.72, 0.26];
+  const cyan = [0.23, 1, 0.87], zipCol = [0.54, 1.0, 0.18];
 
   function build(renderer) {
     const b = new V.MeshBatch();
     const pipe = (a, d, r, col, g = 0) => b.tube(a, d, r, r, col, { sides: 8, g });
 
-    // 1. Mid-Lane Brass Skywalk at z = -26, y = 22.2 (with structural truss + waist-high handrails)
+    // 1. Mid-Lane Brass Skywalk at z = -26, y = 22.2
     const skyZ = -26.0, skyY = 22.2;
     b.box(0, skyY - 0.16, skyZ, 28.4, 0.32, 3.4, iron);
     for (const a of [-1, 1]) {
       const edge = skyZ + a * 1.64;
       b.box(0, skyY - 0.24, edge, 28.2, 0.30, 0.16, brass);
       b.box(0, skyY + 0.015, edge - a * 0.16, 28.0, 0.025, 0.055, cyan, { g: 2 });
-      // Waist-high handrails
       b.box(0, skyY + 1.02, edge, 28.0, 0.09, 0.10, brass);
       b.box(0, skyY + 0.54, edge, 28.0, 0.05, 0.07, iron);
       for (let x = -14; x <= 14; x += 2) {
@@ -279,7 +421,6 @@
       const w = d.xMax - d.xMin, l = d.zMax - d.zMin;
       b.box(cx, d.y - 0.16, cz, w, 0.32, l, iron);
       b.box(d.xMax - 0.12, d.y + 0.015, cz, 0.08, 0.03, l - 0.4, lamp, { g: 1.5 });
-      // Street-facing outer railing only along long N-S catwalks (leave junctions open!)
       if (d.id === 'west_catwalk_south' || d.id === 'west_catwalk_north') {
         const rx = d.xMax - 0.08;
         b.box(rx, d.y + 0.98, cz, 0.09, 0.09, l, brass);
@@ -288,7 +429,6 @@
           b.box(rx, d.y + 0.49, zz, 0.08, 0.98, 0.08, iron);
         }
       }
-      // Cantilever support struts underneath the catwalk back into the building facade
       for (let zz = d.zMin + 2.0; zz <= d.zMax - 1.5; zz += 6.5) {
         pipe([d.xMin, d.y - 2.6, zz], [d.xMax - 0.2, d.y - 0.2, zz], 0.11, darkIron);
       }
@@ -301,10 +441,8 @@
       const w = d.xMax - d.xMin, l = d.zMax - d.zMin;
       const streetEdge = d.side > 0 ? d.xMin + 0.18 : d.xMax - 0.18;
       const outerEdge = d.side > 0 ? d.xMax - 0.18 : d.xMin + 0.18;
-      // Thin walkable iron roof cap + glowing street-edge safety trim
       b.box(cx, d.y - 0.05, cz, w, 0.10, l, darkIron);
       b.box(streetEdge, d.y + 0.02, cz, 0.14, 0.04, l - 0.8, d.side > 0 ? cyan : lamp, { g: 1.4 });
-      // Outer parapet wall
       b.box(outerEdge, d.y + 0.48, cz, 0.24, 0.96, l, iron);
       b.box(outerEdge, d.y + 0.98, cz, 0.30, 0.10, l, brass);
     }
@@ -321,7 +459,6 @@
         b.box(cx, sy - 0.08, sz, w, 0.18, Math.abs(dz) + 0.12, iron);
         b.box(cx, sy + 0.02, sz, w - 0.2, 0.03, 0.08, brass);
       }
-      // Side stringer handrails
       for (const sx of [rm.xMin + 0.08, rm.xMax - 0.08]) {
         pipe([sx, rm.y0 + 0.95, rm.z0], [sx, rm.y1 + 0.95, rm.z1], 0.055, brass);
         pipe([sx, rm.y0, rm.z0], [sx, rm.y1, rm.z1], 0.08, darkIron);
@@ -335,18 +472,35 @@
       b.tube([v.x, v.y + 0.08, v.z], [v.x, v.y + 0.24, v.z], v.r * 0.78, v.r * 0.78, cyan, { sides: 14, g: 2.2 });
     }
 
-    return [{ pos: [0, 22, -32], radius: 64, meshes: b.finish(renderer) }];
+    // 6. Rooftop-to-Rooftop Zipline Anchor Pylons & Glowing Catenary Cables!
+    for (const line of ziplines) {
+      for (const end of [line.a, line.b]) {
+        // Steel & brass anchor tower on the roof
+        b.box(end.x, end.roofY + 0.12, end.z, 0.75, 0.24, 0.75, darkIron);
+        b.tube([end.x, end.roofY + 0.2, end.z], [end.x, end.y + 0.25, end.z], 0.14, 0.10, iron, { sides: 10 });
+        b.tube([end.x, end.y - 0.18, end.z], [end.x, end.y + 0.18, end.z], 0.24, 0.24, brass, { sides: 12 });
+        b.box(end.x, end.y + 0.36, end.z, 0.28, 0.22, 0.28, zipCol, { g: 2.8 });
+      }
+      // Segmented catenary cable from A to B
+      const segs = 14;
+      let prev = cablePos(line, 0);
+      for (let i = 1; i <= segs; i++) {
+        const cur = cablePos(line, i / segs);
+        pipe([prev.x, prev.y, prev.z], [cur.x, cur.y, cur.z], 0.055, zipCol, 2.4);
+        prev = cur;
+      }
+    }
+
+    return [{ pos: [0, 23, -24], radius: 85, meshes: b.finish(renderer) }];
   }
 
-  // Animated spinning fan blades & rising steam plumes on rooftop updraft vents
+  // Animated steam vents + sliding energy pulses along every rooftop zipline cable!
   function draw(r, time) {
     const t = time || 0;
     for (const v of vents) {
-      // Spinning fan blades inside the vent
       const a = t * 5.2;
       r.drawTRS('box', [v.x, v.y + 0.28, v.z], a, [v.r * 1.45, 0.06, 0.22], brass, 0);
       r.drawTRS('box', [v.x, v.y + 0.28, v.z], a + Math.PI * 0.5, [v.r * 1.45, 0.06, 0.22], brass, 0);
-      // Rising translucent steam rings
       for (let i = 0; i < 3; i++) {
         const k = ((t * 1.15 + i / 3) % 1);
         const ry = v.y + 0.45 + k * 3.8;
@@ -355,10 +509,20 @@
         r.drawTRS('torus', [v.x, ry, v.z], 0, [sc, 0.14, sc], [0.48, 0.94, 0.96, alpha], 4);
       }
     }
+    // Glowing animated energy beads gliding along each rooftop zipline
+    for (let li = 0; li < ziplines.length; li++) {
+      const line = ziplines[li];
+      for (let i = 0; i < 2; i++) {
+        const u = ((t * 0.36 + li * 0.19 + i * 0.5) % 1);
+        const pos = cablePos(line, u);
+        r.drawTRS('sphere', [pos.x, pos.y, pos.z], 0, [0.22, 0.22, 0.22], [0.72, 1.0, 0.30], 4);
+      }
+    }
   }
 
   V.Rooftops = {
-    decks, ramps, vents,
-    reset, floor, constrain, update, rayHit, prompt, build, draw
+    decks, ramps, vents, ziplines,
+    reset, floor, constrain, update, rayHit, prompt, build, draw,
+    findZipline, useZipline, tickZipline, detachZipline, cablePos
   };
 })(window.CAVisuals);
