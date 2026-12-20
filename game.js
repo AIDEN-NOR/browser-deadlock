@@ -3508,6 +3508,8 @@ class DeadlockGame {
       r.drawShadow(pil.x, pil.z, pil.r * 1.65, 0.48);
     }
 
+    // Opaque architecture must never inherit additive blending from sky lights.
+    r.gl.blendFunc(r.gl.SRC_ALPHA, r.gl.ONE_MINUS_SRC_ALPHA);
     if (this.lod) {
       this.lod.update(r.camPos, r.vpMat);
       this.lod.draw(r);

@@ -47,9 +47,16 @@ test('real elevator allows entering cab at ground, moving inside cab, and animat
 });
 test('rooftop ramps, mid-lane skywalk, steam vents, and ledge mantling',()=>{
   rt.reset();
-  // East ramp interpolates smoothly from 20.0 -> 22.2
-  const rMid=rt.floor(19,-60.8,21.5);
-  assert.ok(rMid>20.5 && rMid<21.8);
+  // Every flight must meet its upper landing without being buried inside it.
+  for(const ramp of rt.ramps){
+    const x=(ramp.xMin+ramp.xMax)/2;
+    const y=(ramp.y0+ramp.y1)/2;
+    assert.ok(Math.abs(rt.floor(x,(ramp.z0+ramp.z1)/2,y)-y)<1e-6);
+    const top=rt.decks.find(d=>x>d.xMin && x<d.xMax && d.y===Math.max(ramp.y0,ramp.y1)
+      && d.zMax>ramp.z0-.01 && d.zMin<ramp.z1+.01);
+    assert.ok(top,ramp.id);
+    assert.equal(ramp.y1>ramp.y0 ? top.zMin : top.zMax,ramp.y1>ramp.y0 ? ramp.z1 : ramp.z0);
+  }
   // Mid-lane skywalk supports player at y=22.2, not street at y=0
   assert.equal(rt.floor(0,-26,0),undefined);
   assert.equal(rt.floor(0,-26,22.2),22.2);

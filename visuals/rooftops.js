@@ -30,11 +30,11 @@
 
   // Wide, solid, gently sloped iron staircases connecting every roof tier!
   const ramps = [
-    { id: 'east_ramp_lift', xMin: 16.0, xMax: 22.0, z0: -62.5, z1: -59.0, y0: 20.0, y1: 22.2 },
-    { id: 'east_ramp_40', xMin: 20.5, xMax: 24.8, z0: -50.2, z1: -45.4, y0: 22.2, y1: 26.4 },
-    { id: 'east_ramp_26', xMin: 15.2, xMax: 19.6, z0: -34.2, z1: -29.8, y0: 26.4, y1: 22.2 },
-    { id: 'west_ramp_26', xMin: -13.6, xMax: -10.2, z0: -29.2, z1: -25.8, y0: 20.0, y1: 22.2 },
-    { id: 'west_ramp_02', xMin: -22.5, xMax: -18.2, z0: -6.2, z1: -2.0, y0: 22.2, y1: 18.0 },
+    { id: 'east_ramp_lift', xMin: 16.0, xMax: 22.0, z0: -62.8, z1: -60.5, y0: 20.0, y1: 22.2 },
+    { id: 'east_ramp_40', xMin: 20.5, xMax: 24.8, z0: -51.7, z1: -46.9, y0: 22.2, y1: 26.4 },
+    { id: 'east_ramp_26', xMin: 15.2, xMax: 19.6, z0: -33.1, z1: -28.7, y0: 26.4, y1: 22.2 },
+    { id: 'west_ramp_26', xMin: -13.6, xMax: -10.2, z0: -31.6, z1: -28.2, y0: 20.0, y1: 22.2 },
+    { id: 'west_ramp_02', xMin: -22.5, xMax: -18.2, z0: -5.2, z1: -1.0, y0: 22.2, y1: 18.0 },
   ];
 
   // Industrial rooftop steam updraft vents (boost players onto higher roofs).
