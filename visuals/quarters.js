@@ -180,15 +180,43 @@
           ball(u+.71*radius*Math.cos(t),.67+rand()*.1,v+.71*radius*Math.sin(t),.13,.12,.13,i%3?accent:lamp,.55);
         }
         if(!c.park && u!==16 && u!==29)continue;
-        const h=3+rand()*1.7;
-        line([u,.5,v],[u+.18,h,v],.23,wood,0,.13);
-        for(let j=0;j<7;j++){
-          const t=j*2.4,x=u+.99*Math.cos(t),z=v+.93*Math.sin(t),y=h+.39*j;
-          line([u+.12,h*.68,v],[x,y,z],.105,wood,0,.04);
-          const col=s<0?[.44+rand()*.37,.12+.17*rand(),.05]:[.04,.24+.19*rand(),.19];
-          ball(x,y,z,1.2+rand()*.48,.86+rand()*.57,1.12+rand()*.5,col,.11);
-          ball(x+.6,y+.37,z+.43,.92,.72,.85,col,.14);
+        // Sculpted multi-tiered 1949 Noir Maple & Jade park trees (no blobby stacked eggs!)
+        const h = 3.2 + rand() * 1.4;
+        const bark = [0.18, 0.10, 0.065];
+        const leanX = (rand() - 0.5) * 0.28, leanZ = (rand() - 0.5) * 0.22;
+        // Flared root buttress + 2-segment organic curved trunk
+        line([u, 0.45, v], [u + leanX * 0.5, h * 0.52, v + leanZ * 0.5], 0.28, bark, 0, 0.19);
+        line([u + leanX * 0.5, h * 0.50, v + leanZ * 0.5], [u + leanX, h, v + leanZ], 0.19, bark, 0, 0.11);
+        // 5 spreading primary boughs with layered flat-crowned foliage pads + warm hanging park lanterns
+        const boughs = 5;
+        for (let j = 0; j < boughs; j++) {
+          const ang = j * (Math.PI * 2 / boughs) + rand() * 0.45;
+          const reach = 1.15 + rand() * 0.55;
+          const bx = u + leanX + Math.cos(ang) * reach;
+          const bz = v + leanZ + Math.sin(ang) * reach;
+          const by = h + 0.35 + (j % 3) * 0.42 + rand() * 0.25;
+          line([u + leanX * 0.85, h * 0.78, v + leanZ * 0.85], [bx, by, bz], 0.095, bark, 0, 0.038);
+          // Secondary twig fork
+          const tx = bx + Math.cos(ang + 0.55) * 0.55, tz = bz + Math.sin(ang + 0.55) * 0.55, ty = by + 0.32;
+          line([bx, by - 0.05, bz], [tx, ty, tz], 0.045, bark, 0, 0.02);
+          // Rich multi-tone foliage pads (wide, layered, organic canopy — not tall spheres!)
+          const leafA = s < 0
+            ? [0.58 + rand() * 0.30, 0.16 + rand() * 0.18, 0.045]  // deep crimson & burnt autumn maple
+            : [0.04, 0.32 + rand() * 0.20, 0.22 + rand() * 0.10];  // rich jade-emerald foliage
+          const leafTip = s < 0
+            ? [0.92, 0.46 + rand() * 0.18, 0.10]                   // warm golden-amber crown tips
+            : [0.14, 0.58, 0.42];                                  // sunlit jade crown tips
+          ball(bx, by + 0.18, bz, 0.92 + rand() * 0.28, 0.34 + rand() * 0.14, 0.88 + rand() * 0.26, leafA, 0.10);
+          ball(tx, ty + 0.14, tz, 0.68 + rand() * 0.22, 0.28 + rand() * 0.10, 0.66 + rand() * 0.20, leafTip, 0.16);
+          // Delicate glowing brass fairy-lantern hanging from every 2nd bough
+          if (j % 2 === 0) {
+            line([bx, by, bz], [bx, by - 0.32, bz], 0.015, gold);
+            ball(bx, by - 0.40, bz, 0.09, 0.13, 0.09, lamp, 2.4);
+          }
         }
+        // Central crowning foliage tier
+        const crownCol = s < 0 ? [0.84, 0.34, 0.08] : [0.08, 0.48, 0.34];
+        ball(u + leanX, h + 1.38, v + leanZ, 1.05, 0.42, 1.02, crownCol, 0.14);
       }
       // A stepped fountain or an astronomical clock occupies the plaza island.
       const x=25.5;

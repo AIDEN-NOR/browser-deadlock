@@ -6,14 +6,13 @@
   'use strict';
 
   // Walkable elevated decks: flat roofs, catwalks, and mid-lane skywalk.
-  // Aligned with game.buildings heights at z = -54 (22.2), -40 (26.4), -26 (22.2), -12 (22.2), +2 (18.0/22.2), +16 (26.4).
+  // Aligned with actual rendered building heights at z = -54, -40, -26, -12, +2, +16.
   const decks = [
     // East rooftop corridor (side = +1)
-    { id: 'east_roof_54', xMin: 13.8, xMax: 26.3, zMin: -60.5, zMax: -47.5, y: 22.2, kind: 'roof', side: 1 },
-    { id: 'east_roof_40', xMin: 13.8, xMax: 25.8, zMin: -46.9, zMax: -33.1, y: 26.4, kind: 'roof', side: 1 },
-    { id: 'east_roof_26', xMin: 13.8, xMax: 25.3, zMin: -32.8, zMax: -19.2, y: 22.2, kind: 'roof', side: 1 },
-    { id: 'east_roof_02', xMin: 13.8, xMax: 25.3, zMin: -4.8,  zMax: 8.8,   y: 22.2, kind: 'roof', side: 1 },
-    { id: 'east_roof_16', xMin: 13.8, xMax: 24.0, zMin: 9.5,   zMax: 22.5,  y: 26.4, kind: 'roof', side: 1 },
+    { id: 'east_roof_54', xMin: 13.8, xMax: 26.3, zMin: -60.5, zMax: -47.5, y: 22.2, kind: 'roof', side: 1, skirt: 2.2 },
+    { id: 'east_roof_40', xMin: 13.8, xMax: 25.8, zMin: -46.9, zMax: -33.1, y: 26.4, kind: 'roof', side: 1, skirt: 2.6 },
+    { id: 'east_roof_26', xMin: 13.8, xMax: 25.3, zMin: -32.8, zMax: -19.2, y: 22.2, kind: 'roof', side: 1, skirt: 2.2 },
+    { id: 'east_roof_16', xMin: 13.8, xMax: 24.0, zMin: 9.5,   zMax: 22.5,  y: 26.4, kind: 'roof', side: 1, skirt: 2.6 },
 
     // Mid-lane Brass Skywalk spanning across the avenue at z = -26, y = 22.2
     { id: 'mid_skywalk', xMin: -14.2, xMax: 14.2, zMin: -27.7, zMax: -24.3, y: 22.2, kind: 'skywalk', side: 0 },
@@ -25,17 +24,17 @@
     { id: 'west_landing_26', xMin: -14.2, xMax: -10.2, zMin: -28.2, zMax: -23.5, y: 22.2, kind: 'catwalk', side: -1 },
     { id: 'west_catwalk_north', xMin: -13.6, xMax: -10.2, zMin: -23.8, zMax: -17.5, y: 22.2, kind: 'catwalk', side: -1 },
     { id: 'west_roof_12_join', xMin: -16.5, xMax: -10.2, zMin: -18.8, zMax: -14.5, y: 22.2, kind: 'catwalk', side: -1 },
-    { id: 'west_roof_12', xMin: -26.0, xMax: -13.8, zMin: -18.8, zMax: -5.2, y: 22.2, kind: 'roof', side: -1 },
-    { id: 'west_roof_02', xMin: -25.2, xMax: -13.8, zMin: -4.8, zMax: 8.8, y: 18.0, kind: 'roof', side: -1 },
+    { id: 'west_roof_12', xMin: -26.0, xMax: -13.8, zMin: -18.8, zMax: -5.2, y: 22.2, kind: 'roof', side: -1, skirt: 1.2 },
+    { id: 'west_roof_02', xMin: -25.2, xMax: -13.8, zMin: -4.8, zMax: 8.8, y: 18.0, kind: 'roof', side: -1, skirt: 1.4 },
   ];
 
-  // Sloped iron stairs/ramps connecting roof tiers smoothly.
+  // Wide, solid, gently sloped iron staircases connecting every roof tier!
   const ramps = [
-    { id: 'east_ramp_lift', xMin: 16.0, xMax: 22.0, z0: -62.2, z1: -59.4, y0: 20.0, y1: 22.2 },
-    { id: 'east_ramp_40', xMin: 22.0, xMax: 25.4, z0: -48.6, z1: -45.4, y0: 22.2, y1: 26.4 },
-    { id: 'east_ramp_26', xMin: 15.2, xMax: 19.2, z0: -33.8, z1: -31.2, y0: 26.4, y1: 22.2 },
-    { id: 'west_ramp_26', xMin: -13.6, xMax: -10.2, z0: -28.8, z1: -26.0, y0: 20.0, y1: 22.2 },
-    { id: 'west_ramp_02', xMin: -22.5, xMax: -18.5, z0: -5.8, z1: -3.2, y0: 22.2, y1: 18.0 },
+    { id: 'east_ramp_lift', xMin: 16.0, xMax: 22.0, z0: -62.5, z1: -59.0, y0: 20.0, y1: 22.2 },
+    { id: 'east_ramp_40', xMin: 20.5, xMax: 24.8, z0: -50.2, z1: -45.4, y0: 22.2, y1: 26.4 },
+    { id: 'east_ramp_26', xMin: 15.2, xMax: 19.6, z0: -34.2, z1: -29.8, y0: 26.4, y1: 22.2 },
+    { id: 'west_ramp_26', xMin: -13.6, xMax: -10.2, z0: -29.2, z1: -25.8, y0: 20.0, y1: 22.2 },
+    { id: 'west_ramp_02', xMin: -22.5, xMax: -18.2, z0: -6.2, z1: -2.0, y0: 22.2, y1: 18.0 },
   ];
 
   // Industrial rooftop steam updraft vents (boost players onto higher roofs).
@@ -85,9 +84,11 @@
   ];
 
   let ventCooldown = 0;
+  let steamTimer = 0;
 
   function reset() {
     ventCooldown = 0;
+    steamTimer = 0;
   }
 
   function cablePos(line, t) {
@@ -294,13 +295,13 @@
     if (ventCooldown > 0) ventCooldown = Math.max(0, ventCooldown - dt);
     if (p._mantleTimer > 0) p._mantleTimer = Math.max(0, p._mantleTimer - dt);
 
-    // 1. Smoothly hug sloped rooftop ramps when walking up or down
-    if (p.y >= 17.0 && (p.vy || 0) <= 0.1) {
+    // 1. Smoothly hug sloped rooftop staircases when walking up or down
+    if (p.y >= 16.5 && (p.vy || 0) <= 0.35) {
       for (const rm of ramps) {
-        if (p.x >= rm.xMin - 0.25 && p.x <= rm.xMax + 0.25 &&
-            p.z >= Math.min(rm.z0, rm.z1) - 0.25 && p.z <= Math.max(rm.z0, rm.z1) + 0.25) {
+        if (p.x >= rm.xMin - 0.35 && p.x <= rm.xMax + 0.35 &&
+            p.z >= Math.min(rm.z0, rm.z1) - 0.35 && p.z <= Math.max(rm.z0, rm.z1) + 0.35) {
           const ry = rampY(rm, p.z);
-          if (Math.abs(p.y - ry) <= 0.72) {
+          if (Math.abs(p.y - ry) <= 1.15) {
             p.y = ry;
             p.vy = 0;
             p._peakY = ry;
@@ -310,7 +311,60 @@
       }
     }
 
-    // 2. Steam Vent Updrafts
+    // 2. Volumetric physical steam plumes rising from rooftop vents (uses soft GPU shader particles!)
+    steamTimer -= dt;
+    if (steamTimer <= 0 && game) {
+      steamTimer = 0.065;
+      const ps = game.atmosphere?.particles;
+      for (const v of vents) {
+        const dist = Math.hypot((p.x || 0) - v.x, (p.z || 0) - v.z);
+        if (dist > 65) continue;
+        if (ps && typeof ps.spawn === 'function') {
+          // Layered colorful noir steam: warm amber-gold core + luminous turquoise-pearl billow
+          for (let k = 0; k < 2; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const rr = Math.random() * v.r * 0.62;
+            const warm = k === 0 && Math.random() < 0.45;
+            const col = warm
+              ? [1.0, 0.74, 0.36]
+              : (Math.random() < 0.6 ? [0.42, 0.94, 0.92] : [0.76, 0.92, 0.98]);
+            ps.spawn(
+              v.x + Math.cos(ang) * rr,
+              v.y + 0.35 + Math.random() * 0.25,
+              v.z + Math.sin(ang) * rr,
+              (Math.random() - 0.5) * 0.85,
+              3.4 + Math.random() * 2.4,
+              (Math.random() - 0.5) * 0.85,
+              1.35 + Math.random() * 0.85,
+              0.55 + Math.random() * 0.25,
+              2.2 + Math.random() * 0.9,
+              col[0], col[1], col[2],
+              warm ? 0.34 : 0.28,
+              0, 0.65
+            );
+          }
+        }
+        // Subtle rising luminous mist sparks for depth & motion readability
+        if (game.particles && Math.random() < 0.45) {
+          const ang = Math.random() * Math.PI * 2;
+          const rr = Math.random() * v.r * 0.55;
+          game.particles.push({
+            x: v.x + Math.cos(ang) * rr,
+            y: v.y + 0.4,
+            z: v.z + Math.sin(ang) * rr,
+            vx: (Math.random() - 0.5) * 0.9,
+            vy: 4.2 + Math.random() * 2.5,
+            vz: (Math.random() - 0.5) * 0.9,
+            color: Math.random() < 0.35 ? [1.0, 0.76, 0.34] : [0.46, 0.98, 0.94],
+            size: 0.08,
+            age: 0,
+            maxAge: 0.65 + Math.random() * 0.35
+          });
+        }
+      }
+    }
+
+    // 3. Steam Vent Updrafts
     if (ventCooldown <= 0 && p.y >= 16.5) {
       for (const v of vents) {
         if (Math.hypot(p.x - v.x, p.z - v.z) <= v.r && Math.abs(p.y - v.y) <= 0.75) {
@@ -434,34 +488,49 @@
       }
     }
 
-    // 3. Rooftop Deck Trim & Parapet Corner Lanterns on walkable building roofs
+    // 3. Solid Rooftop Terrace Decks & Parapet Corner Lanterns on walkable building roofs
     for (const d of decks) {
       if (d.kind !== 'roof') continue;
       const cx = (d.xMin + d.xMax) * 0.5, cz = (d.zMin + d.zMax) * 0.5;
       const w = d.xMax - d.xMin, l = d.zMax - d.zMin;
       const streetEdge = d.side > 0 ? d.xMin + 0.18 : d.xMax - 0.18;
       const outerEdge = d.side > 0 ? d.xMax - 0.18 : d.xMin + 0.18;
-      b.box(cx, d.y - 0.05, cz, w, 0.10, l, darkIron);
-      b.box(streetEdge, d.y + 0.02, cz, 0.14, 0.04, l - 0.8, d.side > 0 ? cyan : lamp, { g: 1.4 });
+      // Solid architectural roof plinth underneath so the deck never floats over shorter industrial buildings
+      const sk = d.skirt || 0.6;
+      b.box(cx, d.y - sk * 0.5, cz, w, sk, l, [0.11, 0.13, 0.17]);
+      b.box(cx, d.y - 0.04, cz, w - 0.1, 0.08, l - 0.1, darkIron);
+      b.box(streetEdge, d.y + 0.03, cz, 0.16, 0.05, l - 0.6, d.side > 0 ? cyan : lamp, { g: 1.6 });
       b.box(outerEdge, d.y + 0.48, cz, 0.24, 0.96, l, iron);
       b.box(outerEdge, d.y + 0.98, cz, 0.30, 0.10, l, brass);
     }
 
-    // 4. Stepped Iron Ramps / Stairs connecting roof tiers
+    // 4. Solid, brightly lit Industrial Iron Staircases connecting roof tiers
     for (const rm of ramps) {
       const cx = (rm.xMin + rm.xMax) * 0.5, w = rm.xMax - rm.xMin;
-      const steps = 8;
+      const steps = 12;
       const dz = (rm.z1 - rm.z0) / steps;
       const dy = (rm.y1 - rm.y0) / steps;
+      const lowY = Math.min(rm.y0, rm.y1);
       for (let i = 0; i < steps; i++) {
         const sz = rm.z0 + (i + 0.5) * dz;
         const sy = rm.y0 + (i + 0.5) * dy;
-        b.box(cx, sy - 0.08, sz, w, 0.18, Math.abs(dz) + 0.12, iron);
-        b.box(cx, sy + 0.02, sz, w - 0.2, 0.03, 0.08, brass);
+        // Solid step tread + riser body down to lower level so the staircase looks grounded & unmistakable
+        const stepH = Math.max(0.28, sy - lowY + 0.25);
+        b.box(cx, sy - stepH * 0.5, sz, w, stepH, Math.abs(dz) + 0.14, iron);
+        // Glowing warm brass stair-nosing strip on every step for instant visual readability
+        b.box(cx, sy + 0.025, sz, w - 0.18, 0.04, 0.10, lamp, { g: 1.2 });
       }
+      // Solid side stringers, handrails & posts
       for (const sx of [rm.xMin + 0.08, rm.xMax - 0.08]) {
-        pipe([sx, rm.y0 + 0.95, rm.z0], [sx, rm.y1 + 0.95, rm.z1], 0.055, brass);
-        pipe([sx, rm.y0, rm.z0], [sx, rm.y1, rm.z1], 0.08, darkIron);
+        pipe([sx, rm.y0 + 1.02, rm.z0], [sx, rm.y1 + 1.02, rm.z1], 0.07, brass);
+        pipe([sx, rm.y0 + 0.52, rm.z0], [sx, rm.y1 + 0.52, rm.z1], 0.045, iron);
+        pipe([sx, rm.y0 - 0.05, rm.z0], [sx, rm.y1 - 0.05, rm.z1], 0.12, darkIron);
+        for (let k = 0; k <= 3; k++) {
+          const f = k / 3;
+          const pz = rm.z0 + (rm.z1 - rm.z0) * f;
+          const py = rm.y0 + (rm.y1 - rm.y0) * f;
+          b.box(sx, py + 0.50, pz, 0.09, 1.02, 0.09, iron);
+        }
       }
     }
 
@@ -494,20 +563,17 @@
     return [{ pos: [0, 23, -24], radius: 120, cullable: false, meshes: b.finish(renderer) }];
   }
 
-  // Animated steam vents + sliding energy pulses along every rooftop zipline cable!
+  // Animated turbine fan blades + sliding energy pulses along every rooftop zipline cable!
+  // (No more torus rings — real volumetric steam plumes are emitted into AtmosphereParticleSystem in update()!)
   function draw(r, time) {
     const t = time || 0;
     for (const v of vents) {
-      const a = t * 5.2;
-      r.drawTRS('box', [v.x, v.y + 0.28, v.z], a, [v.r * 1.45, 0.06, 0.22], brass, 0);
-      r.drawTRS('box', [v.x, v.y + 0.28, v.z], a + Math.PI * 0.5, [v.r * 1.45, 0.06, 0.22], brass, 0);
-      for (let i = 0; i < 3; i++) {
-        const k = ((t * 1.15 + i / 3) % 1);
-        const ry = v.y + 0.45 + k * 3.8;
-        const sc = v.r * (0.55 + k * 0.5);
-        const alpha = (1 - k) * 0.42;
-        r.drawTRS('torus', [v.x, ry, v.z], 0, [sc, 0.14, sc], [0.48, 0.94, 0.96, alpha], 4);
-      }
+      const a = t * 5.6;
+      r.drawTRS('box', [v.x, v.y + 0.28, v.z], a, [v.r * 1.48, 0.06, 0.24], brass, 0);
+      r.drawTRS('box', [v.x, v.y + 0.28, v.z], a + Math.PI * 0.5, [v.r * 1.48, 0.06, 0.24], brass, 0);
+      // Warm-cyan turbine core glow inside the vent grate
+      const glow = 0.72 + 0.28 * Math.sin(t * 4.5);
+      r.drawTRS('box', [v.x, v.y + 0.16, v.z], a * 0.3, [v.r * 0.65, 0.08, v.r * 0.65], [0.38 * glow, 0.95 * glow, 0.94 * glow], 4);
     }
     // Glowing animated energy beads gliding along each rooftop zipline
     for (let li = 0; li < ziplines.length; li++) {
