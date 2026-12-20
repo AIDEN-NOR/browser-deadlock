@@ -2402,7 +2402,8 @@ class DeadlockGame {
       if (this.keys['KeyA']) { mx -= rx; mz -= rz; }
       const l = Math.hypot(mx, mz);
       const marchBoost = this.storms.some(st => st.kind === 'maestro_march' && Math.hypot(p.x - st.x, p.z - st.z) <= st.radius) ? 1.25 : 1.0;
-      const speed = (p.moveSpeed * marchBoost * (1 - .20*this.road.wading(p))) / Math.max(1, l);
+      const pace = this.keys.AltLeft || this.keys.AltRight ? Math.min(2.4,p.moveSpeed) : p.moveSpeed;
+      const speed = (pace * marchBoost * (1 - .20*this.road.wading(p))) / Math.max(1, l);
       // Maestro accelerates into a stride, brakes firmly and carries momentum in air.
       let response = p.y > 0 ? 6 : 24;
       if (this.selectedHeroId === 'maestro_noir') {

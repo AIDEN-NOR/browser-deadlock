@@ -391,10 +391,13 @@
       }
     }
 
-    async loadFromArrayBuffer(heroId, arrayBuffer, targetHeight = 1.92) {
+    async loadFromArrayBuffer(heroId, arrayBuffer, targetHeight = 1.92, nearFor = null) {
       if (!this.available || !window.CursedAppleGLTF) return false;
-      this._disposeHero(heroId);
+      if (!nearFor) this._disposeHero(heroId);
       const asset = await window.CursedAppleGLTF.parseGLB(arrayBuffer, targetHeight);
+      if (nearFor && (this.heroes[heroId] !== nearFor || !asset.skin ||
+          asset.skin.joints.length !== nearFor.asset.skin.joints.length ||
+          asset.skin.joints.some((j,i)=>asset.nodes[j].name !== nearFor.asset.nodes[nearFor.asset.skin.joints[i]].name))) return false;
       const gl = this.gl;
       const gpuPrims = [];
       let triangleCount = 0;
@@ -558,6 +561,11 @@
         });
       }
 
+      if (nearFor) {
+        nearFor.nearPrims = gpuPrims;
+        nearFor.nearTriangles = triangleCount;
+        return true;
+      }
       const animator = new window.CursedAppleGLTF.SkeletonAnimator(asset);
       const locomotion = (typeof window.CAVisuals !== 'undefined' && window.CAVisuals.LocomotionController)
         ? new window.CAVisuals.LocomotionController(heroId) : null;
@@ -760,6 +768,7 @@
         };
         const w = actionPose ? 0.5 : 1;
         const offs = entry.locomotion.update(dt, locoIn);
+        window.HeroMotion?.apply(entry.locomotion,offs,locoIn,game.road?.wading?.(p)||0,dt);
         // Upper-body layer: aim/head/hit/weapon/cloth add on top of locomotion offsets.
         if (entry.upperBody) {
           const relYaw = (() => { let d = (p.yaw || 0) - yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); return d; })();
@@ -1143,7 +1152,18 @@
       }
 
       const a = this.a;
-      for (const gp of entry.gpuPrims) {
+      const close = window.HeroMotion?.near(entry,renderer.camPos,x,y,z,game.time);
+      const cfg = HERO_GLB_PATHS[heroId];
+      if (close && cfg && !entry.nearRequested && entry.asset.skin) {
+        entry.nearRequested = true;
+        fetch(cfg.path.split('.glb')[0]+'.near.glb?v=112')
+          .then(res=>res.ok ? res.arrayBuffer() : null)
+          .then(buf=>buf && this.loadFromArrayBuffer(heroId,buf,cfg.height,entry))
+          .catch(err=>console.warn('Hero detail unavailable',err));
+      }
+      const high = close && entry.nearPrims;
+      entry.drawTriangles = high ? entry.nearTriangles : entry.triangleCount;
+      for (const gp of high || entry.gpuPrims) {
         gl.uniform1i(u.uSkinned, gp.skinned ? 1 : 0);
         gl.uniform4fv(u.uBaseColor, gp.baseColor);
         gl.uniform3fv(u.uEmissive, gp.emissive);
@@ -1454,7 +1474,7 @@
       const e = this.heroes[heroId];
       if (!e || !e.gpuPrims) return;
       const gl = this.gl;
-      for (const gp of e.gpuPrims) {
+      for (const gp of e.gpuPrims.concat(e.nearPrims || [])) {
         [gp.vboPos, gp.vboNorm, gp.vboUv, gp.vboJoints, gp.vboWeights, gp.ibo].forEach(b => b && gl.deleteBuffer(b));
         if (gp.ownsTex && gp.tex) gl.deleteTexture(gp.tex);
       }

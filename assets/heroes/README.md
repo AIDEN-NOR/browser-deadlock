@@ -15,3 +15,17 @@
 Модель определяется героем. Запускайте игру через HTTP. При недоступности файла используется процедурная модель.
 
 Исходники для иконок крипов хранятся отдельно в `assets/creeps/`: `sentinel.glb` из model-1.7z и `marshal.glb` из model2.7z. Они не входят в список героев.
+
+### Close meshes and motion data
+
+Run Blender in background mode from this directory's repository root with
+`blender -b --python-exit-code 1 -P scripts/maestro.py` (also sulfur, cobb, ren).
+The .near.glb files share the standard models' skeleton or Ren's part names.
+Hold Alt/Option with WASD to walk. Normal movement runs.
+
+Hip and knee tracks are adapted from [CMU 07_01 and 09_01](https://github.com/una-dinosauria/cmu-mocap/tree/master/data),
+BVH conversion by Bruce Hahne. See [usage and attribution](https://github.com/una-dinosauria/cmu-mocap/blob/master/READMEFIRST.txt).
+The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.
+Regenerate with `python3 scripts/capture.py DIR` using the two BVH files in DIR.
+Strafing, water clearance, turns, jumps and combat use game-authored layers.

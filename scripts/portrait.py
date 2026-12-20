@@ -15,13 +15,13 @@ def portrait(sulfur, ringstack, oval, pipe):
                   (33,116,143),(51,118,141),(77,116,135),(106,107,117),
                   (131,85,91),(145,56,66),(153,22,30)]:
         row=[]
-        for i in range(52):
-            a=2*pi*i/52
+        for i in range(88):
+            a=2*pi*i/88
             x=w*cos(a)*(jaw if h < -90 else 1)
             f=-sin(a)
             def bump(u,v,s,t):
                 return exp(-((abs(x)-u)/s)**2-((h-v)/t)**2)
-            sculpt=(10*bump(60,-22,35,20)-9*bump(48,1,29,13)
+            sculpt=(-2*bump(41,10,20,4)+3*bump(64,-28,24,16)-2*bump(37,-67,6,9)+10*bump(60,-22,35,20)-9*bump(48,1,29,13)
                     +6*bump(45,22,38,12)-6*bump(75,-64,21,24)
                     +18*bump(0,-11,15,34)+(21 if sulfur else 25)*bump(0,-36,16,12)
                     +12*bump(14,-42,11,8)+5*bump(0,-72,32,12)

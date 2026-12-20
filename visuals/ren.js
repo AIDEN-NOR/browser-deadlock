@@ -4,8 +4,8 @@
   const ID='ren', PI=Math.PI, {sin,cos}=Math;
   const models=new WeakMap();
   const locos=new WeakMap();
-  async function load(r) {
-    const response=await fetch('assets/heroes/ren.glb?v=102');
+  async function load(r,detail=false) {
+    const response=await fetch(detail?'assets/heroes/ren.near.glb?v=112':'assets/heroes/ren.glb?v=102');
     if(!response.ok) throw Error(response.statusText);
     const asset=await window.CursedAppleGLTF.parseGLB(await response.arrayBuffer());
     const parts={};
@@ -30,8 +30,14 @@
       models.set(main,null);
       load(main).then(m=>models.set(main,m)).catch(e=>console.warn('Ren GLB',e));
     }
-    const parts=models.get(main);
-    if(!parts)return false;
+    const base=models.get(main);
+    if(!base)return false;
+    const close=window.HeroMotion?.near(base,main.camPos,x,y,z,g.time);
+    if(close && !base.requested){
+      base.requested=true;
+      load(main,true).then(m=>base.detail=m).catch(e=>console.warn('Ren detail',e));
+    }
+    const parts=(close && base.detail)||base;
     const p=g.player,t=g.time, zip=p.onZipline, slide=p.slideTimer>0;
     const dt=Math.max(0,Math.min(.08,t-(p.renTime??t)));
     p.renTime=t;
@@ -43,6 +49,7 @@
     const floor=g.interiors?.getGroundHeight(x,z,y) ?? 0;
     const airAmt=zip||slide?0:Math.min(1,Math.max(Math.abs(p.vy)/4,(y-floor)*4));
     const L0=L.update(dt,{speed,run,zip,slide,air:zip?0:airAmt,vy:p.vy,yaw,dirSign});
+    const pivot=window.HeroMotion?.pivotStep(L,yaw,dt,!zip&&!slide&&!airAmt&&speed<.6)||0;
     const dir=L0.dir, cycle=L0.phase;
     const action=p.renAction, u=action?Math.min(1,Math.max(0,(t-action.time)/action.life)):1;
     const weight=sin(PI*u), spin=action?.key==='R'?2*PI*u*u*(3-2*u):0;
@@ -76,11 +83,24 @@
     joint('helm',chest,0,1.6,0,bow*.2-.14*run+.026*cos(t*2),-.78*twist-.33*salute);
     for(const s of [-1,1]){
       const L=s<0?'R':'L', step=sin(cycle)*s*run;
-      const turnLift=s>0?L0.turnLiftL:L0.turnLiftR;
-      const bend=zip ? 0.85+s*.34:slide ? 0.38
+      const turnLift=(s>0?L0.turnLiftL:L0.turnLiftR)+.17*Math.max(0,s*pivot);
+      let bend=zip ? 0.85+s*.34:slide ? 0.38
         :air*(.71+s*.31)+run*(.31+.82*Math.max(0,s*cos(cycle)*dir))+.14*weight
         +L0.landBend*(s*cos(cycle)*dir>0?1.15:0.85);
-      const thigh=zip?-.42:slide?-1.27:-.28*air-.67*step*(1-.65*Math.abs(strafe))-.49*bend-turnLift*1.4;
+      let thigh=zip?-.42:slide?-1.27:-.28*air-.67*step*(1-.65*Math.abs(strafe))-.49*bend-turnLift*1.4;
+      bend+=.32*Math.max(0,s*pivot);
+      if(window.HeroMotion && air && !p.onLadder){
+        thigh+=air*window.HeroMotion.flight(p.vy,s>0?0:1);
+        bend+=air*window.HeroMotion.flight(p.vy,2);
+      }
+      if(window.HeroMotion && run && !air && !p.onLadder && !p.dashTimer){
+        const foot=L0.capture ||= [0,0];
+        window.HeroMotion.leg(foot,cycle+(s<0?PI:0),speed,
+          Math.sqrt(Math.max(0,1-strafe*strafe)),g.road?.wading?.(p)||0);
+        const w=.74*Math.min(1,run*2.35)*(1-L0.landK)*(1-weight);
+        thigh+=w*(foot[0]*(.52+.48*run)-thigh);
+        bend+=w*(foot[1]*(.52+.48*run)-bend);
+      }
       const hip=joint('hip'+L,root,s*.133,.993,0,thigh,-.2*s*stance,.045*s+.142*s*stance+step*strafe*.49);
       const knee=joint('knee'+L,hip,s*.133,.508,0,bend);
       const push=Math.max(0,-sin(cycle)*s)**4*run*(1-air)*(1-Math.abs(strafe));

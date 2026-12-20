@@ -35,6 +35,7 @@ def face(ids,m):
     fs.append(ids);ms.append(m)
 def shell(x,y,z,levels,m,n=16):
     k=len(vs)
+    n=round(n*2.35)
     for h,w,d in levels:
         for i in range(n):
             a=2*pi*i/n
@@ -48,6 +49,7 @@ def shell(x,y,z,levels,m,n=16):
 def band(x,y,z,w,d,h,m,n=16):
     shell(x,y,z,[(-h*.5,w*.94,d*.94),(-h*.36,w,d),(h*.36,w,d),(h*.5,w*.94,d*.94)],m,n)
 def rod(a,c,r,m,end=None,n=8):
+    n*=2
     k=len(vs);a=Vector(a);c=Vector(c);w=(c-a).normalized();u=w.orthogonal().normalized();v=w.cross(u)
     for p,radius in [(a,r),(c,r if end is None else end)]:
         for i in range(n):
@@ -184,7 +186,7 @@ for s,L in [(-1,'R'),(1,'L')]:
             seam([(s*.046,.772+j*.071,a*.197),(s*.116,.742+j*.072,a*.21),(s*(.22-.016*j),.806+j*.066,a*.181)],.012,0)
     finish('hip'+L)
     start()
-    shell(x,0,0,[(.11,.062,.066),(.255,.071,.074),(.397,.098,.103),(.519,.08,.08)],0)
+    shell(x,0,0,[(.11,.062,.066),(.255,.071,.074),(.397,.098,.103),(.43,.088,.097),(.475,.097,.104),(.511,.093,.104),(.544,.075,.078)],0)
     for j in range(3):band(x,.184+j*.105,0,.075+j*.014,.084+j*.012,.029,1)
     for a in [-1,1]:
         path=[(x,.114,.079),(x+a*.074,.218,.042),(x+a*.083,.455,.079),(x,.422,.112)]
@@ -201,7 +203,7 @@ for s,L in [(-1,'R'),(1,'L')]:
     finish('foot'+L)
     x=s*.303
     start()
-    shell(x,0,0,[(1.097,.068,.071),(1.205,.09,.091),(1.416,.119,.132),(1.51,.112,.127),(1.566,.08,.086)],4)
+    shell(x,0,0,[(1.097,.068,.071),(1.16,.093,.091),(1.205,.09,.091),(1.229,.101,.099),(1.248,.092,.096),(1.286,.106,.114),(1.416,.119,.132),(1.51,.112,.127),(1.566,.08,.086)],4)
     finish('arm'+L)
     start()
     for j in range(4):
@@ -230,7 +232,9 @@ for s,L in [(-1,'R'),(1,'L')]:
         z=.042-j*.026
         tip=.781+(.006,0,.002,.013)[j]
         rod((x+s*.035,.835,z),(x+s*.046,tip,z),.014,6,.012)
-        rod((x+s*.046,tip,z),(x-.016*s,tip+.006,z),.013,0,.01)
+        rod((x+s*.046,tip,z),(x+s*.012,tip-.008,z),.013,0,.011)
+        rod((x+s*.012,tip-.008,z),(x-.016*s,tip+.006,z),.011,0,.009)
+        shell(x+s*.046,tip,z,[(-.012,.006,.006),(0,.014,.014),(.012,.006,.006)],6,8)
     finish('grip'+L)
     start()
     # Broad woven pennants, uneven hems and a contrasting edge yarn.
@@ -266,4 +270,4 @@ for obj in b.context.scene.objects:
         bake(obj.data)
 if os.getenv('REN_BLEND'):
     b.ops.wm.save_as_mainfile(filepath=os.path.abspath(os.environ['REN_BLEND']))
-b.ops.export_scene.gltf(filepath=os.path.abspath('assets/heroes/ren.glb'),export_format='GLB',export_yup=True,export_attributes=True)
+b.ops.export_scene.gltf(filepath=os.path.abspath('assets/heroes/ren.near.glb'),export_format='GLB',export_yup=True,export_attributes=True)

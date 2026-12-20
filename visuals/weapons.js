@@ -71,12 +71,12 @@
   const C = {
     // Noir — blued octagonal barrel, brass inlaid scrolls and fluted drum.
     revolver_brass(b) {
-      const brass={m:MAT.brass,sides:10}, steel={m:MAT.metal,sides:12};
+      const brass={m:MAT.brass,sides:20}, steel={m:MAT.metal,sides:24};
       const blue=[.105,.115,.18], ivory=[.87,.75,.49], walnut=[.25,.085,.043];
       const stroke=(a,c,r=.002)=>b.tube(a,c,r,r,BR,{m:MAT.brass,sides:5,noCaps:true});
       b.box(0,-.013,.028,.058,.094,.164,blue,steel);
       b.box(0,.044,.094,.047,.021,.173,BR,brass);
-      b.tube([0,0,.118],[0,0,.415],.034,.024,blue,{m:MAT.metal,sides:8});
+      b.tube([0,0,.118],[0,0,.415],.034,.024,blue,{m:MAT.metal,sides:16});
       b.tube([0,-.032,.128],[0,-.032,.31],.014,.011,GM,steel);
       b.box(0,.03,.256,.013,.017,.278,BR,brass);
       b.box(0,.045,.381,.01,.023,.023,blue,steel);
@@ -106,7 +106,7 @@
         b.ball(.031*s,0,.266,.004,.009,.009,ivory,{seg:6,m:MAT.brass});
         b.ball(.029*s,-.104,-.041,.006,.02,.02,BR,{seg:7,m:MAT.brass});
       }
-      b.tube([0,-.034,-.01],[0,-.164,-.066],.036,.042,walnut,{sides:10,m:MAT.leather});
+      b.tube([0,-.034,-.01],[0,-.164,-.066],.036,.042,walnut,{sides:20,m:MAT.leather});
       b.tube([0,-.159,-.065],[0,-.173,-.07],.044,.04,BR,brass);
       b.tube([0,.021,-.021],[0,.068,-.064],.011,.008,GM,steel);
       b.tube([0,-.033,.036],[0,-.073,.024],.006,.004,BR,brass);
@@ -118,19 +118,19 @@
     // Sister Sulfur — hypodermic rifle: long glass serum barrel + foregrip (two-handed)
     revolver_hypo(b) {
       b.box(0, 0.0, 0.05, 0.05, 0.08, 0.18, [0.7, 0.68, 0.6], { m: MAT.metal }); // receiver
-      b.tube([0, 0.0, 0.14], [0, 0.0, 0.62], 0.030, 0.026, [0.45, 0.9, 0.85], { sides: 10, g: 0.35, m: MAT.glass }); // glass barrel +Z
+      b.tube([0, 0.0, 0.14], [0, 0.0, 0.62], 0.030, 0.026, [0.45, 0.9, 0.85], { sides:20, g: 0.35, m: MAT.glass }); // glass barrel +Z
       b.tube([0, 0.0, 0.16], [0, 0.0, 0.58], 0.016, 0.016, [0.2, 1.5, 0.85], { sides: 6, g: 0.95 }); // serum core
-      b.tube([0, 0.0, 0.62], [0, 0.0, 0.78], 0.010, 0.004, [0.9,0.9,0.95], { sides: 4, m: MAT.metal }); // needle
+      b.tube([0, 0.0, 0.62], [0, 0.0, 0.78], 0.010, 0.004, [0.9,0.9,0.95], { sides: 12, m: MAT.metal }); // needle
       b.box(0, -0.02, 0.26, 0.08, 0.03, 0.14, [0.85,0.84,0.8], { m: MAT.metal }); // foregrip rail (support point)
-      b.tube([0, -0.04, 0.26], [0, -0.08, 0.26], 0.026, 0.026, [0.88,0.85,0.74], { sides: 8, m: MAT.leather }); // vertical foregrip
+      b.tube([0, -0.04, 0.26], [0, -0.08, 0.26], 0.026, 0.026, [0.88,0.85,0.74], { sides:16, m: MAT.leather }); // vertical foregrip
       b.box(0, -0.10, -0.03, 0.04, 0.11, 0.06, [0.88,0.85,0.74], { rot: [0.5,0,0], m: MAT.leather }); // pistol grip
-      b.tube([0, 0.02, 0.10], [0, 0.02, 0.22], 0.035, 0.03, BR, { sides: 8, m: MAT.brass }); // brass band
+      b.tube([0, 0.02, 0.10], [0, 0.02, 0.22], 0.035, 0.03, BR, { sides:16, m: MAT.brass }); // brass band
       b.ball(0, 0.0, 0.78, 0.018, 0.018, 0.02, [0.6,1.6,0.7], { seg: 4, g: 0.7 }); // needle tip glow
     },
     // Cobb — heavy rusted sea-anchor / hooked harpoon-axe for close-quarters melee combat
     revolver_harpoon(b) {
       const patina = [.09,.39,.39], edge = [.47,.68,.69], glow = [.16,1.4,1.35];
-      const iron = { sides: 10, m: MAT.metal };
+      const iron = { sides:20, m: MAT.metal };
       b.tube([0,0,-.31],[0,0,.76],.041,.055,GM,iron);
       b.ring(0,0,-.37,.078,.021,BR,'x',{segs:16,sides:6,m:MAT.brass});
       const stock = y => [.8*y,.6*y,.23];
@@ -152,14 +152,14 @@
     // Allied marshal creep — brass carbine with glowing teal sight-lantern (barrel along +Z)
     carbine_ally(b) {
       b.box(0, 0.0, 0.08, 0.06, 0.08, 0.28, [0.55, 0.4, 0.16], { m: MAT.brass });
-      b.tube([0, 0.02, 0.20], [0, 0.02, 0.74], 0.026, 0.022, GM, { sides: 8, m: MAT.metal });
+      b.tube([0, 0.02, 0.20], [0, 0.02, 0.74], 0.026, 0.022, GM, { sides:16, m: MAT.metal });
       b.box(0, -0.04, -0.06, 0.05, 0.09, 0.22, [0.2, 0.12, 0.07], { rot: [0.18, 0, 0], m: MAT.wood });
       b.ball(0, 0.08, 0.20, 0.03, 0.03, 0.04, [0.3, 1.4, 1.25], { seg: 5, g: 0.95 });
       b.ring(0, 0.02, 0.50, 0.03, 0.008, BR, 'z', { segs: 8, sides: 4, m: MAT.brass });
     },
     carbine_warden(b) {
       b.box(0,0,.06,.085,.102,.34,[.23,.12,.1],{m:MAT.wood});
-      b.tube([0,.02,.17],[0,.02,.68],.043,.028,GM,{sides:10,m:MAT.metal});
+      b.tube([0,.02,.17],[0,.02,.68],.043,.028,GM,{sides:20,m:MAT.metal});
       for (const z of [.24,.32,.4]) b.ring(0,.02,z,.045,.009,BR,'z',{segs:10,sides:4,m:MAT.brass});
       b.ball(0,.081,.19,.023,.023,.036,[1.6,.15,.06],{seg:6,g:.9});
     },
@@ -167,7 +167,7 @@
     rifle_sniper(b) {
       b.box(0, 0.0, 0.08, 0.05, 0.07, 0.30, [0.06, 0.05, 0.07], { m: MAT.metal });
       b.tube([0, 0.02, 0.22], [0, 0.02, 1.04], 0.022, 0.017, [0.08, 0.07, 0.09], { sides: 6, m: MAT.metal });
-      b.tube([0, 0.08, 0.16], [0, 0.08, 0.48], 0.028, 0.028, [0.1, 0.09, 0.11], { sides: 8, m: MAT.metal });
+      b.tube([0, 0.08, 0.16], [0, 0.08, 0.48], 0.028, 0.028, [0.1, 0.09, 0.11], { sides:16, m: MAT.metal });
       b.ball(0, 0.08, 0.49, 0.028, 0.028, 0.015, [1.9, 0.2, 0.15], { seg: 6, g: 0.95 });
       b.box(0, -0.04, -0.08, 0.045, 0.09, 0.24, [0.1, 0.05, 0.05], { rot: [0.18, 0, 0], m: MAT.wood });
     },

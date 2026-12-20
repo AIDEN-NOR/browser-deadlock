@@ -15,6 +15,7 @@ doc=json.loads(raw[20:end])
 old=raw[end+8:]
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
+from sculpt import trouser, sleeve as folded_sleeve
 from articulation import extend, glove
 hand_scale=0.92
 inverse_binds=extend(doc,old,hand_scale)
@@ -51,17 +52,18 @@ def ringstack(rows,m):
             face([a[i-1],a[i],c[i],c[i-1]],m)
     face(rows[-1],m)
 def suit(rows,m,n=20):
+    n=round(n*1.5)
     ringstack([[(x+w*cos(2*pi*i/n),y,z-d*sin(2*pi*i/n)) for i in range(n)] for x,y,z,w,d in rows],m)
 def folded_leg(rows,side):
-    rings=[]
-    for x,y,z,w,d in rows:
-        tilt=.018*side if .57<y<.65 else 0
-        rings.append([(x+w*cos(a),y+tilt*cos(a),z-d*sin(a)) for a in (i*pi/8 for i in range(16))])
-    ringstack(rings,2)
+    ringstack(trouser(rows,side),2)
 def oval(x,y,z,w,h,d,m,n=12):
-    suit([(x,y+h*sin(t),z,w*cos(t),d*cos(t)) for t in (-1.38,-.81,-.32,.32,.81,1.38)],m,n)
+    suit([(x,y+h*sin(t),z,w*cos(t),d*cos(t)) for t in [pi*(i-4)/9 for i in range(9)]],m,n)
 def pipe(a,b,r,m,end=None,n=7):
     a=Vector(a);b=Vector(b);w=(b-a).normalized();u=w.orthogonal().normalized();v=w.cross(u)
+    if r>.05 and (b-a).length>.18 and n>=14 and m in (0,2):
+        ringstack(folded_sleeve(a,b,r,end or r,u,v),m)
+        return
+    n=round(n*1.45)
     profile=[(a,r),(b,end if end is not None else r)]
     if n>=12 and r>.035 and profile[1][1]>.032:
         tip=profile[1][1]
@@ -268,6 +270,6 @@ def pack():
     header+=b' '*(-len(header)%4)
     out=struct.pack('<4sIII4s',b'glTF',2,28+len(header)+len(data),len(header),b'JSON')+header
     out+=struct.pack('<I4s',len(data),b'BIN\0')+data
-    path.write_bytes(out)
+    path.with_suffix('.near.glb').write_bytes(out)
     print(len(mesh.loop_triangles),len(out))
 pack()

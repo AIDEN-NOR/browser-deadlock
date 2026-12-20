@@ -70,7 +70,15 @@
         const dur = inp.reloadDuration || 1.25;
         const prog = clamp(1 - rt / dur, 0, 1); // 0 start -> 1 end
         // stage weights: tilt(.0-.25) grab(.25-.55) insert(.55-.85) rack(.85-1)
-        const tilt = Math.sin(clamp(prog/0.25,0,1)*PI*0.5);
+        const tilt = Math.sin(clamp(prog/0.25,0,1)*PI*0.5)*Math.sin(clamp((1-prog)/.15,0,1)*PI*.5);
+        // Reach to belt, place cartridge, then return to the weapon.
+        const reach = Math.sin(clamp((prog-.18)/.45,0,1)*PI)**2*this.reloadBlend;
+        const inward = this.heroId==='sister_sulfur' ? .19 : .31;
+        o.Clavicle_L[1] += inward*reach;
+        o.ArmL[2] -= .26*reach;
+        o.Forearm_L[1] += .35*reach;
+        o.Hand_R[2] += inward*tilt*this.reloadBlend;
+        o.Chest[1] -= .12*reach;
         const insert = prog>0.55 && prog<0.85 ? Math.sin((prog-0.55)/0.3*PI) : 0;
         const rack = prog>0.85 ? Math.sin((prog-0.85)/0.15*PI) : 0;
         const rb = this.reloadBlend;
