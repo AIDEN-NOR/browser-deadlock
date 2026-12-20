@@ -52,7 +52,7 @@
       this.playBtn = el('button', 'm-cta', 'ИГРАТЬ');
       this.playBtn.id = 'playBtn';
       this.rail.appendChild(this.playBtn);
-      const tabs = [['heroes','ГЕРОИ'],['districts','РАЙОНЫ'],['controls','УПРАВЛЕНИЕ'],['settings','НАСТРОЙКИ']];
+      const tabs = [['heroes','ГЕРОИ'],['controls','УПРАВЛЕНИЕ'],['settings','НАСТРОЙКИ']];
       this.tabBtns = {};
       for (const [id,label] of tabs) {
         const b = el('div', 'm-tab', label);
@@ -69,11 +69,9 @@
       this.roster = el('div', 'm-roster');
       root.appendChild(this.roster);
 
-      // Generic views (districts / controls / settings)
-      this.viewDistricts = el('div', 'm-view');
+      // Generic views (controls / settings)
       this.viewControls = el('div', 'm-view');
       this.viewSettings = el('div', 'm-view');
-      root.appendChild(this.viewDistricts);
       root.appendChild(this.viewControls);
       root.appendChild(this.viewSettings);
 
@@ -103,7 +101,6 @@
         this.cardEls[h.id] = c; this.roster.appendChild(c);
       }
       this._renderInspector();
-      this._renderDistricts();
     }
 
     _renderInspector() {
@@ -144,20 +141,6 @@
       return `<div class="m-stat">${label}<div class="bar"><i style="width:${Math.round(frac*100)}%"></i></div></div>`;
     }
 
-    _renderDistricts() {
-      const lore = this.lore, game = this.game;
-      const ds = lore.districts || [];
-      this.viewDistricts.innerHTML = `<div class="m-view-h">РАЙОНЫ · ВЫБОР АРЕНЫ</div><div class="m-cards"></div>`;
-      const wrap = this.viewDistricts.querySelector('.m-cards');
-      this.districtEls = {};
-      for (const d of ds) {
-        const c = el('div', 'm-dcard' + (game.selectedDistrictId === d.id ? ' selected' : ''));
-        c.innerHTML = `<div class="dn">${d.name}</div><div class="dd">${d.description || ''}</div>`;
-        c.onclick = () => this.selectDistrict(d.id);
-        this.districtEls[d.id] = c; wrap.appendChild(c);
-      }
-    }
-
     _buildControlsView() {
       const rows = [
         ['WASD', 'Движение'],
@@ -183,7 +166,7 @@
       this.viewSettings.innerHTML = `<div class="m-view-h">НАСТРОЙКИ</div>
         <div class="m-setrow"><label>Чувствительность мыши</label><div style="display:flex;align-items:center;gap:12px"><input id="mAim" type="range" min="0.3" max="2.5" step="0.1" value="1"><span class="val" id="mAimVal">1.0</span></div></div>
         <div class="m-setrow"><label>Погода</label><select id="mWeather">
-          <option value="district">По району</option><option value="cycle">Смена погоды</option>
+          <option value="district">По умолчанию</option><option value="cycle">Смена погоды</option>
           <option value="clear">Ясно</option><option value="light_rain">Мелкий дождь</option>
           <option value="rain">Дождь</option><option value="heavy_rain">Ливень</option>
           <option value="storm">Гроза</option><option value="fog">Туман</option><option value="wind">Ветер</option>
@@ -236,12 +219,12 @@
 
     // ---------- state transitions ----------
     setTab(id) {
+      if (!Object.hasOwn(this.tabBtns,id)) id='heroes';
       this.tab = id;
       for (const k in this.tabBtns) this.tabBtns[k].classList.toggle('active', k === id);
       const heroTab = id === 'heroes';
       this.inspector.style.display = heroTab ? '' : 'none';
       this.roster.style.display = heroTab ? '' : 'none';
-      this.viewDistricts.classList.toggle('active', id === 'districts');
       this.viewControls.classList.toggle('active', id === 'controls');
       this.viewSettings.classList.toggle('active', id === 'settings');
       if (id === 'settings') this._applySettings();
@@ -257,13 +240,6 @@
       this._renderInspector();
       this._updateDistrictBadge();
       g.visuals?.menuFlourish?.();
-    }
-
-    selectDistrict(id) {
-      const g = this.game;
-      g.setDistrict(id);
-      for (const k in this.districtEls) this.districtEls[k].classList.toggle('selected', k === id);
-      this._updateDistrictBadge();
     }
 
     previewAbility(key) {

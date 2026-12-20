@@ -286,30 +286,7 @@
       tall: ['ОТЕЛЬ', 'ЛОМБАРД', 'JAZZ', 'КАФЕ', 'ТАБАК', 'БАР', 'ДУШИ', 'ЗАЛОГ'],
       awn: [[0.62, 0.12, 0.12], [0.92, 0.86, 0.7]],
     },
-    jazz_abyss: {
-      landmark: 'jazz', lit: 0.62, seed: 23, archW: [0.28, 0.34, 0.04, 0.34], sky: [0.11, 0.06, 0.15], ground: [0.04, 0.02, 0.05], litFrac: 0.5,
-      marquee: 'BLUE SAX', marqueeCol: [0.35, 0.65, 1.0], ads: ['ДЖАЗ ДО РАССВЕТА', 'ДОЛГИ СПИСЫВАЕМ НОЧЬЮ'],
-      tall: ['SAXOPHONE', 'VELVET', 'BLUES', 'КЛУБ', 'НОЧЬ', 'BAR', 'ДЖАЗ', 'ОТЕЛЬ'],
-      awn: [[0.35, 0.12, 0.5], [0.95, 0.55, 0.2]],
-    },
-    ash_heartland: {
-      landmark: 'ash', lit: 0.4, seed: 37, archW: [0.3, 0.0, 0.62, 0.08], sky: [0.1, 0.085, 0.09], ground: [0.032, 0.03, 0.03], litFrac: 0.36,
-      marquee: 'СВЕЧНОЙ ЗАВОД', marqueeCol: [1.0, 0.55, 0.2], ads: ['ВОСК И СОЛЬ', 'СВЕТ — ЭТО ДОЛГ'],
-      tall: ['ВОСК', 'ЗАВОД', 'ЛАВКА', 'ПЕПЕЛ', 'СВЕЧИ', 'ХЛЕБ', 'ДУШИ', 'ОТЕЛЬ'],
-      awn: [[0.5, 0.3, 0.12], [0.85, 0.78, 0.6]],
-    },
-    fools_gate: {
-      landmark: 'gate', lit: 0.45, seed: 41, archW: [0.3, 0.1, 0.42, 0.18], sky: [0.05, 0.1, 0.13], ground: [0.01, 0.04, 0.06], litFrac: 0.4,
-      marquee: 'ПИРС 1609', marqueeCol: [0.4, 1.0, 0.9], ads: ['ВЕЧНЫЙ ФОНАРЬ', 'НЕ ГАСИ ОГОНЬ'],
-      tall: ['ПИРС', 'ПОРТ', 'ТАМОЖНЯ', 'РЫБА', 'ОТЕЛЬ', 'БАР', 'ДУШИ', 'ЗАЛОГ'],
-      awn: [[0.1, 0.35, 0.4], [0.9, 0.85, 0.7]],
-    },
-    glass_sidewalk: {
-      landmark: 'glass', lit: 0.58, seed: 53, archW: [0.1, 0.6, 0.1, 0.2], sky: [0.07, 0.085, 0.16], ground: [0.025, 0.03, 0.06], litFrac: 0.55,
-      marquee: 'БАНК ПАМЯТИ', marqueeCol: [0.7, 0.8, 1.0], ads: ['ПАМЯТЬ ПОД ЗАЛОГ', 'ПРОЦЕНТЫ ПО ДУШЕ'],
-      tall: ['БАНК', 'ВАЛЮТА', 'РЕЕСТР', 'ТРАСТ', 'ОТЕЛЬ', 'БАР', 'ДУШИ', 'ЗАЛОГ'],
-      awn: [[0.15, 0.2, 0.4], [0.85, 0.85, 0.9]],
-    },
+
   };
 
   // ---------------------------------------------------------------- Skyline + landmarks
@@ -476,103 +453,6 @@
         }
       }
       ctx.gear(-58, 54, 112, 15, 0.12); ctx.gear(-37, 40, 112, 8, -0.23);
-    } else if (id === 'jazz') {
-      b.box(0, 20, 132, 78, 40, 12, [0.1, 0.06, 0.13], { m: V.MAT.stone });
-      b.box(0, 11, 125, 34, 1.4, 7, [0.35, 0.1, 0.12], { m: V.MAT.brass });
-      for (let x = -16; x <= 16; x += 1.1) for (const [y, zz] of [[10.2, 121.7], [11.8, 121.7]]) b.ball(x, y, zz, 0.2, 0.2, 0.2, [1.7, 1.2, 0.5], { seg: 4, g: 1.95 });
-      for (let k = 0; k < 4; k++) b.box(-30 + k * 20, 28, 125.8, 12, 6, 0.3, [1.3, 0.35 + rnd() * 0.4, 0.8], { g: 1.6 });
-      // neon saxophone sign
-      const sax = [[0, 0], [0.5, -6], [1.5, -11], [4, -15], [8, -16.5], [12, -14.5], [14, -9], [14.5, -3], [15.5, 3], [19, 8], [23, 8.5], [25, 5]];
-      const pts = sax.map(p => [46 - p[0] * 1.1, 70 + p[1] * 1.1, 114]);
-      b.poly(pts, 0.34, [1.8, 0.7, 1.1], { sides: 5, g: 1.9 });
-      b.poly(pts.map(p => [p[0], p[1], p[2] + 0.5]), 0.12, [1.8, 1.7, 1.5], { sides: 4, g: 1.9 });
-      for (let k = 2; k < 8; k++) b.ball(pts[k][0] - 1.2, pts[k][1], 113.4, 0.45, 0.45, 0.45, [1.7, 1.3, 0.5], { seg: 5, g: 1.95 });
-      b.ring(pts[11][0], pts[11][1] - 1, 113.6, 3.2, 0.3, [1.8, 0.7, 1.1], 'z', { segs: 18, g: 1.9 });
-      ctx.sign({ pos: [0, 24, 124.4], scale: [26, 6.5, 0.4], rect: SignAtlas.wideRect(6), tint: [0.12, 0.1, 0.16, 1] });
-      ctx.sign({ pos: [-38, 38, 124.4], scale: [14, 3.5, 0.4], rect: SignAtlas.wideRect(7), tint: [0.2, 0.05, 0.05, 1] });
-      dyn.push((r, t) => {
-        for (let k = 0; k < 3; k++) {
-          const a = Math.sin(t * 0.6 + k * 2.1) * 0.5, bx = -30 + k * 30;
-          r.gl.depthMask(false); r.gl.disable(r.gl.CULL_FACE); r.gl.blendFunc(r.gl.SRC_ALPHA, r.gl.ONE);
-          r.drawTRS('cone', [bx + Math.sin(a) * 34, 34, 118 + (k - 1) * 4], 0, [18, 70, 18], [0.6, 0.55, 0.95, 0.09], 6, 0, PI - a);
-          r.gl.blendFunc(r.gl.SRC_ALPHA, r.gl.ONE_MINUS_SRC_ALPHA); r.gl.enable(r.gl.CULL_FACE); r.gl.depthMask(true);
-        }
-      });
-    } else if (id === 'ash') {
-      b.box(0, 14, 132, 84, 28, 24, [0.14, 0.09, 0.08], { m: V.MAT.stone });
-      for (let x = -38; x <= 38; x += 6) for (let row = 0; row < 3; row++) b.box(x, 8 + row * 7, 119.8, 3.6, 1.3, 0.4, [1.7, 0.6 + row * 0.12, 0.2], { g: 1.9 });
-      for (let k = 0; k < 6; k++) { const x = -36 + k * 14.4; b.box(x, 29, 132, 12, 4, 24, [0.12, 0.08, 0.08], { m: V.MAT.stone, rot: [0, 0, 0.06] }); }
-      [-26, -9, 9, 26].forEach((x, i) => {
-        const hh = 64 + (i % 2) * 8;
-        b.tube([x, 24, 136], [x, hh, 136], 3.6, 2.6, [0.22, 0.12, 0.1], { sides: 10, m: V.MAT.stone });
-        for (let y = 30; y < hh; y += 9) b.tube([x, y, 136], [x, y + 1.2, 136], 3.4, 3.4, [0.34, 0.3, 0.28], { sides: 10 });
-        b.ball(x, hh + 1, 136, 0.9, 0.9, 0.9, [1.7, 0.2, 0.15], { seg: 5, g: 1.95 });
-        ctx.smoke.push([x, hh, 136]);
-      });
-      // giant candle
-      b.tube([-54, 0, 96], [-54, 50, 96], 5.6, 5.2, [0.92, 0.86, 0.68], { sides: 14, m: V.MAT.wax });
-      for (let k = 0; k < 9; k++) { const a = k * 0.7; b.tube([-54 + Math.cos(a) * 5.3, 50, 96 + Math.sin(a) * 5.3], [-54 + Math.cos(a) * 5.45, 50 - 4 - (k % 3) * 3, 96 + Math.sin(a) * 5.45], 0.55, 0.45, [0.95, 0.9, 0.74], { sides: 5, m: V.MAT.wax }); }
-      b.tube([-54, 50, 96], [-54, 52, 96], 0.15, 0.1, DARK, { sides: 4 });
-      ctx.flame = [-54, 52.4, 96];
-      ctx.sign({ pos: [0, 40, 119.6], scale: [30, 7, 0.4], rect: SignAtlas.wideRect(6), tint: [0.14, 0.07, 0.05, 1] });
-    } else if (id === 'gate') {
-      for (const sx of [-1, 1]) {
-        b.tube([sx * 17, 0, 116], [sx * 17, 36, 116], 3.7, 3.1, [0.3, 0.27, 0.3], { sides: 14, m: V.MAT.stone });
-        for (let y = 5; y < 34; y += 6) b.tube([sx * 17, y, 116], [sx * 17, y + 1, 116], 4.0, 4.0, [0.42, 0.38, 0.38], { sides: 14, m: V.MAT.stone });
-        b.box(sx * 17, 36.8, 116, 8.5, 1.8, 8.5, [0.36, 0.32, 0.34], { m: V.MAT.stone });
-        b.box(sx * 17, 40.5, 116, 4.6, 6, 4.6, [1.7, 1.0, 0.36], { g: 1.9 });
-        b.tube([sx * 17, 43.5, 116], [sx * 17, 47.5, 116], 3.0, 0.1, [0.2, 0.16, 0.14], { sides: 4, m: V.MAT.brass });
-      }
-      b.box(0, 40, 116, 44, 6, 8, [0.34, 0.3, 0.33], { m: V.MAT.stone });
-      b.box(0, 44.4, 116, 48, 2.4, 9.4, [0.4, 0.36, 0.38], { m: V.MAT.stone });
-      for (let k = -2; k <= 2; k++) {
-        b.tube([k * 7, 37, 111.6], [k * 7, 33.5, 111.6], 0.1, 0.1, [0.2, 0.17, 0.15], { sides: 3 });
-        b.box(k * 7, 32.2, 111.6, 1.6, 2.6, 1.6, [1.8, 1.05, 0.38], { g: 1.95 });
-        b.box(k * 7, 33.8, 111.6, 2.0, 0.4, 2.0, [0.15, 0.12, 0.1], { m: V.MAT.brass });
-      }
-      ctx.sign({ pos: [0, 40, 111.8], scale: [18, 4.4, 0.4], rect: SignAtlas.wideRect(6), tint: [0.08, 0.14, 0.15, 1] });
-      for (const sx of [-1, 1]) {                            // harbour cranes
-        const cx = sx * 62;
-        for (const lx of [-3, 3]) b.tube([cx + lx, 0, 142], [cx + lx * 0.3, 46, 142], 0.5, 0.35, [0.2, 0.17, 0.15], { sides: 5, m: V.MAT.metal });
-        b.tube([cx, 46, 142], [cx - sx * 30, 40, 142], 0.45, 0.3, [0.2, 0.17, 0.15], { sides: 5, m: V.MAT.metal });
-        b.tube([cx, 46, 142], [cx + sx * 12, 40, 142], 0.3, 0.3, [0.2, 0.17, 0.15], { sides: 5 });
-        b.ball(cx - sx * 30, 39, 142, 0.7, 0.7, 0.7, [1.7, 0.2, 0.15], { seg: 5, g: 1.95 });
-      }
-      b.box(-8, 2.2, 168, 62, 4.4, 14, [0.04, 0.05, 0.08], { m: V.MAT.dull });   // ship hull
-      [-26, -8, 10].forEach(x => { b.tube([x, 4, 168], [x, 44, 168], 0.7, 0.25, [0.07, 0.06, 0.07], { sides: 5 }); b.box(x, 34, 168, 14, 7, 0.2, [0.55, 0.5, 0.42], { m: V.MAT.cloth }); });
-      for (let x = -34; x < 20; x += 4) b.box(x, 3.4, 160.9, 1.2, 1.0, 0.2, [1.5, 0.9, 0.35], { g: 1.9 });
-      // lighthouse with a rotating beam
-      b.tube([70, 0, 104], [70, 52, 104], 5.6, 3.4, [0.7, 0.68, 0.66], { sides: 12, m: V.MAT.stone });
-      for (let y = 8; y < 48; y += 16) b.tube([70, y, 104], [70, y + 7, 104], 5.2 - y * 0.04, 4.8 - y * 0.04, [0.6, 0.1, 0.1], { sides: 12 });
-      b.box(70, 55, 104, 5, 5, 5, [1.9, 1.7, 1.1], { g: 1.95 });
-      b.tube([70, 57.5, 104], [70, 61, 104], 3.4, 0.2, [0.3, 0.1, 0.1], { sides: 8 });
-      dyn.push((r, t) => {
-        const a = t * 0.7;
-        r.gl.depthMask(false); r.gl.disable(r.gl.CULL_FACE); r.gl.blendFunc(r.gl.SRC_ALPHA, r.gl.ONE);
-        for (const s of [0, PI]) r.drawTRS('cone', [70 + Math.cos(a + s) * 40, 55, 104 + Math.sin(a + s) * 40], -(a + s), [9, 80, 9], [1.0, 0.95, 0.7, 0.12], 6, 0, PI / 2);
-        r.gl.blendFunc(r.gl.SRC_ALPHA, r.gl.ONE_MINUS_SRC_ALPHA); r.gl.enable(r.gl.CULL_FACE); r.gl.depthMask(true);
-      });
-    } else if (id === 'glass') {
-      const towers = [[-48, 116, 15, 82], [-70, 138, 17, 104], [-30, 160, 14, 120], [50, 120, 16, 96], [72, 142, 18, 112], [32, 166, 14, 130]];
-      towers.forEach(([x, z, w, h], i) => {
-        b.box(x, h / 2, z, w, h, w, [0.06, 0.09, 0.17], { m: V.MAT.glass });
-        for (let y = 4; y < h; y += 4.6) {
-          const k = 0.7 + rnd() * 0.8;
-          winQuad(b, 'z', -1, x - w / 2 + 0.6, x + w / 2 - 0.6, y, y + 2.4, z - w / 2 - 0.06, [0.38 * k, 0.62 * k, 1.1 * k], 1.0 + (rnd() > 0.7 ? 0.9 : 0));
-          winQuad(b, 'x', -Math.sign(x), z - w / 2 + 0.6, z + w / 2 - 0.6, y, y + 2.4, x - Math.sign(x) * (w / 2 + 0.06), [0.3 * k, 0.5 * k, 0.95 * k], 1.0);
-        }
-        b.box(x, h + 1, z, w * 0.7, 2, w * 0.7, [0.2, 0.22, 0.3], { m: V.MAT.metal });
-        b.tube([x, h + 2, z], [x, h + 14 + (i % 3) * 5, z], 0.5, 0.05, [0.4, 0.45, 0.6], { sides: 4, m: V.MAT.metal });
-        b.ball(x, h + 14.5 + (i % 3) * 5, z, 0.6, 0.6, 0.6, [1.7, 0.2, 0.15], { seg: 5, g: 1.95 });
-      });
-      // round bank-vault gate
-      b.ring(0, 20, 120, 17, 1.8, [0.34, 0.33, 0.37], 'z', { segs: 30, sides: 8, m: V.MAT.metal });
-      b.ring(0, 20, 119.6, 13.5, 0.7, [1.5, 1.05, 0.4], 'z', { segs: 30, sides: 5, g: 1.8 });
-      b.ball(0, 20, 119, 11.5, 11.5, 0.8, [0.03, 0.03, 0.06], { seg: 14 });
-      for (let k = 0; k < 12; k++) { const a = (k / 12) * PI * 2; b.box(Math.cos(a) * 17, 20 + Math.sin(a) * 17, 118.4, 1.6, 1.6, 1.4, BRASS, { m: V.MAT.brass, rot: [0, 0, a] }); }
-      for (let k = 0; k < 6; k++) { const a = (k / 6) * PI; b.tube([Math.cos(a) * 10.5, 20 + Math.sin(a) * 10.5, 118.6], [-Math.cos(a) * 10.5, 20 - Math.sin(a) * 10.5, 118.6], 0.5, 0.5, [0.4, 0.38, 0.42], { sides: 6, m: V.MAT.metal }); }
-      b.ball(0, 20, 118.2, 3, 3, 1.4, BRASS, { seg: 10, m: V.MAT.brass });
-      ctx.sign({ pos: [0, 44, 119.5], scale: [24, 6, 0.4], rect: SignAtlas.wideRect(6), tint: [0.08, 0.1, 0.16, 1] });
     }
   }
 
@@ -582,7 +462,7 @@
       this.game = game; this.r = game.renderer; this.ready = false;
       this.atlas = new SignAtlas();
       this.recs = []; this.chunks = []; this.backdrop = []; this.dyn = []; this.signs = [];
-      this.gears = []; this.smoke = []; this._sigKey = ''; this.districtId = null;
+      this.gears = []; this._sigKey = ''; this.districtId = null;
       this.chars = V.Characters ? new V.Characters(this.r) : null;
     }
 
@@ -592,7 +472,7 @@
       this.chunks.forEach(c => (c.meshes || []).forEach(del));
       this.backdrop.forEach(del);
       this.gears.forEach(g => del(g.mesh));
-      this.recs = []; this.chunks = []; this.backdrop = []; this.dyn = []; this.signs = []; this.gears = []; this.smoke = [];
+      this.recs = []; this.chunks = []; this.backdrop = []; this.dyn = []; this.signs = []; this.gears = [];
     }
 
     setDistrict(dist) {
@@ -633,7 +513,7 @@
       const sb = new MeshBatch();
       skyline(sb, rnd, cfg);
       const ctx = {
-        id, dyn: this.dyn, smoke: this.smoke, flame: null,
+        id, dyn: this.dyn,
         mk: fn => { const b = new MeshBatch(); fn(b); return b.finish(r)[0]; },
         sign: s => this.signs.push(Object.assign({ z: s.pos[2] }, s)),
         gear: (x, y, z, R, speed) => {
@@ -649,7 +529,6 @@
       };
       landmark(sb, rnd, cfg, ctx);
       this.backdrop = sb.finish(r);
-      this.flame = ctx.flame;
       // buildings' own signs
       this.recs.forEach(rec => { (rec.signs || []).forEach(s => this.signs.push(s)); });
       this.signs.sort((a, b) => a.z - b.z);
@@ -679,15 +558,9 @@
 
     drawBackdrop(r) {
       if (!this.ready) return;
-      const g = this.cfg.ground, gate = this.cfg.landmark === 'gate';
-      r.drawTRS('box', [r.camPos[0], -0.62, r.camPos[2]], 0, [900, 0.5, 900], g, gate ? 7 : 0);
+      const g = this.cfg.ground;
+      r.drawTRS('box', [r.camPos[0], -0.62, r.camPos[2]], 0, [900, 0.5, 900], g, 0);
       this.backdrop.forEach(m => r.drawBatchMesh(m, null, null));
-      if (gate) {   // moon glitter on the harbour water
-        const t = this.game.time;
-        r.gl.depthMask(false);
-        for (let k = 0; k < 9; k++) r.drawTRS('box', [-28 + Math.sin(t * 0.8 + k) * 4 + k * 0.6, -0.3, 120 + k * 9], 0, [2.6 - k * 0.2, 0.01, 1.6], [1.0, 0.9, 0.62, 0.3], 4);
-        r.gl.depthMask(true);
-      }
     }
 
     drawDynamic(r) {
@@ -724,19 +597,7 @@
         const k = 0.9 + 0.1 * Math.sin(t * 3 + ns.z);
         r.drawTRS('box', [ns.side * 9.6, 0.03, ns.z - 3], 0, [3.4, 0.004, 9], [ns.col[0] * 0.5 * k, ns.col[1] * 0.5 * k, ns.col[2] * 0.5 * k, 0.13], 4);
       }
-      // smoke plumes (ash district) and candle flame
-      for (const s of this.smoke) {
-        for (let k = 0; k < 6; k++) {
-          const ph = (t * 0.1 + k / 6 + s[0] * 0.01) % 1;
-          r.drawTRS('sphere', [s[0] + Math.sin(ph * 6 + k) * 2 + ph * 6, s[1] + ph * 34, s[2] + Math.cos(ph * 5 + k) * 1.5], 0, [4 + ph * 12, 4 + ph * 11, 4 + ph * 12], [0.17, 0.15, 0.16, 0.3 * (1 - ph)], 4);
-        }
-      }
       gl.depthMask(true);
-      if (this.flame) {
-        const f = 1 + 0.12 * Math.sin(t * 17) + 0.08 * Math.sin(t * 29), p = this.flame;
-        r.drawTRS('sphere', [p[0], p[1] + 2.4, p[2]], 0, [2.6 * f, 5.6 * f, 2.6 * f], [1.6, 0.62, 0.15, 0.95], 4);
-        r.drawTRS('sphere', [p[0], p[1] + 1.8, p[2]], 0, [1.2, 3.1 * f, 1.2], [1.8, 1.6, 1.0, 1.0], 4);
-      }
       for (const fn of this.dyn) fn(r, t);
     }
 

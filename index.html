@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DEADLOCK В БРАУЗЕРЕ — Чистый WebGL + JS (ЭЙДЕН НОР)</title>
   <link rel="stylesheet" href="styles.css?v=6" />
-  <link rel="stylesheet" href="menu.css?v=6" />
+  <link rel="stylesheet" href="menu.css?v=113" />
 </head>
 <body>
   <div id="app">
@@ -35,7 +35,7 @@
       <label>Чувствительность мыши <input id="aim" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
       <label>Погода
         <select id="weather">
-          <option value="district">По району</option>
+          <option value="district">По умолчанию</option>
           <option value="cycle">Смена погоды</option>
           <option value="clear">Ясно</option>
           <option value="light_rain">Мелкий дождь</option>
@@ -59,7 +59,7 @@
       <button class="playBtn">Вернуться</button>
     </form>
   </dialog>
-  <script src="lore_data.js?v=90"></script>
+  <script src="lore_data.js?v=113"></script>
   <script src="audio.js?v=86"></script>
   <script src="visuals/lighting/lighting-quality.js?v=1"></script>
   <script src="visuals/lighting/dynamic-shadows.js?v=2"></script>
@@ -82,7 +82,7 @@
   <script src="visuals/destructible-glass.js?v=9"></script>
   <script src="visuals/interiors.js?v=104"></script>
   <script src="visuals/cover-system.js"></script>
-  <script src="visuals/environment.js?v=98"></script>
+  <script src="visuals/environment.js?v=113"></script>
   <script src="visuals/sky/night-sky.js?v=1"></script>
   <script src="visuals/avenue-meshes.js"></script>
   <script src="visuals/avenue.js"></script>
@@ -133,7 +133,7 @@
   <script src="visuals/atmosphere/god-rays.js"></script>
   <script src="visuals/atmosphere/temporal-filter.js"></script>
   <script src="visuals/atmosphere/weather.js"></script>
-  <script src="visuals/atmosphere/atmosphere-manager.js"></script>
+  <script src="visuals/atmosphere/atmosphere-manager.js?v=113"></script>
   <script src="ai/targets.js"></script>
   <script src="visuals/road-damage.js?v=105"></script>
   <script src="progression.js?v=90"></script>
@@ -161,9 +161,9 @@
   <script src="visuals/combat-world/combat-world.js"></script>
   <script src="visuals/ren-locomotion.js?v=106"></script>
   <script src="visuals/ren.js?v=112"></script>
-  <script src="game.js?v=112"></script>
+  <script src="game.js?v=113"></script>
   <script src="director.js"></script>
-  <script src="menu.js?v=90"></script>
+  <script src="menu.js?v=113"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const isRenderMode = Boolean(window.FORCE_RENDER_MODE) || params.get('render') === '1';

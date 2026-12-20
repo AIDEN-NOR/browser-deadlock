@@ -79,12 +79,6 @@
   padding-right:8px}
 .m-view.active{display:block}
 .m-view-h{font-size:22px;font-weight:900;letter-spacing:3px;color:var(--gold-hi);margin-bottom:14px}
-.m-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
-.m-dcard{border:1px solid var(--line);border-radius:6px;padding:16px;background:var(--panel);cursor:pointer;transition:.15s}
-.m-dcard:hover{border-color:var(--gold)}
-.m-dcard.selected{border-color:var(--gold);box-shadow:0 0 18px rgba(232,185,91,.25)}
-.m-dcard .dn{font-size:18px;font-weight:900;color:#fff3cf}
-.m-dcard .dd{font-size:12px;line-height:1.55;color:#c3b79f;margin-top:8px}
 
 /* keycap grid */
 .m-keygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}

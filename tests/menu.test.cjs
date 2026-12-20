@@ -59,7 +59,7 @@ test('menuMode=true keeps match combat/creep timers idle while cosmetic time adv
   assert.equal(g.matchTime, matchTime0, 'matchTime not advanced by menu');
 });
 
-test('menu mode allows hero and district switching without throwing', () => {
+test('menu allows hero changes and resolves legacy maps to Brass Bridge', () => {
   const g = match();
   g.menuMode = true;
   for (const h of ['maestro_noir','sister_sulfur','cobb_the_drowning']) {
@@ -69,9 +69,11 @@ test('menu mode allows hero and district switching without throwing', () => {
     const cam = g.getCameraPose();
     assert.ok(cam.eye.every(Number.isFinite));
   }
+  assert.equal(g.lore.districts.length,1);
   for (const d of ['brass_bridge','jazz_abyss','ash_heartland','fools_gate','glass_sidewalk']) {
     g.setDistrict(d);
-    assert.equal(g.selectedDistrictId, d);
+    assert.equal(g.selectedDistrictId, 'brass_bridge');
+    assert.equal(g.getDistrictData().id, 'brass_bridge');
     g.menuUpdate(1/60);
   }
 });

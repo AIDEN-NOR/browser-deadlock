@@ -27,7 +27,7 @@ class DeadlockGame {
 
     this.lore = window.CURSED_APPLE_LORE || null;
     this.selectedHeroId = this.lore ? this.lore.heroes[0].id : 'maestro_noir';
-    this.selectedDistrictId = this.lore ? this.lore.districts[0].id : 'brass_bridge';
+    this.selectedDistrictId = 'brass_bridge';
 
     this.shopCatalog = this.lore ? this.lore.shopCatalog : [
       // Weapon (Orange)
@@ -205,7 +205,7 @@ class DeadlockGame {
 
   getDistrictData() {
     if (!this.lore) return null;
-    return this.lore.districts.find(d => d.id === this.selectedDistrictId) || this.lore.districts[0];
+    return this.lore.districts[0];
   }
 
   setHero(heroId) {
@@ -213,8 +213,9 @@ class DeadlockGame {
     this.resetMatch();
   }
 
-  setDistrict(districtId) {
-    this.selectedDistrictId = districtId;
+  setDistrict() {
+    // Older launchers can still request a retired district.
+    this.selectedDistrictId = 'brass_bridge';
     this.applyDistrictAtmosphere();
     this.resetMatch();
   }

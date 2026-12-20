@@ -695,9 +695,9 @@ test('Brass Bridge flood follows the street grade and preserves independent blas
   road.impact(0,0,2,1,[1,.5,.1]);
   assert.ok(road.height(0,0)<-.2);
   assert.equal(road.bed(0,0),-1);
-  g.setDistrict(g.lore.districts[1].id);
-  assert.equal(g.road.bed(0,0),0);
-  assert.equal(g.road.wading({x:0,z:0,y:-1}),0);
+  g.setDistrict('jazz_abyss');
+  assert.equal(g.road.bed(0,0),-1);
+  assert.equal(g.road.wading({x:0,z:0,y:-1}),1);
 });
 
 test('Walking across the basin slows at waist depth and recovers on either bank',()=>{
