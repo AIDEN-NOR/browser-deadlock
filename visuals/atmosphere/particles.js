@@ -288,17 +288,50 @@
 
         ${window.AtmosphereSoftParticles ? window.AtmosphereSoftParticles.GLSL_SOFT_PARTICLES : ''}
 
+        // Lightweight 2D procedural FBM for realistic billowy volumetric steam/smoke clouds (WebGL 1 safe)
+        float _h21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+        float _vnoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = _h21(i);
+          float b = _h21(i + vec2(1.0, 0.0));
+          float c = _h21(i + vec2(0.0, 1.0));
+          float d = _h21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+        float _steamFbm(vec2 p) {
+          float v = 0.0;
+          v += 0.56 * _vnoise(p);
+          v += 0.30 * _vnoise(p * 2.13 + vec2(3.7, 1.9));
+          v += 0.14 * _vnoise(p * 4.27 + vec2(7.1, 5.3));
+          return v;
+        }
+
         void main() {
           vec2 p = vUv * 2.0 - 1.0;
           float r2 = dot(p, p);
           float mask = 0.0;
+          float cloudShade = 1.0;
 
           if (vShape < 0.5) {
-            // Shape 0: Soft cloud / fog / steam / smoke puff
+            // Shape 0: Realistic billowy volumetric steam / smoke / mist cloud (no circular edges!)
             if (r2 >= 1.0) discard;
             float r = sqrt(r2);
-            float soft = (1.0 - r);
-            mask = soft * soft * (0.78 + 0.22 * sin(p.x * 4.2 + p.y * 3.7));
+            // Stable per-puff noise offset derived from world position so puffs never look identical
+            vec2 seed = fract(vWorldPos.xz * 0.073 + vec2(vWorldPos.y * 0.041)) * 11.0;
+            float n = _steamFbm(p * 2.35 + seed);
+            float nDetail = _vnoise(p * 5.2 - seed * 0.7);
+            // Warp radius with FBM so silhouette dissolves into organic wispy tendrils well before r=1
+            float edge = smoothstep(0.92, 0.16, r + (0.52 - n) * 0.58);
+            float wisps = smoothstep(0.24, 0.78, n * 0.75 + nDetail * 0.25);
+            mask = edge * edge * mix(0.45, 1.15, wisps);
+            // Subtle 3D volumetric shading: slightly brighter upper rim, cooler denser base
+            cloudShade = 0.76 + 0.34 * clamp(p.y * 0.5 + 0.5, 0.0, 1.0) * (0.65 + 0.35 * n);
           } else if (vShape < 1.5) {
             // Shape 1: Glowing HDR orb / dust mote / ember / spark
             if (r2 >= 1.0) discard;
@@ -324,6 +357,11 @@
           }
 
           float alpha = vCol.a * mask;
+          float dist = length(uCamPos - vWorldPos);
+          // Smooth near-camera fade for steam/fog clouds so no puff ever slaps a giant circle onto the lens!
+          if (vShape < 0.5) {
+            alpha *= smoothstep(1.8, 5.4, dist);
+          }
           if (alpha < 0.004) discard;
 
           // Soft Particles: smooth intersection fade & occlusion against WEBGL_depth_texture
@@ -335,13 +373,12 @@
             alpha *= depthFade;
           }
 
-          vec3 col = vCol.rgb;
+          vec3 col = vCol.rgb * cloudShade;
           // Illuminate smoke / steam / fog particles by nearby dynamic point lights
           if (!uAdditive && vShape < 0.5) {
             col += col * computeSmokePointLighting(vWorldPos, uLightPos, uLightCol);
           }
 
-          float dist = length(uCamPos - vWorldPos);
           float fogFactor = clamp(exp(-dist * uFogDensity), 0.0, 1.0);
           if (uAdditive) {
             col *= fogFactor;

@@ -78,12 +78,41 @@
   }
   function animate(r,time){
     for(const c of blocks){
-      if(Math.abs(r.camPos[2]-c.z)>18 || c.side*r.camPos[0]<-2)continue;
+      if(Math.abs(r.camPos[2]-c.z)>26 || c.side*r.camPos[0]<-4)continue;
       if(c.park){
-        for(let i=0;i<12;i++){
-          const a=i*Math.PI/6,k=(time*1.14+i*.37)%1;
-          const p=[c.side*(25.5+1.4*k*Math.cos(a)),2.31+1.35*k-3*k*k,c.z+1.4*k*Math.sin(a)];
-          r.drawTRS('sphere',p,0,[.048,.09,.048],[.64,1.4,1.7,.88],4);
+        // Realistic tiered fountain water arcs: fine translucent ballistic droplets + basin ripples + mist
+        for(let i=0;i<10;i++){
+          const a=i*(Math.PI*2/10);
+          // Upper finial jets arcing into middle bowl (3 staggered droplets per stream)
+          for(let d=0;d<3;d++){
+            const k=(time*1.35 + i*0.17 + d/3)%1;
+            const rad=0.14 + 0.62*k;
+            const py=2.48 + 0.55*k - 1.38*k*k;
+            const sz=0.032 + 0.014*(1-k);
+            r.drawTRS('sphere',[c.side*(25.5+rad*Math.cos(a)),py,c.z+rad*Math.sin(a)],0,[sz,sz*1.85,sz],[0.78,0.92,0.98,0.62*(1-0.3*k)],4);
+          }
+          // Middle bowl spill-over streams cascading into the lower stone basin
+          for(let d=0;d<2;d++){
+            const k=(time*1.55 + i*0.29 + d*0.5)%1;
+            const rad=0.82 + 0.52*k;
+            const py=1.66 - 1.00*k*k;
+            r.drawTRS('sphere',[c.side*(25.5+rad*Math.cos(a)),py,c.z+rad*Math.sin(a)],0,[0.035,0.085,0.035],[0.72,0.90,0.96,0.52],4);
+          }
+        }
+        // Subtle animated concentric water ripples on the dark basin surface
+        for(let w=0;w<2;w++){
+          const rk=(time*0.72 + w*0.5)%1;
+          const rr=0.65 + rk*0.88;
+          r.drawTRS('torus',[c.side*25.5,0.69,c.z],0,[rr,0.012,rr],[0.76,0.92,0.96,(1-rk)*0.34],4);
+        }
+        // Gentle drifting autumn maple / jade leaves falling from park trees
+        const leafCol=c.side<0?[0.78,0.28,0.08,0.85]:[0.14,0.48,0.32,0.85];
+        for(let l=0;l<6;l++){
+          const lk=(time*0.22 + l*0.17)%1;
+          const lu=16 + (l%3)*6 + Math.sin(time*1.3+l*2.1)*0.65;
+          const lv=(l<3?-4.2:4.2) + Math.cos(time*1.1+l*1.7)*0.55;
+          const ly=4.2*(1-lk) + 0.15;
+          r.drawTRS('box',[c.side*lu,ly,c.z+lv],time*2.2+l,[0.09,0.015,0.06],leafCol,0);
         }
       }else if(c.side>0){
         for(let i=0;i<3;i++){
@@ -180,63 +209,79 @@
           ball(u+.71*radius*Math.cos(t),.67+rand()*.1,v+.71*radius*Math.sin(t),.13,.12,.13,i%3?accent:lamp,.55);
         }
         if(!c.park && u!==16 && u!==29)continue;
-        // Sculpted multi-tiered 1949 Noir Maple & Jade park trees (no blobby stacked eggs!)
-        const h = 3.2 + rand() * 1.4;
-        const bark = [0.18, 0.10, 0.065];
-        const leanX = (rand() - 0.5) * 0.28, leanZ = (rand() - 0.5) * 0.22;
-        // Flared root buttress + 2-segment organic curved trunk
-        line([u, 0.45, v], [u + leanX * 0.5, h * 0.52, v + leanZ * 0.5], 0.28, bark, 0, 0.19);
-        line([u + leanX * 0.5, h * 0.50, v + leanZ * 0.5], [u + leanX, h, v + leanZ], 0.19, bark, 0, 0.11);
-        // 5 spreading primary boughs with layered flat-crowned foliage pads + warm hanging park lanterns
-        const boughs = 5;
+        // Realistic organic 1949 park trees: flared root buttresses, gnarled dark-bark trunk,
+        // branching boughs, and multi-clustered natural shaded foliage (no glowing plastic eggs!)
+        const h = 3.4 + rand() * 1.3;
+        const bark = [0.13, 0.085, 0.058];
+        const leanX = (rand() - 0.5) * 0.24, leanZ = (rand() - 0.5) * 0.20;
+        // 3 flared buttress roots gripping the soil bed
+        for (let rIdx = 0; rIdx < 3; rIdx++) {
+          const ra = rIdx * 2.1 + rand() * 0.4;
+          line([u + Math.cos(ra) * 0.36, 0.42, v + Math.sin(ra) * 0.36], [u, 1.05, v], 0.13, bark, 0, 0.09);
+        }
+        // Tapered organic 2-segment trunk
+        line([u, 0.45, v], [u + leanX * 0.45, h * 0.55, v + leanZ * 0.45], 0.24, bark, 0, 0.17);
+        line([u + leanX * 0.45, h * 0.53, v + leanZ * 0.45], [u + leanX, h, v + leanZ], 0.17, bark, 0, 0.09);
+        // 6 asymmetric boughs with realistic multi-puff shaded leaf clusters (zero artificial glow!)
+        const boughs = 6;
         for (let j = 0; j < boughs; j++) {
-          const ang = j * (Math.PI * 2 / boughs) + rand() * 0.45;
-          const reach = 1.15 + rand() * 0.55;
+          const ang = j * (Math.PI * 2 / boughs) + (rand() - 0.5) * 0.38;
+          const reach = 1.05 + rand() * 0.62;
           const bx = u + leanX + Math.cos(ang) * reach;
           const bz = v + leanZ + Math.sin(ang) * reach;
-          const by = h + 0.35 + (j % 3) * 0.42 + rand() * 0.25;
-          line([u + leanX * 0.85, h * 0.78, v + leanZ * 0.85], [bx, by, bz], 0.095, bark, 0, 0.038);
-          // Secondary twig fork
-          const tx = bx + Math.cos(ang + 0.55) * 0.55, tz = bz + Math.sin(ang + 0.55) * 0.55, ty = by + 0.32;
-          line([bx, by - 0.05, bz], [tx, ty, tz], 0.045, bark, 0, 0.02);
-          // Rich multi-tone foliage pads (wide, layered, organic canopy — not tall spheres!)
-          const leafA = s < 0
-            ? [0.58 + rand() * 0.30, 0.16 + rand() * 0.18, 0.045]  // deep crimson & burnt autumn maple
-            : [0.04, 0.32 + rand() * 0.20, 0.22 + rand() * 0.10];  // rich jade-emerald foliage
-          const leafTip = s < 0
-            ? [0.92, 0.46 + rand() * 0.18, 0.10]                   // warm golden-amber crown tips
-            : [0.14, 0.58, 0.42];                                  // sunlit jade crown tips
-          ball(bx, by + 0.18, bz, 0.92 + rand() * 0.28, 0.34 + rand() * 0.14, 0.88 + rand() * 0.26, leafA, 0.10);
-          ball(tx, ty + 0.14, tz, 0.68 + rand() * 0.22, 0.28 + rand() * 0.10, 0.66 + rand() * 0.20, leafTip, 0.16);
-          // Delicate glowing brass fairy-lantern hanging from every 2nd bough
-          if (j % 2 === 0) {
-            line([bx, by, bz], [bx, by - 0.32, bz], 0.015, gold);
-            ball(bx, by - 0.40, bz, 0.09, 0.13, 0.09, lamp, 2.4);
+          const by = h + 0.22 + (j % 3) * 0.44 + rand() * 0.24;
+          line([u + leanX * 0.85, h * 0.76, v + leanZ * 0.85], [bx, by, bz], 0.082, bark, 0, 0.032);
+          // Secondary forked branch
+          const a2 = ang + (j % 2 ? 0.52 : -0.52);
+          const tx = bx + Math.cos(a2) * 0.58, tz = bz + Math.sin(a2) * 0.58, ty = by + 0.34;
+          line([bx, by - 0.04, bz], [tx, ty, tz], 0.038, bark, 0, 0.016);
+          // Realistic shaded foliage clusters (3 varied overlapping puffs per bough: dark shadow core -> mid -> outer tips)
+          const shadowLeaf = s < 0 ? [0.24, 0.075, 0.038] : [0.035, 0.14, 0.10];
+          const midLeaf = s < 0 ? [0.48 + rand() * 0.20, 0.15 + rand() * 0.10, 0.042] : [0.055, 0.24 + rand() * 0.12, 0.16];
+          const tipLeaf = s < 0 ? [0.72 + rand() * 0.14, 0.29 + rand() * 0.12, 0.075] : [0.10, 0.36 + rand() * 0.10, 0.24];
+          b.ball(...pos(bx, by + 0.06, bz), 0.58 + rand() * 0.16, 0.32 + rand() * 0.08, 0.56 + rand() * 0.16, shadowLeaf, { seg: 10, g: 0.02 });
+          b.ball(...pos(bx + Math.cos(ang) * 0.22, by + 0.26, bz + Math.sin(ang) * 0.22), 0.54 + rand() * 0.18, 0.28 + rand() * 0.08, 0.52 + rand() * 0.16, midLeaf, { seg: 10, g: 0.03 });
+          b.ball(...pos(tx, ty + 0.14, tz), 0.46 + rand() * 0.14, 0.24 + rand() * 0.08, 0.44 + rand() * 0.14, tipLeaf, { seg: 10, g: 0.04 });
+          // Warm vintage wrought-iron park lantern hanging beneath 2 boughs
+          if (j % 3 === 0) {
+            line([bx, by - 0.02, bz], [bx, by - 0.34, bz], 0.014, dark);
+            ball(bx, by - 0.42, bz, 0.075, 0.11, 0.075, lamp, 2.2);
           }
         }
-        // Central crowning foliage tier
-        const crownCol = s < 0 ? [0.84, 0.34, 0.08] : [0.08, 0.48, 0.34];
-        ball(u + leanX, h + 1.38, v + leanZ, 1.05, 0.42, 1.02, crownCol, 0.14);
+        // Irregular organic crown clusters at top
+        const crownA = s < 0 ? [0.56, 0.19, 0.052] : [0.065, 0.28, 0.19];
+        const crownB = s < 0 ? [0.74, 0.32, 0.08] : [0.11, 0.38, 0.25];
+        b.ball(...pos(u + leanX - 0.18, h + 1.24, v + leanZ + 0.12), 0.68, 0.34, 0.64, crownA, { seg: 10, g: 0.03 });
+        b.ball(...pos(u + leanX + 0.24, h + 1.42, v + leanZ - 0.15), 0.56, 0.30, 0.54, crownB, { seg: 10, g: 0.04 });
       }
-      // A stepped fountain or an astronomical clock occupies the plaza island.
+      // A realistic carved-stone & bronze tiered fountain or an astronomical clock occupies the plaza island.
       const x=25.5;
       disk(x,0,0,2.68,.026,dark);
       for(const radius of [2.28,2.57])b.ring(...pos(x,.029,0),radius,.028,gold,'y',{segs:40,sides:5,g:.5});
       if(c.park){
-        disk(x,0,0,1.66,.57,stone,0,1.74);
-        disk(x,.57,0,1.75,.09,gold);
-        disk(x,.66,0,1.59,.025,[.08,.62,.7],.78);
-        disk(x,.67,0,.5,1.7,stone,0,.17);
-        disk(x,1.94,0,.24,.37,gold,0,.86);
-        ball(x,2.62,0,.28,.41,.28,lamp,2);
-        for(let i=0;i<12;i++){
-          const t=i*Math.PI/6;
-          let prev=[x,2.31,0];
-          for(let j=1;j<=7;j++){
-            const k=j/7,q=[x+1.4*k*Math.cos(t),2.31+1.35*k-3*k*k,1.4*k*Math.sin(t)];
-            line(prev,q,.026,[.29,.82,.92],.98);prev=q;
-          }
+        const wetStone = [0.22, 0.22, 0.25], verdigris = [0.14, 0.34, 0.30];
+        // Stepped carved-stone outer fountain basin with molded coping rim
+        disk(x, 0, 0, 1.92, 0.18, wetStone, 0, 1.86);
+        disk(x, 0.18, 0, 1.74, 0.46, stone, 0, 1.78);
+        b.ring(...pos(x, 0.65, 0), 1.76, 0.095, stone, 'y', { segs: 28, sides: 8 });
+        // Deep reflective dark-teal fountain water surface
+        disk(x, 0.63, 0, 1.66, 0.04, [0.05, 0.19, 0.24], 0.18);
+        // Submerged warm brass uplights around central column
+        for (let li = 0; li < 4; li++) {
+          const la = li * Math.PI * 0.5;
+          ball(x + Math.cos(la) * 0.62, 0.66, Math.sin(la) * 0.62, 0.07, 0.04, 0.07, lamp, 1.8);
         }
+        // Fluted central stone pedestal + wide bronze-rimmed middle bowl + verdigris finial spout
+        disk(x, 0.64, 0, 0.48, 0.24, wetStone, 0, 0.34);
+        disk(x, 0.88, 0, 0.28, 0.66, stone, 0, 0.22);
+        // Sculpted middle tier bowl (flares out smoothly to catch upper jets)
+        disk(x, 1.48, 0, 0.26, 0.18, wetStone, 0, 0.88);
+        b.ring(...pos(x, 1.67, 0), 0.86, 0.055, verdigris, 'y', { segs: 24, sides: 6 });
+        disk(x, 1.63, 0, 0.80, 0.03, [0.06, 0.22, 0.28], 0.20);
+        // Upper turned bronze finial & spout nozzle (NO rigid neon wires!)
+        disk(x, 1.66, 0, 0.20, 0.54, verdigris, 0, 0.11);
+        disk(x, 2.20, 0, 0.18, 0.10, gold, 0, 0.14);
+        disk(x, 2.30, 0, 0.08, 0.20, verdigris, 0, 0.05);
       }else if(s>0){
         disk(x,0,0,1.36,.41,stone,0,1.16);
         disk(x,.41,0,1.17,.13,gold);
