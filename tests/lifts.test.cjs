@@ -1,7 +1,9 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const scope={window:{CAVisuals:{}}};
 require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../visuals/lifts.js'),'utf8'),scope);
+require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../visuals/rooftops.js'),'utf8'),scope);
 const l=scope.window.CAVisuals.Lifts;
+const rt=scope.window.CAVisuals.Rooftops;
 test('street passes under skywalk and lift controls stay local',()=>{
   assert.equal(l.floor(0,l.span,0),undefined);
   assert.equal(l.floor(0,l.span,21),20);
@@ -19,4 +21,45 @@ test('ride up, call empty car across the street, ride down',()=>{
   p.x=-12;assert.ok(l.use(p));l.tick(p,4);
   assert.equal(p.y,0);assert.equal(p._peakY,0);
   l.reset();assert.ok(l.cars.every(c=>!c.moving && c.y===0));
+});
+test('real elevator allows entering cab at ground, moving inside cab, and animates gates',()=>{
+  l.reset();
+  const p={x:12.6,z:l.stop,y:0,vy:0};
+  assert.equal(l.constrain(p),true);
+  assert.ok(p.x>=12.0 && p.x<=13.52);
+  assert.ok(l.cars[1].gateStreet>0.9);
+  assert.ok(l.cars[1].gateRoof<0.1);
+  assert.ok(l.use(p));
+  // Mid-ride: floor tracks moving cab height and player stays inside closed gates
+  l.tick(p,1);
+  const midY=l.cars[1].y;
+  assert.ok(midY>1 && midY<19);
+  assert.equal(l.floor(11.5,l.stop,midY),midY);
+  assert.equal(p.y,midY);
+  // Trying to walk out of closed gates while moving is clamped inside cab
+  p.x=9.5;l.constrain(p);assert.ok(p.x>=9.85);
+  // Finish ride: roof gate opens
+  l.tick(p,3);
+  for(let i=0;i<20;i++)l.tick(p,0.1);
+  assert.equal(l.cars[1].y,20);
+  assert.ok(l.cars[1].gateRoof>0.9);
+  assert.ok(l.cars[1].gateStreet<0.1);
+});
+test('rooftop ramps, mid-lane skywalk, steam vents, and ledge mantling',()=>{
+  rt.reset();
+  // East ramp interpolates smoothly from 20.0 -> 22.2
+  const rMid=rt.floor(19,-60.8,21.5);
+  assert.ok(rMid>20.5 && rMid<21.8);
+  // Mid-lane skywalk supports player at y=22.2, not street at y=0
+  assert.equal(rt.floor(0,-26,0),undefined);
+  assert.equal(rt.floor(0,-26,22.2),22.2);
+  // Steam vent boosts player upward
+  const p={x:18.4,y:22.2,z:-49.2,vx:0,vy:0,vz:0};
+  rt.update(p,0.016,null);
+  assert.ok(p.vy>10);
+  // Automatic ledge mantle lifts airborne player onto slightly higher roof edge
+  const m={x:16,y:24.8,z:-46.6,vx:0,vy:1.0,vz:4.0};
+  rt.update(m,0.016,null);
+  assert.equal(m.y,26.4);
+  assert.equal(m.vy,0);
 });

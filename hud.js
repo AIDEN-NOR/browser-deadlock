@@ -196,13 +196,26 @@ const BattleHUD = (() => {
       }
     }
     const lifts=window.CAVisuals?.Lifts;
+    const rooftops=window.CAVisuals?.Rooftops;
+    if(rooftops){
+      c.fillStyle='rgba(171,141,83,0.34)';
+      for(const d of rooftops.decks){
+        const rx=X({x:d.xMin}),rw=X({x:d.xMax})-rx,ry=-d.zMax*1.4,rh=(d.zMax-d.zMin)*1.4;
+        c.fillRect(rx,ry,rw,rh);
+      }
+      c.fillStyle='#55e0cf';
+      for(const v of rooftops.vents){
+        c.beginPath();c.arc(X(v),-v.z*1.4,2.8,0,Math.PI*2);c.fill();
+      }
+    }
     if(lifts){
       c.fillStyle='#ab8d53';
       c.fillRect(-57,-lifts.span*1.4-1,114,2);
       for(const car of lifts.cars){
         const x=car.side*47,y=-lifts.stop*1.4;
-        diamond(c,x,y,8,ink,gold,2);
-        c.beginPath();c.moveTo(x-3,y+1);c.lineTo(x,y-2);c.lineTo(x+3,y+1);paint(c,null,gold,2);
+        const rim=car.moving?'#ffae33':car.y>=lifts.height-0.1?'#55e0cf':gold;
+        diamond(c,x,y,8,ink,rim,2);
+        c.beginPath();c.moveTo(x-3,y+1);c.lineTo(x,y-2);c.lineTo(x+3,y+1);paint(c,null,rim,2);
       }
     }
     for(const block of window.CAVisuals?.Quarters?.blocks||[]){

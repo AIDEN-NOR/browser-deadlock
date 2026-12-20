@@ -259,8 +259,11 @@
     // PHYSICS: MULTI-LEVEL FLOORS, LADDER CLIMBING, ROOM ENTRY & FURNITURE AABB
     // -------------------------------------------------------------------------
     getGroundHeight(x, z, curY) {
-      const deck=window.CAVisuals?.Lifts?.floor(x,z,curY);
-      if(deck!=null)return deck;
+      const liftY = window.CAVisuals?.Lifts?.floor(x, z, curY);
+      const roofY = window.CAVisuals?.Rooftops?.floor(x, z, curY, this.game?.buildings);
+      if (liftY != null && roofY != null) return Math.max(liftY, roofY);
+      if (liftY != null) return liftY;
+      if (roofY != null) return roofY;
       const cellar=window.CAVisuals?.Cellars;
       if(cellar?.contains(x,z))return cellar.grade(Math.abs(x));
       let bestY = this.game.road?.bed?.(x,z) ?? 0;
@@ -385,6 +388,9 @@
           p.vy=Math.min(-.01,p.vy);
         }
       }
+      // Rooftop traversal: smooth ramp attachment, steam vent updrafts & automatic ledge mantling
+      window.CAVisuals?.Rooftops?.update(p, dt, g);
+
       // Track peak fall height for automatic High-Ground Drop-Slam shockwave!
       if (p.y > 0.2) {
         p._peakY = Math.max(p._peakY || 0, p.y);
@@ -426,10 +432,10 @@
         }
       }
 
-      // 2. Horizontal bounds: street corridor [-11.4, +11.4] EXCEPT open room portals, interiors & balconies!
+      // 2. Horizontal bounds: street corridor [-11.4, +11.4] EXCEPT open room portals, interiors, lifts & rooftops!
       const rad = 0.52;
-      if (window.CAVisuals?.Lifts?.constrain(p) || window.CAVisuals?.Avenue?.constrain(p)) {
-        // Courtyard bounds already applied, including during jumps.
+      if (window.CAVisuals?.Lifts?.constrain(p) || window.CAVisuals?.Rooftops?.constrain(p, g.buildings) || window.CAVisuals?.Avenue?.constrain(p)) {
+        // Elevated lift/rooftop or courtyard bounds already applied, including during jumps.
       } else if (p.y >= 3.8) {
         // On 2nd-floor balcony level: allow stepping along balcony [-14.2 .. +14.2]
         let onBalc = null;

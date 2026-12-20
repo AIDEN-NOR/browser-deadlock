@@ -527,6 +527,7 @@ class DeadlockGame {
     if (this.destruction) this.destruction.reset();
     if (this.combatWorld) this.combatWorld.reset();
     window.CAVisuals?.Lifts?.reset();
+    window.CAVisuals?.Rooftops?.reset();
     if (this.interiors) this.interiors.reset();
     if (this.cover) this.cover.reset();
     if (this.abilityVfx) this.abilityVfx.reset();
@@ -1783,7 +1784,7 @@ class DeadlockGame {
       const fromZ=p.z;
       p.x += fx*lungeDist;
       p.z = Math.max(-88, Math.min(76, p.z + fz * lungeDist));
-      if (!window.CAVisuals?.Lifts?.constrain(p) && !window.CAVisuals?.Quarters?.constrain(p,fromZ) && !window.CAVisuals?.Avenue?.constrain(p)) p.x=Math.max(-11.2,Math.min(11.2,p.x));
+      if (!window.CAVisuals?.Lifts?.constrain(p) && !window.CAVisuals?.Rooftops?.constrain(p, this.buildings) && !window.CAVisuals?.Quarters?.constrain(p,fromZ) && !window.CAVisuals?.Avenue?.constrain(p)) p.x=Math.max(-11.2,Math.min(11.2,p.x));
       const cleaveR = (4.6 + (this.progress.bonus.cleave||0)) * (p.ownedItems.has('w4') ? 1.25 : 1.0);
       const cleaveDmg = dmg * 1.15 * (1+(this.progress.bonus.cleavePower||0));
       const arcCos = 0.35; // ~70° half-angle cone in front
@@ -2390,7 +2391,7 @@ class DeadlockGame {
       if (Math.random() < 0.6) {
         this.particles.push({
           x: p.x + (Math.random() - 0.5) * 0.6,
-          y: 0.12,
+          y: p.y + 0.12,
           z: p.z,
           vx: (Math.random() - 0.5) * 2.4,
           vy: 1.2 + Math.random() * 1.5,
@@ -2413,11 +2414,13 @@ class DeadlockGame {
       const marchBoost = this.storms.some(st => st.kind === 'maestro_march' && Math.hypot(p.x - st.x, p.z - st.z) <= st.radius) ? 1.25 : 1.0;
       const pace = this.keys.AltLeft || this.keys.AltRight ? Math.min(2.4,p.moveSpeed) : p.moveSpeed;
       const speed = (pace * marchBoost * (1 - .20*this.road.wading(p))) / Math.max(1, l);
-      // Maestro accelerates into a stride, brakes firmly and carries momentum in air.
-      let response = p.y > 0 ? 6 : 24;
+      // Grounded traction on street, balconies, moving lifts, and rooftops; air control only when actually airborne.
+      const groundY = this.interiors ? this.interiors.getGroundHeight(p.x, p.z, p.y) : 0;
+      const airborne = p.y > groundY + 0.12 || Math.abs(p.vy) > 0.05;
+      let response = airborne ? 6 : 24;
       if (this.selectedHeroId === 'maestro_noir') {
         const reversing = mx*p.vx + mz*p.vz < 0;
-        response = Math.abs(p.vy) > .01 ? 4.8 : !l ? 21 : reversing ? 17 : 13;
+        response = airborne ? 4.8 : !l ? 21 : reversing ? 17 : 13;
       }
       const blend = 1 - Math.exp(-response * dt);
       p.vx += (mx * speed - p.vx) * blend;
@@ -2877,7 +2880,7 @@ class DeadlockGame {
             const overlap = minPD - d;
             // Hero feels the creep's weight (78% push on hero, 22% yield on creep -> enables Dota-style creep blocking)
             p.x += nx*overlap*.78;
-            if(!window.CAVisuals?.Lifts?.constrain(p) && !window.CAVisuals?.Avenue?.constrain(p)) p.x=Math.max(-11.2,Math.min(11.2,p.x));
+            if(!window.CAVisuals?.Lifts?.constrain(p) && !window.CAVisuals?.Rooftops?.constrain(p, this.buildings) && !window.CAVisuals?.Avenue?.constrain(p)) p.x=Math.max(-11.2,Math.min(11.2,p.x));
             p.z = Math.max(-88, Math.min(76, p.z + nz * overlap * 0.78));
             c.x = Math.max(-10.5, Math.min(10.5, c.x - nx * overlap * 0.22));
             c.z = Math.max(-72, Math.min(72, c.z - nz * overlap * 0.22));
@@ -3828,9 +3831,11 @@ class DeadlockGame {
         ctx.stroke();
       }
 
-      // Sky-Zipline prompt
+      // Lift, Rooftop & Sky-Zipline prompts
       const liftHint=window.CAVisuals?.Lifts?.prompt(p);
+      const roofHint=window.CAVisuals?.Rooftops?.prompt(p);
       if(liftHint)this.drawPill(ctx,960,814,liftHint,'#ffd166');
+      else if(roofHint)this.drawPill(ctx,960,814,roofHint,'#72f2eb');
       else if (!p.onZipline && this.canGrabRail(p)) {
         this.drawPill(ctx, 960, 814, '⚡ [F] НЕБЕСНЫЙ ЗИПЛАЙН', '#b6ff51');
       } else if (p.onZipline) {
