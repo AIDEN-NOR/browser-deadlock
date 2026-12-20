@@ -24,12 +24,20 @@
     parts.transforms=Array.from({length:22},()=>new Float32Array(16));
     return parts;
   }
+  function prefetch(main) {
+    if (!main || models.has(main)) return;
+    models.set(main, null);
+    load(main).then(m => {
+      models.set(main, m);
+      if (!m.requested) {
+        m.requested = true;
+        load(main, true).then(d => { m.detail = d; }).catch(() => {});
+      }
+    }).catch(e => console.warn('Ren GLB', e));
+  }
   function draw(r,g,x,y,z,yaw) {
     const main=g.renderer;
-    if(!models.has(main)){
-      models.set(main,null);
-      load(main).then(m=>models.set(main,m)).catch(e=>console.warn('Ren GLB',e));
-    }
+    if(!models.has(main)) prefetch(main);
     const base=models.get(main);
     if(!base)return false;
     const close=window.HeroMotion?.near(base,main.camPos,x,y,z,g.time);
@@ -201,5 +209,5 @@
     if(g.guardian.alive&&inArc(g.guardian))g.damageGuardian(dmg);
     return true;
   }
-  window.Ren={ID,draw,cast,effect};
+  window.Ren={ID,draw,cast,effect,prefetch};
 })();

@@ -91,6 +91,7 @@
       this.cardEls = {};
       for (const h of heroes) {
         const c = el('div', 'm-card');
+        c.setAttribute('data-hero', h.id);
         const fac = lore.factions?.[h.faction];
         c.innerHTML = `
           <div class="cn">${h.name}</div>
@@ -149,7 +150,9 @@
         ['Q / E / R', 'Способности I / II / Ультимейт'],
         ['SHIFT', 'Рывок (Dash)'],
         ['C / CTRL', 'Подкат'],
-        ['F / SPACE', 'Прыжок / Зиплайн'],
+        ['F', 'Лифт / Зиплайн (улица и крыши)'],
+        ['SPACE', 'Прыжок / Спрыгнуть с зиплайна'],
+        ['Z', 'Телепорт на базу'],
         ['G', 'Укрытие (Cover)'],
         ['Y', 'Насмешка героя'],
         ['B', 'Лавка артефактов'],
@@ -237,6 +240,7 @@
       // keep showcase camera settled (reset drift so framing transitions smoothly)
       if (g.menuCam) g.menuCam.yawTarget = g.menuCam.yaw;
       for (const k in this.cardEls) this.cardEls[k].classList.toggle('selected', k === id);
+      if (this.root) this.root.setAttribute('data-hero', id);
       this._renderInspector();
       this._updateDistrictBadge();
       g.visuals?.menuFlourish?.();
@@ -261,7 +265,9 @@
       this.game.menuMode = true;
       this.game.paused = true;
       if (this.game.menuCam) this.game.menuCam.yaw = this.game.menuCam.yawTarget = 0.62;
-      // select current hero card + tab
+      // select current hero card + tab + prefetch Ren GLB so selecting him never flashes
+      window.Ren?.prefetch?.(this.game?.renderer);
+      if (this.root && this.game?.selectedHeroId) this.root.setAttribute('data-hero', this.game.selectedHeroId);
       for (const k in this.cardEls) this.cardEls[k].classList.toggle('selected', k === this.game.selectedHeroId);
       this.setTab(this.tab || 'heroes');
       this._updateDistrictBadge();

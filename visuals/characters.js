@@ -441,7 +441,10 @@
     drawHero(r, game, x, y, z, yaw) {
       const hd = game.getHeroData ? game.getHeroData() : null;
       if (!hd) return false;
-      if(hd.id==='ren' && window.Ren?.draw(r,game,x,y,z,yaw)) return true;
+      if(hd.id==='ren' && window.Ren){
+        window.Ren.draw(r,game,x,y,z,yaw);
+        return true; // Never flash the procedural fallback puppet while ren.glb is loading!
+      }
       // Use GPU-skinned glTF 2.0 (.glb) hero model when loaded (skip during MoonShadows pass where r.vpMat is absent)
       if (r.vpMat && this.skinned && this.skinned.drawHero(r, game, hd.id, x, y, z, yaw)) return true;
       const p = game.player, model = this.heroModel(hd.id, hd);
