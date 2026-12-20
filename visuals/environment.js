@@ -351,7 +351,7 @@
     }
     for (const side of [-1, 1]) {                          // second row above the street roofs
       for (let z = -120; z <= 124; z += 17) {
-        const x = side * (36 + rnd() * 44);
+        const x = side * (47 + rnd() * 44);
         tower(b, x, z + (rnd() - 0.5) * 5, 9 + rnd() * 8, 9 + rnd() * 8, 46 + rnd() * 70, rnd, cfg, rnd() > 0.55);
       }
     }
@@ -504,7 +504,7 @@
       const rnd = V.rng(V.strHash(this.districtId) + 7);
       this.recs = V.Buildings ? V.Buildings.build(this) : [];
       const street = V.StreetDetails ? V.StreetDetails.build(this) : { chunks: [], dynamic: null };
-      this.chunks = street.chunks.concat(V.Avenue ? V.Avenue.build(r) : []); this.streetDyn = street.dynamic;
+      this.chunks = street.chunks.concat(V.Avenue ? V.Avenue.build(r) : [], V.Quarters?.build(r) || []); this.streetDyn = street.dynamic;
       // projecting neon signs over the avenue (face +-Z so they read when looking down the street)
       (this.game.neonSigns || []).slice(0, 6).forEach((ns, i) => {
         this.signs.push({ pos: [ns.side * (13.8 - 2.2), ns.y, ns.z], scale: [4.4, 1.1, 0.18], rect: SignAtlas.wideRect(i), tint: [0.1, 0.1, 0.13, 1], z: ns.z, glow: ns.col });
@@ -545,7 +545,10 @@
       this.chunks.forEach(c => {
         lod.register({
           position: c.pos, radius: c.radius, levels: { high: 'box', mid: 'box', low: 'box' }, distances: [90, 170],
-          onDraw: (r) => c.meshes.forEach(m => r.drawBatchMesh(m, null, null)),
+          onDraw: (r) => {
+            if(c.quarter && Math.abs(r.camPos[2]-c.quarter.z)>47)return;
+            c.meshes.forEach(m => r.drawBatchMesh(m, null, null));
+          },
         });
       });
     }
@@ -598,6 +601,7 @@
         r.drawTRS('box', [ns.side * 9.6, 0.03, ns.z - 3], 0, [3.4, 0.004, 9], [ns.col[0] * 0.5 * k, ns.col[1] * 0.5 * k, ns.col[2] * 0.5 * k, 0.13], 4);
       }
       gl.depthMask(true);
+      V.Quarters?.animate(r,t);
       for (const fn of this.dyn) fn(r, t);
     }
 

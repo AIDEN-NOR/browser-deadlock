@@ -33,6 +33,7 @@
   // Blind courts, never through lanes. Clamp to the jambs while inside so
   // walking into a wall cannot teleport the player back onto the avenue.
   function constrain(p) {
+    if(V.Quarters?.constrain(p))return true;
     if (Math.abs(p.x)<=11.4) return false;
     for (const c of courts) {
       if (p.x*c.side<=0 || Math.abs(p.z-c.z)>6.8) continue;
@@ -44,6 +45,7 @@
     return false;
   }
   function clipCamera(p,eye) {
+    if(V.Quarters?.clip(p,eye))return;
     if (Math.abs(p.x)<11.4 || Math.abs(eye[0])<11.4) return;
     const c=courts.find(c => p.x*c.side>0 && Math.abs(p.z-c.z)<=4.81);
     if (!c) return;
@@ -55,5 +57,6 @@
     eye[0]=p.x+c.side*dx*t;
     eye[2]=p.z+dz*t;
   }
-  V.Avenue={build,courts,constrain,clipCamera};
+  const openings=courts.concat(V.Quarters?.blocks||[]).sort((a,b)=>a.z-b.z);
+  V.Avenue={build,courts,openings,constrain,clipCamera};
 })(window.CAVisuals);

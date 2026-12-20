@@ -74,7 +74,7 @@
     // ---------------------------------------------------------------- utility poles + wires
     const poles = [];
     for (let z = -67; z <= 77; z += 18) {
-      const court = V.Avenue?.courts.find(c => Math.abs(z-c.z)<5.5);
+      const court = V.Avenue?.openings.find(c => Math.abs(z-c.z)<5.5);
       poles.push(court ? court.z-6.4 : z);
     }
     for (const sx of [-1, 1]) {

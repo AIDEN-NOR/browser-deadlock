@@ -347,12 +347,15 @@
         if (t > 0.5 && t < bestT) {
           const hy = ray.oy + ray.dy * t;
           const hz = ray.oz + ray.dz * t;
-          if (hy >= 0.3 && hy <= 16.0 && hz >= -92 && hz <= 92) {
+          if (!window.CAVisuals?.Quarters?.at(wallX,hz) && hy >= 0.3 && hy <= 16.0 && hz >= -92 && hz <= 92) {
             bestT = t;
             hit = { kind: 'wall', t, obj: null, point: [wallX, hy, hz], normal: [ray.dx > 0 ? -1 : 1, 0, 0] };
           }
         }
       }
+
+      const quarterHit=window.CAVisuals?.Quarters?.wallHit(ray,bestT);
+      if(quarterHit){hit=quarterHit;bestT=hit.t;}
 
       // 5. Wet Asphalt Ground Plane (y = 0)
       if (ray.dy < -0.01) {
@@ -360,7 +363,7 @@
         if (t > 0.5 && t < bestT) {
           const hx = ray.ox + ray.dx * t;
           const hz = ray.oz + ray.dz * t;
-          if (Math.abs(hx) <= 13.5 && Math.abs(hz) <= 95) {
+          if ((Math.abs(hx) <= 13.5 || window.CAVisuals?.Quarters?.at(hx,hz)) && Math.abs(hz) <= 95) {
             bestT = t;
             hit = { kind: 'ground', t, obj: null, point: [hx, 0.0, hz], normal: [0, 1, 0] };
           }
