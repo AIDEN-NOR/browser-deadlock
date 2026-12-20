@@ -497,8 +497,8 @@
       const outerEdge = d.side > 0 ? d.xMax - 0.18 : d.xMin + 0.18;
       // Solid architectural roof plinth underneath so the deck never floats over shorter industrial buildings
       const sk = d.skirt || 0.6;
-      b.box(cx, d.y - sk * 0.5, cz, w, sk, l, [0.11, 0.13, 0.17]);
-      b.box(cx, d.y - 0.04, cz, w - 0.1, 0.08, l - 0.1, darkIron);
+      b.box(cx, d.y - (sk + 0.08) * 0.5, cz, w, sk - 0.08, l, [0.11, 0.13, 0.17]);
+      b.box(cx, d.y - 0.04, cz, w, 0.08, l, darkIron);
       b.box(streetEdge, d.y + 0.03, cz, 0.16, 0.05, l - 0.6, d.side > 0 ? cyan : lamp, { g: 1.6 });
       b.box(outerEdge, d.y + 0.48, cz, 0.24, 0.96, l, iron);
       b.box(outerEdge, d.y + 0.98, cz, 0.30, 0.10, l, brass);

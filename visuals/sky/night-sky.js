@@ -147,7 +147,8 @@
           r.drawTRS('sphere', [x + sx * 0.5, y - sz * 0.15, z - sz * 0.5], 0, [sx * 0.5, sz * 0.5, sz * 0.8], [shade * 1.14, shade * 1.16, shade * 1.2 + rim * 0.3, alpha * 0.75], 4);
         }
       }
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      // Airship rendering can return early above the rooftops. Restore normal blending here.
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(true);
     }
 
