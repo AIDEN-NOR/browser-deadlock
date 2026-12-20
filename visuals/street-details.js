@@ -272,14 +272,7 @@
         r.drawTRS('sphere', [sl.x, 5.15, sl.z], 0, [0.5, 0.62, 0.5], [1.5 * f, 1.05 * f, 0.5 * f], 4);
       }
       gl.depthMask(false);
-      for (const m of dyn.manholes) {               // rising steam puffs
-        if (Math.abs(m[1] - cam[2]) > 110) continue;
-        for (let k = 0; k < 6; k++) {
-          const ph = (t * 0.32 + k / 6 + m[0] * 0.13) % 1, a = ph < 0.12 ? ph / 0.12 : 1;
-          const sc = 0.5 + ph * 2.6;
-          r.drawTRS('sphere', [m[0] + Math.sin(t * 0.9 + k * 2 + m[1]) * 0.35 * ph * 2, 0.25 + ph * 4.6, m[1] + Math.cos(t * 0.7 + k) * 0.3 * ph * 2], 0, [sc, sc * 0.85, sc], [0.62, 0.62, 0.7, 0.2 * (1 - ph) * a], 4);
-        }
-      }
+      // Manhole steam is now rendered by the volumetric FBM GPU particle system (living-city/steam.js + atmosphere/particles.js) — no more solid sphere circles!
       for (const f of dyn.fires) {                  // fire barrels
         if (Math.abs(f[2] - cam[2]) > 80) continue;
         const k = 1 + 0.2 * Math.sin(t * 19 + f[2]) + 0.12 * Math.sin(t * 31 + f[0]);
