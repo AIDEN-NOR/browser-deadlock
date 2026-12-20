@@ -115,7 +115,10 @@
     }
 
     // ------------------------------------------------------------ roof
-    roof(hi, tTop, tiers, W, D, arch, rnd, stone, H, toWorld, signs, mgr, bd);
+    // Playable terraces provide their own fittings and perimeter.
+    const terrace=V.Rooftops?.decks.find(d=>d.kind==='roof' && d.side===side &&
+      bd.z>=d.zMin && bd.z<=d.zMax && Math.abs(ox)<Math.max(Math.abs(d.xMin),Math.abs(d.xMax)));
+    if (!terrace) roof(hi, tTop, tiers, W, D, arch, rnd, stone, H, toWorld, signs, mgr, bd);
 
     const rec = {
       pos: [bd.x, H / 2, bd.z], radius: Math.hypot(W * 0.5, H * 0.5, D * 0.5) + 6, tiers: bodyTiers, arch, H,

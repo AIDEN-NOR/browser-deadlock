@@ -498,7 +498,27 @@
       // Solid architectural roof plinth underneath so the deck never floats over shorter industrial buildings
       const sk = d.skirt || 0.6;
       b.box(cx, d.y - (sk + 0.08) * 0.5, cz, w, sk - 0.08, l, [0.11, 0.13, 0.17]);
-      b.box(cx, d.y - 0.04, cz, w, 0.08, l, darkIron);
+      // Staggered sheet metal panels over a continuous waterproof substrate.
+      b.box(cx,d.y-.046,cz,w,.068,l,[.032,.04,.05]);
+      const metal={m:V.MAT.metal};
+      for(let row=0;row<6;row++){
+        const pz=d.zMin+(row+.5)*l/6;
+        for(let col=0;col<4;col++){
+          const px=d.xMin+(col+.5)*w/4;
+          const patina=.011*((row*7+col*3)%5);
+          b.box(px,d.y-.007,pz,w/4-.028,.014,l/6-.025,
+            [.12+patina,.155+patina,.18+patina],metal);
+          for(const a of [-1,1])
+            b.box(px+a*(w/8-.09),d.y+.005,pz-l/12+.09,.048,.01,.048,[.36,.32,.24],metal);
+        }
+        const drain=outerEdge-d.side*.53;
+        b.box(drain,d.y+.006,pz,.47,.012,l/6-.06,darkIron);
+        for(let n=-5;n<=5;n++)
+          b.box(drain,d.y+.019,pz+n*.17,.43,.018,.052,[.26,.27,.25],metal);
+        b.box(outerEdge,d.y+.49,pz,.32,.98,.12,[.24,.27,.27],metal);
+      }
+      for(const h of [.25,.64])
+        pipe([outerEdge-d.side*.18,d.y+h,d.zMin],[outerEdge-d.side*.18,d.y+h,d.zMax],.045,[.45,.24,.1]);
       b.box(streetEdge, d.y + 0.03, cz, 0.16, 0.05, l - 0.6, d.side > 0 ? cyan : lamp, { g: 1.6 });
       b.box(outerEdge, d.y + 0.48, cz, 0.24, 0.96, l, iron);
       b.box(outerEdge, d.y + 0.98, cz, 0.30, 0.10, l, brass);
@@ -519,6 +539,11 @@
         b.box(cx, sy - stepH * 0.5, sz, w, stepH, Math.abs(dz) + 0.14, iron);
         // Glowing warm brass stair-nosing strip on every step for instant visual readability
         b.box(cx, sy + 0.025, sz, w - 0.18, 0.04, 0.10, lamp, { g: 1.2 });
+      }
+      for(const x of [rm.xMin+.28,rm.xMax-.28]){
+        for(let i=0;i<steps;i++){
+          b.box(x,rm.y0+(i+.5)*dy+.013,rm.z0+(i+.5)*dz-.085,.13,.024,.044,brass);
+        }
       }
       // Solid side stringers, handrails & posts
       for (const sx of [rm.xMin + 0.08, rm.xMax - 0.08]) {
@@ -541,14 +566,29 @@
       b.tube([v.x, v.y + 0.08, v.z], [v.x, v.y + 0.24, v.z], v.r * 0.78, v.r * 0.78, cyan, { sides: 14, g: 2.2 });
     }
 
-    // 6. Rooftop-to-Rooftop Zipline Anchor Pylons & Glowing Catenary Cables!
+    // Suspended cable shoes keep the boarding zone clear.
     for (const line of ziplines) {
       for (const end of [line.a, line.b]) {
-        // Steel & brass anchor tower on the roof
-        b.box(end.x, end.roofY + 0.12, end.z, 0.75, 0.24, 0.75, darkIron);
-        b.tube([end.x, end.roofY + 0.2, end.z], [end.x, end.y + 0.25, end.z], 0.14, 0.10, iron, { sides: 10 });
-        b.tube([end.x, end.y - 0.18, end.z], [end.x, end.y + 0.18, end.z], 0.24, 0.24, brass, { sides: 12 });
-        b.box(end.x, end.y + 0.36, end.z, 0.28, 0.22, 0.28, zipCol, { g: 2.8 });
+        const {x,y,z,roofY}=end, side=Math.sign(x);
+        const deck=decks.find(d=>d.kind==='roof' && x>=d.xMin && x<=d.xMax && z>=d.zMin && z<=d.zMax);
+        const edge=deck ? (side>0?deck.xMax:deck.xMin) : side*26.9;
+        // Tension wires run out to the parapet above head level.
+        for(const a of [-1,1]){
+          const ez=z+a*.86;
+          pipe([x,y+.14,z],[edge,y+.7,ez],.024,iron);
+          pipe([edge,roofY+.25,ez],[edge,y+.7,ez],.05,brass);
+          b.box(edge,roofY+.26,ez,.2,.52,.24,iron);
+          b.tube([x,y,z+a*.07],[x,y,z+a*.115],.21,.21,brass,{sides:16});
+        }
+        pipe([x,y,z-.15],[x,y,z+.15],.08,iron);
+        b.ring(x,y,z,.17,.036,zipCol,'z',{segs:14,sides:5,g:1.55});
+        // Flush landing plate, radial brass fasteners and inset luminous guide.
+        b.tube([x,roofY+.008,z],[x,roofY+.023,z],.73,.71,iron,{sides:24});
+        b.ring(x,roofY+.025,z,.55,.018,zipCol,'y',{segs:24,sides:4,g:.82});
+        for(let k=0;k<8;k++){
+          const a=k*Math.PI/4;
+          b.box(x+.645*Math.cos(a),roofY+.029,z+.645*Math.sin(a),.045,.015,.045,brass);
+        }
       }
       // Segmented catenary cable from A to B
       const segs = 14;
