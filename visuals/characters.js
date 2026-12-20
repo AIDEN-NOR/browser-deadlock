@@ -568,19 +568,21 @@
             st.animStepT = game.time;
             st.animShootPending = 0;
           }
+          const hurtAmt = Math.min(1, Math.max(st.rig.hurt || 0, c.hurtPower || 0));
+          const hurtSide = c.hurtSide != null ? c.hurtSide : ((c.x - cam[0]) > 0 ? 1 : -1);
           const creepDesc = {
             linearScene: game.postProcess?.capturing,
             kind,
             ref: c,
             dt: stepDt,
             step: needStep,
-            hurt: st.rig.hurt || 0,
+            hurt: hurtAmt,
             animato: st.animato,
             animInp: {
               speed: st.animSpeed || 0,
               shoot: shootPulse,
-              hurt: st.rig.hurt || 0,
-              hurtDir: ((c.x - cam[0]) > 0 ? 1 : -1),
+              hurt: hurtAmt,
+              hurtDir: hurtSide,
               fall: c.fall || 0,
               dead: c.hp <= 0,
             },
@@ -609,19 +611,27 @@
           r.gl.depthMask(true);
         }
       }
-      // creeps that disappeared this frame collapse as short-lived ghosts
+      // creeps that disappeared this frame collapse & tumble backward along their knockback velocity
       for (const [id, st] of this.creepMap) {
         if (!seen.has(id)) {
-          this.ghosts.push({ st, t: 0 });
+          const cc = st.c || {};
+          this.ghosts.push({ st, t: 0, vx: cc.kbVx || 0, vz: cc.kbVz || 0 });
           this.creepMap.delete(id);
           if (this._creepAnim) delete this._creepAnim[id];
         }
       }
-      const dtG = game.time - (this._gt || game.time); this._gt = game.time;
-      this.ghosts = this.ghosts.filter(g => (g.t += Math.max(0, dtG)) < 0.8);
+      const dtG = Math.min(0.05, Math.max(0, game.time - (this._gt || game.time))); this._gt = game.time;
+      this.ghosts = this.ghosts.filter(g => (g.t += dtG) < 0.85);
       for (const g of this.ghosts) {
         const c = g.st.c, ally = g.st.kind === 'ally', model = this.creepModel(g.st.kind);
-        const f = V.clamp(g.t / 0.45, 0, 1), k = 1 - g.t / 0.8;
+        // Carry knockback slide across the wet street as the creep topples
+        if (dtG > 0 && (g.vx || g.vz)) {
+          const drag = Math.exp(-5.5 * dtG);
+          c.x = Math.max(-10.5, Math.min(10.5, c.x + g.vx * dtG));
+          c.z = Math.max(-72, Math.min(72, c.z + g.vz * dtG));
+          g.vx *= drag; g.vz *= drag;
+        }
+        const f = V.clamp(g.t / 0.45, 0, 1), k = 1 - g.t / 0.85;
         if (g.st.animato && this.skinned?.drawSkinnedCreep(r, {
           kind: g.st.kind, animato: g.st.animato, dt: dtG,
           animInp: { dead:true, speed:0 }, linearScene: game.postProcess?.capturing,

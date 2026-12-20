@@ -1004,15 +1004,16 @@ class DeadlockGame {
       const dot = (vx * fx + vz * fz) / dist;
       if (dist <= range && (dist < 1.8 || dot > arcCos)) {
         hitCount++;
-        this.damageCreep(c, dmg, false, this.selectedHeroId==='ren' ? '⚔ ' : empowered ? '⚓⚡ ' : '⚓ ');
-        const kb = empowered ? 2.4 : 1.1;
-        c.x = Math.max(-10.5, Math.min(10.5, c.x + (vx / dist) * kb));
-        c.z = Math.max(-72, Math.min(72, c.z + (vz / dist) * kb));
+        this.damageCreep(c, dmg, true, this.selectedHeroId==='ren' ? '⚔ ' : empowered ? '⚓⚡ ' : '⚓ ', p.x, p.z);
+        const kbVel = empowered ? 14.5 : 8.5;
+        c.kbVx = (c.kbVx || 0) + (vx / dist) * kbVel;
+        c.kbVz = (c.kbVz || 0) + (vz / dist) * kbVel;
+        c.staggerTimer = Math.max(c.staggerTimer || 0, empowered ? 0.42 : 0.28);
         if (empowered) {
           c.slowTimer = Math.max(c.slowTimer || 0, 1.5);
           if (!c.trip) this.tripCreep(c, true);
         }
-        this.spawnBurstParticles(c.x, c.y + 1.15, c.z, [0.35, 0.96, 0.92], empowered ? 14 : 8, 6.0, 0.2, 'water');
+        this.spawnBurstParticles(c.x, c.y + 1.15, c.z, this.selectedHeroId==='ren' ? [1.0, 0.35, 0.28] : [0.35, 0.96, 0.92], empowered ? 14 : 9, 6.5, 0.2, this.selectedHeroId==='ren' ? 'spark' : 'water');
       }
     }
 
@@ -1029,6 +1030,7 @@ class DeadlockGame {
 
     if (hitCount > 0) {
       this.notifyHit(empowered ? 'empowered' : 'melee');
+      this.hitstopTimer = Math.max(this.hitstopTimer || 0, empowered ? 0.052 : 0.036);
       if (this.combatVfx) this.combatVfx.spark(p.x + fx * 2.2, p.y + 1.1, p.z + fz * 2.2, empowered ? [0.35, 1.0, 0.92] : [0.45, 0.9, 0.95], empowered ? 12 : 7);
     }
     if (hitCount > 0 && p.lifesteal > 0) {
@@ -1311,6 +1313,35 @@ class DeadlockGame {
       this.eliteEffects?.damageSparks?.(creep.x, creep.y+1.1, creep.z, creep.team===-1?[1.0,0.5,0.3]:[0.35,0.95,0.85]);
     }
     creep.hp -= actual;
+    // Visceral physical hit-reaction: directional knockback velocity, skeletal flinch, hit-flash & brief stagger!
+    const sx = fromX !== undefined ? fromX : (fromPlayer ? this.player.x : creep.x);
+    const sz = fromZ !== undefined ? fromZ : (fromPlayer ? this.player.z : creep.z - creep.team);
+    const dx = creep.x - sx, dz = creep.z - sz;
+    const dLen = Math.hypot(dx, dz) || 1;
+    const nx = dx / dLen, nz = dz / dLen;
+    const isCrit = labelPrefix && labelPrefix.includes('🎯');
+    const isMelee = labelPrefix && (labelPrefix.includes('⚔') || labelPrefix.includes('⚓'));
+    const isDot = labelPrefix && (labelPrefix.includes('☠') || labelPrefix.includes('🔥'));
+    if (!isDot) {
+      const power = Math.max(0.32, Math.min(1.25, actual / 85));
+      creep.hurtPower = Math.min(1.0, Math.max(creep.hurtPower || 0, isCrit || isMelee ? 1.0 : 0.45 + power * 0.55));
+      creep.hurtTimer = Math.max(creep.hurtTimer || 0, isCrit || isMelee ? 0.34 : 0.24);
+      creep.hurtSide = (nx * creep.team) >= 0 ? 1 : -1;
+      // Smooth physical knockback impulse (heavier on melee & crits, lighter on rapid gunfire & elites)
+      const kbScale = creep.elite ? 0.32 : 1.0;
+      const kbPush = (fromPlayer ? (isMelee ? 4.2 : isCrit ? 6.4 : 3.2) : 1.6) * power * kbScale;
+      creep.kbVx = (creep.kbVx || 0) + nx * kbPush;
+      creep.kbVz = (creep.kbVz || 0) + nz * kbPush;
+      // Brief combat stagger interrupts march & slightly delays return fire so hits feel weighty
+      if (fromPlayer && (isMelee || isCrit || actual >= 45)) {
+        const stag = (isMelee ? 0.26 : isCrit ? 0.24 : 0.14) * (creep.elite ? 0.4 : 1.0);
+        creep.staggerTimer = Math.max(creep.staggerTimer || 0, stag);
+        creep.shootCd = Math.max(creep.shootCd || 0, 0.22);
+      }
+      if (fromPlayer && (isCrit || creep.hp <= 0)) {
+        this.hitstopTimer = Math.max(this.hitstopTimer || 0, creep.hp <= 0 ? 0.044 : 0.032);
+      }
+    }
     if (fromPlayer) {
       if (this.player.lifesteal > 0) {
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + actual * this.player.lifesteal);
@@ -2193,6 +2224,10 @@ class DeadlockGame {
   update(dt) {
     if (this.progress.open) return;
     dt = Math.min(dt, 0.05);
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      dt *= 0.22;
+    }
     this.time += dt;
     if (!this.victory) this.matchTime += dt;
 
@@ -2753,6 +2788,26 @@ class DeadlockGame {
             continue;
           }
         }
+      }
+
+      // Physical hit-reaction decay & smooth knockback slide across the wet pavement
+      if (c.hurtTimer > 0) {
+        c.hurtTimer = Math.max(0, c.hurtTimer - dt);
+        c.hurtPower = c.hurtTimer > 0 ? (c.hurtPower || 0) * Math.exp(-5.5 * dt) : 0;
+      }
+      if (c.kbVx || c.kbVz) {
+        const kbDrag = Math.exp(-9.5 * dt);
+        c.x = Math.max(-10.5, Math.min(10.5, c.x + (c.kbVx || 0) * dt));
+        c.z = Math.max(-72, Math.min(72, c.z + (c.kbVz || 0) * dt));
+        c.kbVx = (c.kbVx || 0) * kbDrag;
+        c.kbVz = (c.kbVz || 0) * kbDrag;
+        if (Math.abs(c.kbVx) < 0.08) c.kbVx = 0;
+        if (Math.abs(c.kbVz) < 0.08) c.kbVz = 0;
+      }
+      if (c.staggerTimer > 0) {
+        c.staggerTimer = Math.max(0, c.staggerTimer - dt);
+        targets?.write(i, c);
+        continue;
       }
 
       // Status damage still ticks while down. The creep cannot shoot, deny or march.

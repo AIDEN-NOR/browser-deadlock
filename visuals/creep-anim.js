@@ -73,13 +73,20 @@
         o.Head[0] += 0.06 * kick * standing;
       }
 
-      // directional hit-flinch (brief)
-      this.flinch = step(this.flinch, inp.hurt||0, 16, dt);
+      // expressive directional hit-flinch & stagger recoil (pelvis rock, torso twist, head whiplash, arms fling)
+      this.flinch = step(this.flinch, inp.hurt||0, (inp.hurt||0) > this.flinch ? 28 : 9, dt);
       if (this.flinch > 0.01) {
         const f = this.flinch;
-        o.Spine[0] += 0.55*f; o.Head[0] += 0.35*f;
-        o.ArmR[0] += 0.35*f; o.ArmL[0] += 0.35*f;
-        o.Spine[1] += (inp.hurtDir||0)*0.3*f;
+        const hd = clamp(inp.hurtDir || 0, -1, 1);
+        o.Root[0] -= 0.22 * f;
+        o.Root[2] += hd * 0.14 * f;
+        o.Spine[0] += 0.68 * f;
+        o.Spine[1] += hd * 0.48 * f;
+        o.Head[0] += 0.52 * f;
+        o.Head[1] -= hd * 0.35 * f;
+        o.ArmR[0] += 0.48 * f; o.ArmR[2] -= 0.42 * f;
+        o.ArmL[0] += 0.55 * f; o.ArmL[2] += 0.42 * f;
+        o.ThighL[0] += 0.24 * f; o.ShinL[0] += 0.28 * f;
       }
 
       // knockdown / trip: c.fall is signed -1..1. Pose to lying angle + legs drawn up.
