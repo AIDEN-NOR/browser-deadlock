@@ -183,7 +183,7 @@ const BattleHUD = (() => {
     plate(c,-136,-136,272,272,'#1c2431','#696351',38);
     c.clip();
     // Schematic: street width exaggerated to separate units along the avenue.
-    const X=u=>Math.sign(u.x)*(Math.min(12,Math.abs(u.x))*4+Math.max(0,Math.abs(u.x)-12)*3.25), Y=u=>-u.z*1.4;
+    const X=u=>Math.sign(u.x)*(Math.min(12,Math.abs(u.x))*4+Math.max(0,Math.abs(u.x)-12)*2.12), Y=u=>-u.z*1.4;
     for(const side of [-1,1]){
       c.fillStyle='#414957';
       for(let j=-4;j<=4;j++) c.fillRect(side*106-17,28*j-11,34,22);
@@ -198,10 +198,17 @@ const BattleHUD = (() => {
     for(const block of window.CAVisuals?.Quarters?.blocks||[]){
       const z=Y(block), side=block.side;
       c.fillStyle=block.park?'#204f43':'#644c37';
-      c.fillRect(side*45,z-8,side*76,16);
+      c.fillRect(side*45,z-8,side*52,16);
       c.fillStyle=block.park?mint:gold;
-      c.fillRect(side*45,z-1,side*68,2);
-      diamond(c,side*86,z,6,ink,block.park?mint:gold,2);
+      c.fillRect(side*45,z-1,side*50,2);
+      diamond(c,side*77,z,6,ink,block.park?mint:gold,2);
+    }
+    for (const tunnel of window.CAVisuals?.Cellars?.routes||[]) {
+      const x=tunnel.side*119,y=Y(tunnel.a),end=Y(tunnel.b);
+      c.beginPath();c.moveTo(tunnel.side*96,y);c.lineTo(x,y);c.lineTo(x,end);c.lineTo(tunnel.side*96,end);
+      paint(c,null,ink,8);
+      paint(c,null,tunnel.side<0?gold:mint,3);
+      for(const z of [y,end])diamond(c,tunnel.side*96,z,5,ink,ivory,2);
     }
     const route=[{x:0,z:-84},...g.outposts,g.guardian];
     for(let i=1;i<route.length;i++){
@@ -231,7 +238,11 @@ const BattleHUD = (() => {
     teams(c,g);
     if(district&&!g.directorActive){
       diamond(c,47,45,17,ink,gold);diamond(c,47,45,7,gold);
-      label(c,(window.CAVisuals?.Quarters?.at(g.player.x,g.player.z)?.name||district.name).toUpperCase(),80,46,22,ivory,'left',340);
+      const cellar=window.CAVisuals?.Cellars;
+      const area=cellar?.contains(g.player.x,g.player.z)?cellar.route(g.player.x).name:window.CAVisuals?.Quarters?.at(g.player.x,g.player.z)?.name;
+      label(c,(area||district.name).toUpperCase(),80,46,22,ivory,'left',340);
+      const exit=cellar?.direction(g.player);
+      if(exit)label(c,exit,80,74,18,g.player.x<0?gold:mint,'left',350);
     }
     if(!g.shopOpen&&!g.victory){
       player(c,g,hero);abilities(c,g,hero);

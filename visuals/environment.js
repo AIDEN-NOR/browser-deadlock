@@ -351,7 +351,7 @@
     }
     for (const side of [-1, 1]) {                          // second row above the street roofs
       for (let z = -120; z <= 124; z += 17) {
-        const x = side * (47 + rnd() * 44);
+        const x = side * (58 + rnd() * 44);
         tower(b, x, z + (rnd() - 0.5) * 5, 9 + rnd() * 8, 9 + rnd() * 8, 46 + rnd() * 70, rnd, cfg, rnd() > 0.55);
       }
     }
@@ -504,7 +504,7 @@
       const rnd = V.rng(V.strHash(this.districtId) + 7);
       this.recs = V.Buildings ? V.Buildings.build(this) : [];
       const street = V.StreetDetails ? V.StreetDetails.build(this) : { chunks: [], dynamic: null };
-      this.chunks = street.chunks.concat(V.Avenue ? V.Avenue.build(r) : [], V.Quarters?.build(r) || []); this.streetDyn = street.dynamic;
+      this.chunks = street.chunks.concat(V.Avenue ? V.Avenue.build(r) : [], V.Quarters?.build(r) || [], V.Cellars?.build(r) || []); this.streetDyn = street.dynamic;
       // projecting neon signs over the avenue (face +-Z so they read when looking down the street)
       (this.game.neonSigns || []).slice(0, 6).forEach((ns, i) => {
         this.signs.push({ pos: [ns.side * (13.8 - 2.2), ns.y, ns.z], scale: [4.4, 1.1, 0.18], rect: SignAtlas.wideRect(i), tint: [0.1, 0.1, 0.13, 1], z: ns.z, glow: ns.col });
@@ -562,7 +562,8 @@
     drawBackdrop(r) {
       if (!this.ready) return;
       const g = this.cfg.ground;
-      r.drawTRS('box', [r.camPos[0], -0.62, r.camPos[2]], 0, [900, 0.5, 900], g, 0);
+      r.drawTRS('box', [0, -0.62, r.camPos[2]], 0, [70, 0.5, 900], g, 0);
+      r.drawTRS('box', [0, -4.6, r.camPos[2]], 0, [900, 0.5, 900], g, 0);
       this.backdrop.forEach(m => r.drawBatchMesh(m, null, null));
     }
 

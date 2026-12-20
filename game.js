@@ -147,7 +147,7 @@ class DeadlockGame {
         const isRecessed = recessedSlots.some(s => s.side === side && s.z === z);
         const court = !!window.CAVisuals?.Avenue?.openings.some(c => c.z === z && c.side === side);
         const quarter = window.CAVisuals?.Quarters?.blocks.find(c=>c.side===side && c.z===z);
-        const x = side * ((quarter ? window.CAVisuals.Quarters.back : court ? 23.8 : isRecessed ? 19.6 : 13.8) + w * 0.5);
+        const x = side * ((quarter ? (window.CAVisuals.Cellars?.end ?? window.CAVisuals.Quarters.back) : court ? 23.8 : isRecessed ? 19.6 : 13.8) + w * 0.5);
         const col = brickColors[Math.floor(rand() * brickColors.length)];
         this.buildings.push({ court, quarter, x, y: h * 0.5, z, w, h, d, col, side, roofTower: rand() > 0.55 });
       }
@@ -3159,7 +3159,8 @@ class DeadlockGame {
     const abPullback = abSt ? (abSt.camBoost || 0) * 0.72 : 0;
     const zipBack = (p.onZipline ? 5.2 : 3.85) + abPullback;
     const shoulder = p.onZipline ? 1.55 : 1.08;
-    const camY = p.onZipline ? (p.y + 1.45) : Math.max(0.75, p.y + 2.18 + crouch + abPullback * 0.18 - Math.sin(p.pitch) * 1.4);
+    const minEye = Math.abs(p.x)>30 ? p.y+.65 : .75;
+    const camY = p.onZipline ? (p.y + 1.45) : Math.max(minEye, p.y + 2.18 + crouch + abPullback * 0.18 - Math.sin(p.pitch) * 1.4);
 
     const eye = [
       p.x + rightX * shoulder - fx * zipBack,
@@ -3198,6 +3199,10 @@ class DeadlockGame {
 
     if (this.player.onZipline) {
       r.addPointLight(this.player.x, this.player.y+2.5, this.player.z, 9, .48, 1, .08);
+    }
+    if (window.CAVisuals?.Cellars?.contains(this.player.x,this.player.z)) {
+      const p=this.player;
+      r.addPointLight(p.x,p.y+2.9,p.z,8,...(p.x<0?[1,.52,.24]:[.25,.78,.9]));
     }
     const abLight = this.visuals?.getAbilityState ? this.visuals.getAbilityState(0.25) : null;
     if (abLight && abLight.handWorld && abLight.glow > 0.05) {
@@ -3306,7 +3311,7 @@ class DeadlockGame {
     if (this.combatVfx) this.combatVfx.render(r, this.footTrails && !this.footTrails.failed && !this.menuMode && this._muzzleLight ? this.getMuzzlePos() : null);
     if (!this.menuMode) this.eliteEffects?.render(r);
     if (!this.menuMode) this.footTrails?.render(r,this.time,this);
-    if (this.atmosphere) this.atmosphere.render(r);
+    if (this.atmosphere && !window.CAVisuals?.Cellars?.contains(this.player.x,this.player.z)) this.atmosphere.render(r);
     if (this.postProcess) this.postProcess.render(this.time);
     if (!this.menuMode) this.renderHud2D();
   }

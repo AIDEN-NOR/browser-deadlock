@@ -259,6 +259,8 @@
     // PHYSICS: MULTI-LEVEL FLOORS, LADDER CLIMBING, ROOM ENTRY & FURNITURE AABB
     // -------------------------------------------------------------------------
     getGroundHeight(x, z, curY) {
+      const cellar=window.CAVisuals?.Cellars;
+      if(cellar?.contains(x,z))return cellar.grade(Math.abs(x));
       let bestY = this.game.road?.bed?.(x,z) ?? 0;
       for (const pl of this.platforms) {
         if (x >= pl.xMin - 0.35 && x <= pl.xMax + 0.35 && z >= pl.zMin - 0.35 && z <= pl.zMax + 0.35) {
@@ -369,6 +371,18 @@
         }
       }
 
+      const cellar=window.CAVisuals?.Cellars;
+      // Resolve bends before sampling the sloping floor, including dash frames.
+      if(cellar && Math.abs(p.x)>34.2)cellar.constrain(p,p.z-p.vz*dt);
+      const below=cellar?.contains(p.x,p.z);
+      if(below){
+        const bed=cellar.grade(Math.abs(p.x));
+        if(p.vy===0 || p.y<bed){p.y=bed;p._peakY=bed;}
+        if(p.y>bed+cellar.clearance-2.22){
+          p.y=bed+cellar.clearance-2.22;
+          p.vy=Math.min(-.01,p.vy);
+        }
+      }
       // Track peak fall height for automatic High-Ground Drop-Slam shockwave!
       if (p.y > 0.2) {
         p._peakY = Math.max(p._peakY || 0, p.y);
@@ -384,7 +398,7 @@
         p.vy -= 24.0 * dt;
         p.y += p.vy * dt;
         if (p.y <= floorY) {
-          const droppedHigh = (p._peakY || 0) - floorY >= 3.2;
+          const droppedHigh = !below && (p._peakY || 0) - floorY >= 3.2;
           p.y = floorY;
           p.vy = 0;
           p._peakY = floorY;

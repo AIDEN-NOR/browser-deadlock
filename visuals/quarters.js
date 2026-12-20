@@ -19,6 +19,7 @@
   }
   function constrain(p,previousZ=p.z){
     if(Math.abs(p.x)<=11.4)return false;
+    if(V.Cellars?.constrain(p,previousZ))return true;
     const c=blocks.find(b=>p.x*b.side>0 && Math.abs(previousZ-b.z)<=
       (Math.abs(p.x)>12?7:edge-.52));
     if(!c)return false;
@@ -38,6 +39,7 @@
     return true;
   }
   function clip(p,eye){
+    if(V.Cellars?.camera(p,eye))return true;
     const c=at(p.x,p.z);
     if(!c)return false;
     const dx=(eye[0]-p.x)*c.side,dz=eye[2]-p.z;
@@ -57,13 +59,15 @@
     return true;
   }
   function wallHit(ray,maxT){
-    let hit=null;
+    let hit=V.Cellars?.hit(ray,maxT)||null;
+    if(hit)maxT=hit.t;
     for(const c of blocks){
       const u=c.side*ray.ox,v=ray.oz-c.z,du=c.side*ray.dx;
       function plane(t,normal){
         if(!Number.isFinite(t)||t<=.05||t>=maxT)return;
         const x=u+du*t,z=v+ray.dz*t,y=ray.oy+t*ray.dy;
         if(x<12-.001||x>back+.001||Math.abs(z)>edge+.001||y<0||y>12)return;
+        if(x>=back-.001 && V.Cellars && Math.abs(z)<V.Cellars.width && y<V.Cellars.clearance)return;
         maxT=t;
         hit={kind:'wall',t,obj:null,point:[c.side*x,y,c.z+z],normal};
       }

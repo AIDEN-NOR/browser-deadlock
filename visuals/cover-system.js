@@ -295,6 +295,7 @@
       const p = g && g.player;
       if (!p || !cam || !cam.eye || !cam.target) return cam;
 
+      if (Math.abs(p.x)>29 && window.CAVisuals?.Cellars) return cam;
       const eye = cam.eye.slice();
       const target = cam.target.slice();
 
