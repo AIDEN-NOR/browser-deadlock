@@ -354,6 +354,14 @@
         }
       }
 
+      const lifts=window.CAVisuals?.Lifts;
+      if(lifts && ray.dy<-.001){
+        const t=(lifts.height-ray.oy)/ray.dy;
+        const x=ray.ox+t*ray.dx,z=ray.oz+t*ray.dz;
+        if(t>.05 && t<bestT && lifts.floor(x,z,lifts.height)){
+          bestT=t;hit={kind:'wall',t,obj:null,point:[x,lifts.height,z],normal:[0,1,0]};
+        }
+      }
       const quarterHit=window.CAVisuals?.Quarters?.wallHit(ray,bestT);
       if(quarterHit){hit=quarterHit;bestT=hit.t;}
 

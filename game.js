@@ -149,7 +149,9 @@ class DeadlockGame {
         const quarter = window.CAVisuals?.Quarters?.blocks.find(c=>c.side===side && c.z===z);
         const x = side * ((quarter ? (window.CAVisuals.Cellars?.end ?? window.CAVisuals.Quarters.back) : court ? 23.8 : isRecessed ? 19.6 : 13.8) + w * 0.5);
         const col = brickColors[Math.floor(rand() * brickColors.length)];
-        this.buildings.push({ court, quarter, x, y: h * 0.5, z, w, h, d, col, side, roofTower: rand() > 0.55 });
+        const roofTower = rand() > 0.55;
+        if(z===window.CAVisuals?.Lifts?.z)continue;
+        this.buildings.push({ court, quarter, x, y: h * 0.5, z, w, h, d, col, side, roofTower });
       }
     }
 
@@ -524,6 +526,7 @@ class DeadlockGame {
     if (this.aftermath) this.aftermath.reset();
     if (this.destruction) this.destruction.reset();
     if (this.combatWorld) this.combatWorld.reset();
+    window.CAVisuals?.Lifts?.reset();
     if (this.interiors) this.interiors.reset();
     if (this.cover) this.cover.reset();
     if (this.abilityVfx) this.abilityVfx.reset();
@@ -605,7 +608,7 @@ class DeadlockGame {
       if (e.code === 'KeyV') this.startReload();
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.triggerDash();
       if (e.code === 'ControlLeft' || e.code === 'KeyC') this.triggerSlide();
-      if (e.code === 'KeyF') this.handleJumpOrZipline();
+      if (e.code === 'KeyF' && !e.repeat && !window.CAVisuals?.Lifts?.use(this.player,this.audio)) this.handleJumpOrZipline();
       if (e.code === 'KeyZ' && !e.repeat) this.triggerTeleport();
       if (e.code === 'KeyG' && this.cover) {
         this.cover.toggleCover();
@@ -1780,7 +1783,7 @@ class DeadlockGame {
       const fromZ=p.z;
       p.x += fx*lungeDist;
       p.z = Math.max(-88, Math.min(76, p.z + fz * lungeDist));
-      if (!window.CAVisuals?.Quarters?.constrain(p,fromZ) && !window.CAVisuals?.Avenue?.constrain(p)) p.x=Math.max(-11.2,Math.min(11.2,p.x));
+      if (!window.CAVisuals?.Lifts?.constrain(p) && !window.CAVisuals?.Quarters?.constrain(p,fromZ) && !window.CAVisuals?.Avenue?.constrain(p)) p.x=Math.max(-11.2,Math.min(11.2,p.x));
       const cleaveR = (4.6 + (this.progress.bonus.cleave||0)) * (p.ownedItems.has('w4') ? 1.25 : 1.0);
       const cleaveDmg = dmg * 1.15 * (1+(this.progress.bonus.cleavePower||0));
       const arcCos = 0.35; // ~70° half-angle cone in front
@@ -2287,6 +2290,7 @@ class DeadlockGame {
   }
 
   updatePlayer(dt) {
+    const previousX=this.player.x;
     const p = this.player;
     p.wardTime = Math.max(0, p.wardTime - dt);
     if (!p.wardTime) p.ward = 0;
@@ -2311,6 +2315,7 @@ class DeadlockGame {
       p.hp = Math.min(p.maxHp, p.hp + 42 * dt);
     }
 
+    if (window.CAVisuals?.Lifts?.tick(p,dt,this.audio)) return;
     if (p.onZipline) {
       const bend = Math.abs(this.railX(p.z))/3.25;
       const speed = p.railSpeed || 18;
@@ -2424,6 +2429,7 @@ class DeadlockGame {
 
     // Gravity, Verticality (Ladders/Balconies) & Interior/Street Boundaries
     if (this.interiors) {
+      window.CAVisuals?.Lifts?.guard(p,previousX);
       this.interiors.updatePlayerPhysics(p, dt);
     } else {
       if (p.y > 0 || p.vy !== 0) {
@@ -2871,7 +2877,7 @@ class DeadlockGame {
             const overlap = minPD - d;
             // Hero feels the creep's weight (78% push on hero, 22% yield on creep -> enables Dota-style creep blocking)
             p.x += nx*overlap*.78;
-            if(!window.CAVisuals?.Avenue?.constrain(p)) p.x=Math.max(-11.2,Math.min(11.2,p.x));
+            if(!window.CAVisuals?.Lifts?.constrain(p) && !window.CAVisuals?.Avenue?.constrain(p)) p.x=Math.max(-11.2,Math.min(11.2,p.x));
             p.z = Math.max(-88, Math.min(76, p.z + nz * overlap * 0.78));
             c.x = Math.max(-10.5, Math.min(10.5, c.x - nx * overlap * 0.22));
             c.z = Math.max(-72, Math.min(72, c.z - nz * overlap * 0.22));
@@ -3823,7 +3829,9 @@ class DeadlockGame {
       }
 
       // Sky-Zipline prompt
-      if (!p.onZipline && this.canGrabRail(p)) {
+      const liftHint=window.CAVisuals?.Lifts?.prompt(p);
+      if(liftHint)this.drawPill(ctx,960,814,liftHint,'#ffd166');
+      else if (!p.onZipline && this.canGrabRail(p)) {
         this.drawPill(ctx, 960, 814, '⚡ [F] НЕБЕСНЫЙ ЗИПЛАЙН', '#b6ff51');
       } else if (p.onZipline) {
         this.drawPill(ctx, 960, 814, '⚡ ПОЛЁТ ПО ЗИПЛАЙНУ — [SPACE] УДАР СВЕРХУ', '#b6ff51');

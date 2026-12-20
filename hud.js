@@ -195,6 +195,16 @@ const BattleHUD = (() => {
         c.fillStyle='#7d8798';c.fillRect(X({x:room.xMin}),-room.zMax*1.4,X({x:room.xMax})-X({x:room.xMin}),(room.zMax-room.zMin)*1.4);
       }
     }
+    const lifts=window.CAVisuals?.Lifts;
+    if(lifts){
+      c.fillStyle='#ab8d53';
+      c.fillRect(-57,-lifts.span*1.4-1,114,2);
+      for(const car of lifts.cars){
+        const x=car.side*47,y=-lifts.stop*1.4;
+        diamond(c,x,y,8,ink,gold,2);
+        c.beginPath();c.moveTo(x-3,y+1);c.lineTo(x,y-2);c.lineTo(x+3,y+1);paint(c,null,gold,2);
+      }
+    }
     for(const block of window.CAVisuals?.Quarters?.blocks||[]){
       const z=Y(block), side=block.side;
       c.fillStyle=block.park?'#204f43':'#644c37';

@@ -259,6 +259,8 @@
     // PHYSICS: MULTI-LEVEL FLOORS, LADDER CLIMBING, ROOM ENTRY & FURNITURE AABB
     // -------------------------------------------------------------------------
     getGroundHeight(x, z, curY) {
+      const deck=window.CAVisuals?.Lifts?.floor(x,z,curY);
+      if(deck!=null)return deck;
       const cellar=window.CAVisuals?.Cellars;
       if(cellar?.contains(x,z))return cellar.grade(Math.abs(x));
       let bestY = this.game.road?.bed?.(x,z) ?? 0;
@@ -426,7 +428,7 @@
 
       // 2. Horizontal bounds: street corridor [-11.4, +11.4] EXCEPT open room portals, interiors & balconies!
       const rad = 0.52;
-      if (window.CAVisuals?.Avenue?.constrain(p)) {
+      if (window.CAVisuals?.Lifts?.constrain(p) || window.CAVisuals?.Avenue?.constrain(p)) {
         // Courtyard bounds already applied, including during jumps.
       } else if (p.y >= 3.8) {
         // On 2nd-floor balcony level: allow stepping along balcony [-14.2 .. +14.2]
