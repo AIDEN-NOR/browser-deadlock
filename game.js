@@ -2410,11 +2410,14 @@ class DeadlockGame {
       const u = Math.max(0, Math.min(1, 1 - p.dashTimer / 0.26));
       p.dashTimer -= step;
       // Smooth ease-out burst: crisp initial acceleration settling naturally into run momentum
-      const dashSpd = 31.5 * (1 - 0.50 * u * u);
+      // Average the quadratic over this frame for a 7.02 m dash at any FPS.
+      const end = u + step / .26;
+      const dashSpd = 32.4 * (1 - (u*u + u*end + end*end)/6);
       p.x += p.dashDir[0] * dashSpd * step;
       p.z += p.dashDir[1] * dashSpd * step;
       p.vx = p.dashDir[0] * dashSpd * 0.42;
       p.vz = p.dashDir[1] * dashSpd * 0.42;
+      if(p.dashTimer<=0 && !(this.keys.KeyW||this.keys.KeyA||this.keys.KeyS||this.keys.KeyD)) p.vx=p.vz=0;
       p._dashTrailCd = (p._dashTrailCd || 0) - step;
       if (p._dashTrailCd <= 0) {
         p._dashTrailCd = 0.036;
