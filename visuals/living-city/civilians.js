@@ -33,6 +33,8 @@
       this.animals = [];
       this.vehicles = [];
       this.parked = [];
+      this.fleet = new Map();
+      this.matrix = new Float32Array(16);
       this.panicTimer = 0;
       this.panicOrigin = [0, 0];
       this._lastBulletCount = 0;
@@ -122,26 +124,26 @@
       ];
       // Streetcar tram gliding along outer-left rail
       this.vehicles.push({
-        kind: 'tram', x: -7.6, z: -55, dir: 1, spd: 5.8,
+        kind: 'tram', x: -5.15, z: -55, dir: 1, spd: 5.8,
         col: [0.62, 0.18, 0.14], len: 8.6, w: 2.2, h: 2.8,
       });
       for (let i = 0; i < 8; i++) {
         const dir = i % 2 === 0 ? 1 : -1;
         this.vehicles.push({
-          kind: 'car',
+          kind: ['sedan','taxi','coupe','sedan'][i%4],
           x: dir > 0 ? 7.6 : -7.6,
           z: -68 + i * 18,
           dir,
-          spd: 6.2 + (i % 3) * 1.4,
+          spd: dir>0 ? 6.8 : 7.6,
           col: carPalette[i % carPalette.length],
           len: 4.1, w: 1.75, h: 1.35,
         });
       }
 
       // Parked 1940s cars neatly along the curb
-      for (let z = -54; z <= 54; z += 27) {
-        this.parked.push({ x: -9.4, z, yaw: 0, col: carPalette[Math.abs(z) % carPalette.length] });
-        this.parked.push({ x: 9.4, z: z + 12, yaw: Math.PI, col: carPalette[(Math.abs(z) + 1) % carPalette.length] });
+      // Keep side-street entrances, quest terminals and wreckable cars clear.
+      for (const [side,z,i] of [[-1,-59,1],[1,-50,2],[-1,-4,3],[1,-23,1],[-1,11,0],[1,40,2],[-1,54,1]]) {
+        this.parked.push({x:side*9.85,z,yaw:side>0?Math.PI:0,col:carPalette[i],kind:['sedan','taxi','coupe','sedan'][i]});
       }
     }
 
@@ -209,8 +211,11 @@
       // Update 1940s traffic & tram (yield smoothly if player is directly in front)
       for (let i = 0; i < cfg.cars && i < this.vehicles.length; i++) {
         const v = this.vehicles[i];
-        const nearPlayer = Math.abs(v.x - px) < 2.4 && Math.abs(v.z - pz) < 6.5;
-        if (!nearPlayer) {
+        const ahead = (pz-v.z)*v.dir;
+        const nearPlayer = Math.abs(v.x-px)<1.9 && ahead>0 && ahead<v.len*.5+3;
+        const queue = this.vehicles.some((o,j)=>j<cfg.cars && o.x===v.x &&
+          (o.z-v.z)*v.dir>0 && (o.z-v.z)*v.dir<6);
+        if (!nearPlayer && !queue) {
           v.z += v.dir * v.spd * dt;
           if (v.z > 76) v.z = -76;
           else if (v.z < -76) v.z = 76;
@@ -269,32 +274,43 @@
         const dist = Math.hypot(v.x - cx, v.z - cz);
         if (dist > cfg.cullDist + 15) continue;
         const yaw = v.dir > 0 ? 0 : Math.PI;
-        // Main chassis & rounded cabin
-        r.drawTRS('cube', [v.x, v.h * 0.45, v.z], yaw, [v.w, v.h * 0.55, v.len], v.col, 0);
-        r.drawTRS('cube', [v.x, v.h * 0.92, v.z - v.dir * 0.2], yaw, [v.w * 0.84, v.h * 0.46, v.len * (v.kind === 'tram' ? 0.92 : 0.52)], v.kind === 'tram' ? [0.95, 0.78, 0.42] : [0.12, 0.16, 0.22], v.kind === 'tram' ? 1.4 : 0.1);
-        // Warm 1940s headlights + red taillights
-        const frontZ = v.z + v.dir * (v.len * 0.51);
-        const rearZ  = v.z - v.dir * (v.len * 0.51);
-        r.drawTRS('sphere', [v.x - 0.55, 0.62, frontZ], 0, [0.22, 0.22, 0.18], [1.0, 0.92, 0.65], 3.2);
-        r.drawTRS('sphere', [v.x + 0.55, 0.62, frontZ], 0, [0.22, 0.22, 0.18], [1.0, 0.92, 0.65], 3.2);
-        r.drawTRS('sphere', [v.x - 0.55, 0.58, rearZ],  0, [0.16, 0.16, 0.14], [1.0, 0.16, 0.12], 2.2);
-        r.drawTRS('sphere', [v.x + 0.55, 0.58, rearZ],  0, [0.16, 0.16, 0.14], [1.0, 0.16, 0.12], 2.2);
-        draws += 6;
+        draws+=this.drawCar(r,v,yaw,dist<cfg.lodDist);
       }
-
-      // 4. Parked 1940s cars along curbs
-      for (let i = 0; i < this.parked.length; i++) {
-        const pk = this.parked[i];
-        if (Math.hypot(pk.x - cx, pk.z - cz) > cfg.cullDist) continue;
-        r.drawTRS('cube', [pk.x, 0.52, pk.z], pk.yaw, [1.7, 0.68, 3.9], pk.col, 0);
-        r.drawTRS('cube', [pk.x, 1.05, pk.z], pk.yaw, [1.45, 0.52, 2.0], [0.12, 0.15, 0.20], 0.08);
-        draws += 2;
+      for(const v of this.parked){
+        const dist=Math.hypot(v.x-cx,v.z-cz);
+        if(dist<cfg.cullDist)draws+=this.drawCar(r,v,v.yaw,dist<cfg.lodDist);
       }
-
       return draws;
     }
 
+    drawCar(r,v,yaw,detail) {
+      if(!r.createBatchMesh || !r.drawBatchMesh)return 0;
+      const key=v.kind+v.col.join(',')+detail;
+      let meshes=this.fleet.get(key);
+      if(!meshes){
+        const b=new window.CAVisuals.MeshBatch();
+        window.CAVisuals.bakeMotorcar(b,v.kind,v.col,(v.w||1.75)/2,(v.len||4.1)/2,detail);
+        meshes=b.finish(r);
+        this.renderer=r;
+        this.fleet.set(key,meshes);
+      }
+      const m=this.matrix;
+      m[0]=m[10]=Math.cos(yaw);
+      m[2]=-(m[8]=Math.sin(yaw));
+      m[5]=m[15]=1;
+      m[12]=v.x;m[14]=v.z;
+      if(detail && r.gl?.depthMask){
+        r.gl.depthMask(false);
+        r.drawTRS('disc',[v.x,.035,v.z],yaw,[2.8,1,(v.len||4.1)*1.3],[.012,.012,.02,.72],5);
+        r.gl.depthMask(true);
+      }
+      for(const mesh of meshes)r.drawBatchMesh(mesh,m,null);
+      return meshes.length+(detail && r.gl?.depthMask ? 1 : 0);
+    }
+
     dispose() {
+      for(const meshes of this.fleet.values())for(const mesh of meshes)this.renderer.deleteBatchMesh(mesh);
+      this.fleet.clear();
       this.npcs = [];
       this.animals = [];
       this.vehicles = [];

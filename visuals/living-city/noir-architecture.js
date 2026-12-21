@@ -143,7 +143,7 @@
         if (Math.hypot(l.x - cx, l.z - cz) > cfg.coneDist) continue;
         const pulse = 0.88 + 0.12 * Math.sin(this.time * 2.5 + l.phase);
         r.drawTRS('sphere', [l.x, l.y, l.z], 0, [0.55, 0.55, 0.55], [1.0, 0.78, 0.38], 2.2 * pulse);
-        r.drawTRS('cylinder', [l.x, l.y * 0.52, l.z], 0, [1.85, l.y * 0.85, 1.85], [0.22, 0.17, 0.09], 0.18 * pulse);
+        r.drawLightCone?.(l.x,l.y*.5,l.z,1.9,l.y,[1,.72,.36],.095*pulse);
         draws += 2;
       }
 

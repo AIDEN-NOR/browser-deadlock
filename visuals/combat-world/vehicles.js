@@ -65,72 +65,20 @@
       const V = window.CAVisuals;
       const b = new V.MeshBatch();
       b.setFrame(obj.x, 0, obj.z, obj.rotY);
-      const paint = wreck ? [0.09, 0.08, 0.08] : obj.paint;
-      const chrome = wreck ? [0.12, 0.11, 0.10] : [0.72, 0.74, 0.78];
-      const glass = wreck ? [0.06, 0.06, 0.07] : [0.20, 0.30, 0.36];
-      const rubber = [0.05, 0.05, 0.06];
-      const trim = [0.45, 0.34, 0.14];
-      const hw = obj.hw, hl = obj.hl;
-      const bodyY = wreck ? 0.62 : 0.78;
-      const bodyH = wreck ? 0.5 : 0.62;
-
-      // wheels: 4 tyres (tube along X) + rims (ring)
-      const wr = 0.46, wz = hl * 0.62, wxo = hw - 0.02;
-      for (const sz of [-wz, wz]) {
-        for (const sx of [-wxo, wxo]) {
-          const half = 0.12;
-          b.tube([sx - half, wreck ? 0.30 : wr, sz], [sx + half, wreck ? 0.30 : wr, sz], wr, wr, rubber, { sides: detail > 0 ? 14 : 8, m: [0.05, 0.9] });
-          if (!wreck) b.ring(sx + Math.sign(sx) * (half + 0.01), wr, sz, wr * 0.55, 0.06, chrome, 'x', { segs: 12, sides: 4, m: [0.9, 0.3] });
-        }
-      }
-
-      // chassis / lower body
-      b.box(0, bodyY, 0, hw * 2, bodyH * 0.5, hl * 2, paint, { m: [0.25, 0.5] });
-      // rounded body core (ball) for smooth silhouette
-      b.ball(0, bodyY + bodyH * 0.35, 0, hw * 0.98, bodyH * 0.6, hl * 0.82, paint, { seg: detail > 0 ? 12 : 8, m: [0.25, 0.45] });
-
-      // cabin / roof
-      const cabinZ = obj.kind === 'van' ? hl * 0.15 : obj.kind === 'truck' ? hl * 0.45 : 0;
-      const cabinH = obj.kind === 'van' ? 1.35 : 1.05;
-      const cabinHalf = obj.kind === 'van' ? hl * 0.55 : hl * 0.42;
       if (!wreck) {
-        b.box(0, bodyY + bodyH * 0.5 + cabinH * 0.5, cabinZ, hw * 1.75, cabinH, cabinHalf * 2, paint, { m: [0.25, 0.5] });
-        b.ball(0, bodyY + bodyH * 0.5 + cabinH, cabinZ, hw * 0.86, 0.28, cabinHalf * 0.95, paint, { seg: 10, m: [0.25, 0.5] });
-        // windows (front/rear/side glass)
-        b.box(0, bodyY + bodyH * 0.5 + cabinH * 0.55, cabinZ + cabinHalf, hw * 1.5, cabinH * 0.55, 0.04, glass, { m: [0.1, 0.15] });
-        b.box(0, bodyY + bodyH * 0.5 + cabinH * 0.55, cabinZ - cabinHalf, hw * 1.5, cabinH * 0.55, 0.04, glass, { m: [0.1, 0.15] });
-        b.box(hw * 0.88, bodyY + bodyH * 0.5 + cabinH * 0.55, cabinZ, 0.04, cabinH * 0.5, cabinHalf * 1.6, glass, { m: [0.1, 0.15] });
-        b.box(-hw * 0.88, bodyY + bodyH * 0.5 + cabinH * 0.55, cabinZ, 0.04, cabinH * 0.5, cabinHalf * 1.6, glass, { m: [0.1, 0.15] });
-      } else {
-        // crumpled cabin stub + broken roof edge
-        b.box(0, bodyY + bodyH * 0.5 + 0.25, cabinZ, hw * 1.6, 0.5, cabinHalf * 1.5, paint, { rot: [0.12, 0, 0.05], m: [0.2, 0.7] });
+        V.bakeMotorcar(b,obj.kind,obj.paint,obj.hw,obj.hl,detail>0);
+        return b.finish(r);
       }
-
-      // fenders: squashed balls over wheels
-      for (const sz of [-wz, wz]) {
-        b.ball(hw - 0.02, bodyY - 0.1, sz, 0.28, 0.34, wr + 0.16, paint, { seg: 8, m: [0.3, 0.5] });
-        b.ball(-(hw - 0.02), bodyY - 0.1, sz, 0.28, 0.34, wr + 0.16, paint, { seg: 8, m: [0.3, 0.5] });
+      // Preserve a separate collapsed silhouette after the explosion.
+      const char=[.09,.08,.08],iron=[.12,.11,.10],{hw,hl}=obj;
+      for(const z of [-hl*.62,hl*.62])for(const x of [hw,-hw]){
+        b.tube([x-.12,.3,z],[x+.12,.3,z],.37,.37,[.05,.05,.06],{sides:10});
+        b.ball(x,.52,z,.26,.26,.56,char,{seg:8});
       }
-      // bumpers (front & back) + headlights
-      b.box(0, bodyY - 0.16, hl + 0.02, hw * 1.9, 0.12, 0.1, chrome, { m: [0.9, 0.3] });
-      b.box(0, bodyY - 0.16, -hl - 0.02, hw * 1.9, 0.12, 0.1, chrome, { m: [0.9, 0.3] });
-      if (!wreck) {
-        for (const sx of [-hw * 0.7, hw * 0.7]) {
-          b.ball(sx, bodyY + 0.08, hl - 0.02, 0.13, 0.13, 0.10, [1.0, 0.9, 0.6], { seg: 8, g: 1.2, m: [0.2, 0.2] });
-        }
-        // chrome side trim + brass luggage rack hint
-        b.box(0, bodyY + 0.06, 0, hw * 2.02, 0.04, hl * 1.6, chrome, { m: [0.9, 0.3] });
-      } else {
-        // burnt-out, blackened shell accents
-        b.box(0, bodyY + 0.1, 0, hw * 1.9, 0.06, hl * 1.5, [0.03, 0.03, 0.03], { m: [0.1, 0.9] });
-      }
-      // truck flatbed
-      if (obj.kind === 'truck') {
-        const bedZ = -hl * 0.35;
-        for (const sx of [-hw * 0.9, hw * 0.9]) for (const sz of [-0.5, 0.5]) b.box(sx, bodyY + 0.35, bedZ + sz, 0.08, 0.7, 0.08, [0.12, 0.12, 0.14], { m: [0.4, 0.6] });
-        if (!wreck) b.box(0, bodyY + 0.7, bedZ, hw * 1.9, 0.08, hl * 0.9, [0.2, 0.16, 0.12], { m: [0.1, 0.8] });
-      }
-
+      b.ball(0,.66,0,hw,.37,hl,char,{seg:12});
+      b.box(0,.47,0,hw*1.86,.24,hl*1.94,char);
+      b.box(0,.96,obj.kind==='truck'?hl*.42:0,hw*1.5,.4,hl*.74,iron,{rot:[.12,0,.05]});
+      for(const side of [-1,1])b.box(0,.4,side*hl,hw*1.9,.12,.1,iron);
       return b.finish(r);
     }
 

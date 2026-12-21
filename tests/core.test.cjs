@@ -423,7 +423,7 @@ test('A later wave trips forward once crossing a crater and resumes marching',()
 test('All fire escapes reach a stable balcony with W and Space',()=>{
   for (const fps of [30,60,144]) for (const code of ['KeyW','Space']) {
     const g=match();
-    assert.equal(g.interiors.ladders.length,4);
+    assert.deepEqual(Array.from(g.interiors.ladders,l=>l.roomId).sort(),['armory','bar','hotel','metro','police']);
     for(const l of g.interiors.ladders) {
       g.resetMatch();
       Object.assign(g.player,{x:l.x,z:l.z,yaw:0});

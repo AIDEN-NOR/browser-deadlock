@@ -31,6 +31,7 @@ function load() {
     'visuals/living-city/window-life.js',
     'visuals/combat-world/window-combat.js',
     'visuals/combat-world/electrical-cables.js',
+    'visuals/motorcars.js',
     'visuals/combat-world/vehicles.js',
     'visuals/combat-world/persistent-damage.js',
     'visuals/combat-world/environmental-audio.js',
