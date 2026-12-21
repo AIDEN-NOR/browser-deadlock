@@ -25,6 +25,70 @@
     talker:     { coat: [0.24, 0.22, 0.19], hat: [0.14, 0.12, 0.11] },
   };
 
+  const M4 = new Float32Array(16);
+  const TINT_NEUTRAL = [1, 1, 1, 1];
+  const GLB_DEFS = {
+    man:      { url: 'assets/civilians/noir_man.glb?v=1',      targetHeight: 1.84 },
+    police:   { url: 'assets/civilians/noir_police.glb?v=1',   targetHeight: 1.88 },
+    musician: { url: 'assets/civilians/noir_musician.glb?v=1', targetHeight: 1.82 },
+    vendor:   { url: 'assets/civilians/noir_vendor.glb?v=1',   targetHeight: 1.80 },
+    car:      { url: 'assets/civilians/noir_car_1949.glb?v=1', targetHeight: 1.48 },
+    cat:      { url: 'assets/civilians/noir_cat.glb?v=1',      targetHeight: 0.52 },
+  };
+
+  function bakeGlbToBatch(r, asset) {
+    if (!r || !r.createBatchMesh || !asset || !asset.primitives) return null;
+    const s = asset.autoScale || 1.0;
+    const cx = asset.bounds ? asset.bounds.centerX : 0;
+    const minY = asset.bounds ? asset.bounds.minY : 0;
+    const cz = asset.bounds ? asset.bounds.centerZ : 0;
+    let totalVerts = 0, totalIdx = 0;
+    for (const p of asset.primitives) {
+      totalVerts += p.vCount;
+      totalIdx += p.indices ? p.indices.length : p.vCount;
+    }
+    if (totalVerts === 0 || totalVerts > 65535) return null;
+    const pos = new Float32Array(totalVerts * 3);
+    const nor = new Float32Array(totalVerts * 3);
+    const col = new Float32Array(totalVerts * 4);
+    const mat = new Float32Array(totalVerts * 2);
+    const idx = new Uint16Array(totalIdx);
+    let vOff = 0, iOff = 0;
+    for (const p of asset.primitives) {
+      const bc = p.baseColorFactor || [0.5, 0.5, 0.5, 1];
+      const em = p.emissiveFactor || [0, 0, 0];
+      const isEm = Math.max(em[0], em[1], em[2]) > 0.08;
+      const cr = isEm ? Math.min(1.8, em[0] * 1.4 + bc[0] * 0.35) : bc[0];
+      const cg = isEm ? Math.min(1.8, em[1] * 1.4 + bc[1] * 0.35) : bc[1];
+      const cb = isEm ? Math.min(1.8, em[2] * 1.4 + bc[2] * 0.35) : bc[2];
+      const glow = isEm ? 0.96 : 0.0;
+      const metallic = p.metallicFactor !== undefined ? p.metallicFactor : 0.1;
+      const rough = p.roughnessFactor !== undefined ? p.roughnessFactor : 0.65;
+      for (let i = 0; i < p.vCount; i++) {
+        const vi = vOff + i;
+        pos[vi * 3]     = (p.pos[i * 3]     - cx) * s;
+        pos[vi * 3 + 1] = (p.pos[i * 3 + 1] - minY) * s;
+        pos[vi * 3 + 2] = (p.pos[i * 3 + 2] - cz) * s;
+        if (p.norm) {
+          nor[vi * 3]     = p.norm[i * 3];
+          nor[vi * 3 + 1] = p.norm[i * 3 + 1];
+          nor[vi * 3 + 2] = p.norm[i * 3 + 2];
+        } else {
+          nor[vi * 3 + 1] = 1;
+        }
+        col[vi * 4] = cr; col[vi * 4 + 1] = cg; col[vi * 4 + 2] = cb; col[vi * 4 + 3] = glow;
+        mat[vi * 2] = metallic; mat[vi * 2 + 1] = rough;
+      }
+      if (p.indices) {
+        for (let k = 0; k < p.indices.length; k++) idx[iOff++] = vOff + p.indices[k];
+      } else {
+        for (let k = 0; k < p.vCount; k++) idx[iOff++] = vOff + k;
+      }
+      vOff += p.vCount;
+    }
+    return r.createBatchMesh(pos, nor, col, mat, idx);
+  }
+
   class LivingCivilians {
     constructor() {
       this.quality = 'high';
@@ -33,11 +97,28 @@
       this.animals = [];
       this.vehicles = [];
       this.parked = [];
-      this.fleet = new Map();
-      this.matrix = new Float32Array(16);
+      this.meshes = {};
+      this._meshesLoading = false;
       this.panicTimer = 0;
       this.panicOrigin = [0, 0];
       this._lastBulletCount = 0;
+    }
+
+    _ensureMeshes(r) {
+      if (this._meshesLoading || !r || !r.createBatchMesh || typeof fetch !== 'function' || !window.CursedAppleGLTF?.parseGLB) return;
+      this._meshesLoading = true;
+      for (const kind in GLB_DEFS) {
+        const def = GLB_DEFS[kind];
+        fetch(def.url)
+          .then(res => (res.ok ? res.arrayBuffer() : null))
+          .then(buf => (buf ? window.CursedAppleGLTF.parseGLB(buf, def.targetHeight) : null))
+          .then(asset => {
+            if (!asset) return;
+            const mesh = bakeGlbToBatch(r, asset);
+            if (mesh) this.meshes[kind] = mesh;
+          })
+          .catch(() => {});
+      }
     }
 
     setQuality(q) {
@@ -124,26 +205,26 @@
       ];
       // Streetcar tram gliding along outer-left rail
       this.vehicles.push({
-        kind: 'tram', x: -5.15, z: -55, dir: 1, spd: 5.8,
+        kind: 'tram', x: -7.6, z: -55, dir: 1, spd: 5.8,
         col: [0.62, 0.18, 0.14], len: 8.6, w: 2.2, h: 2.8,
       });
       for (let i = 0; i < 8; i++) {
         const dir = i % 2 === 0 ? 1 : -1;
         this.vehicles.push({
-          kind: ['sedan','taxi','coupe','sedan'][i%4],
+          kind: 'car',
           x: dir > 0 ? 7.6 : -7.6,
           z: -68 + i * 18,
           dir,
-          spd: dir>0 ? 6.8 : 7.6,
+          spd: 6.2 + (i % 3) * 1.4,
           col: carPalette[i % carPalette.length],
           len: 4.1, w: 1.75, h: 1.35,
         });
       }
 
       // Parked 1940s cars neatly along the curb
-      // Keep side-street entrances, quest terminals and wreckable cars clear.
-      for (const [side,z,i] of [[-1,-59,1],[1,-50,2],[-1,-4,3],[1,-23,1],[-1,11,0],[1,40,2],[-1,54,1]]) {
-        this.parked.push({x:side*9.85,z,yaw:side>0?Math.PI:0,col:carPalette[i],kind:['sedan','taxi','coupe','sedan'][i]});
+      for (let z = -54; z <= 54; z += 27) {
+        this.parked.push({ x: -9.4, z, yaw: 0, col: carPalette[Math.abs(z) % carPalette.length] });
+        this.parked.push({ x: 9.4, z: z + 12, yaw: Math.PI, col: carPalette[(Math.abs(z) + 1) % carPalette.length] });
       }
     }
 
@@ -211,11 +292,8 @@
       // Update 1940s traffic & tram (yield smoothly if player is directly in front)
       for (let i = 0; i < cfg.cars && i < this.vehicles.length; i++) {
         const v = this.vehicles[i];
-        const ahead = (pz-v.z)*v.dir;
-        const nearPlayer = Math.abs(v.x-px)<1.9 && ahead>0 && ahead<v.len*.5+3;
-        const queue = this.vehicles.some((o,j)=>j<cfg.cars && o.x===v.x &&
-          (o.z-v.z)*v.dir>0 && (o.z-v.z)*v.dir<6);
-        if (!nearPlayer && !queue) {
+        const nearPlayer = Math.abs(v.x - px) < 2.4 && Math.abs(v.z - pz) < 6.5;
+        if (!nearPlayer) {
           v.z += v.dir * v.spd * dt;
           if (v.z > 76) v.z = -76;
           else if (v.z < -76) v.z = 76;
@@ -225,92 +303,96 @@
 
     render(r, cam) {
       if (!r || !r.drawTRS) return 0;
+      this._ensureMeshes(r);
+      const canBatch = typeof r.drawBatchMesh === 'function' && window.CursedApple3D?.mat4TRS;
       const cfg = QUALITY_CAP[this.quality] || QUALITY_CAP.high;
       const cx = cam ? cam[0] : 0, cz = cam ? cam[2] : 0;
       let draws = 0;
 
-      // 1. Render Civilian NPCs with distance culling & LOD
+      // 1. Render Blender-Sculpted Civilian NPCs (1 draw call each!) with distance culling & walk sway
       for (let i = 0; i < cfg.npcs && i < this.npcs.length; i++) {
         const n = this.npcs[i];
         const dist = Math.hypot(n.x - cx, n.z - cz);
         if (dist > cfg.cullDist) continue;
 
-        const pal = ROLE_COLORS[n.role] || ROLE_COLORS.pedestrian;
-        const crouch = n.state === 'hide' ? 0.55 : 1.0;
-        const bob = (!n.stationary || n.state === 'flee') ? Math.abs(Math.sin(this.time * (n.state === 'flee' ? 12 : 6) + n.phase)) * 0.08 : 0;
+        const crouch = n.state === 'hide' ? 0.62 : 1.0;
+        const moving = !n.stationary || n.state === 'flee';
+        const freq = n.state === 'flee' ? 12 : 6;
+        const bob = moving ? Math.abs(Math.sin(this.time * freq + n.phase)) * 0.06 : Math.sin(this.time * 1.8 + n.phase) * 0.015;
+        const roll = moving ? Math.sin(this.time * freq + n.phase) * 0.055 : 0;
 
-        // Torso / trenchcoat + Head + 1949 Fedora Hat
-        r.drawTRS('cylinder', [n.x, 0.78 * crouch + bob, n.z], n.yaw, [0.46, 1.05 * crouch, 0.36], pal.coat, 0);
-        r.drawTRS('sphere',   [n.x, 1.48 * crouch + bob, n.z], n.yaw, [0.24, 0.26, 0.24], [0.76, 0.62, 0.52], 0);
-        draws += 2;
+        const meshKey = n.role === 'police' ? 'police' : n.role === 'musician' ? 'musician' : n.role === 'vendor' ? 'vendor' : 'man';
+        const mesh = this.meshes[meshKey];
 
-        if (dist < cfg.lodDist) {
-          // Fedora hat brim & crown
-          r.drawTRS('cylinder', [n.x, 1.62 * crouch + bob, n.z], n.yaw, [0.36, 0.05, 0.36], pal.hat, 0);
-          r.drawTRS('cylinder', [n.x, 1.70 * crouch + bob, n.z], n.yaw, [0.22, 0.14, 0.22], pal.hat, 0);
+        if (canBatch && mesh) {
+          const shade = n.role === 'vagrant' ? 0.78 : (0.90 + (i % 3) * 0.08);
+          const tint = [shade, shade * (n.role === 'talker' ? 0.96 : 1), shade, 1];
+          window.CursedApple3D.mat4TRS(M4, [n.x, bob, n.z], 0, n.yaw, roll, [1.0, crouch, 1.0]);
+          r.drawBatchMesh(mesh, M4, tint, 9);
+          draws++;
+        } else {
+          const pal = ROLE_COLORS[n.role] || ROLE_COLORS.pedestrian;
+          r.drawTRS('cylinder', [n.x, 0.78 * crouch + bob, n.z], n.yaw, [0.42, 1.05 * crouch, 0.34], pal.coat, 0);
+          r.drawTRS('sphere',   [n.x, 1.48 * crouch + bob, n.z], n.yaw, [0.22, 0.24, 0.22], [0.76, 0.62, 0.52], 0);
           draws += 2;
-          // Brass saxophone for jazz musician!
-          if (n.role === 'musician') {
-            r.drawTRS('cylinder', [n.x + 0.32, 1.15 + Math.sin(this.time * 4) * 0.04, n.z], n.yaw, [0.12, 0.45, 0.12], [0.95, 0.72, 0.22], 0.4);
-            draws++;
-          }
         }
       }
 
-      // 2. Render Fauna (cats, rats, pigeons, crows)
+      // 2. Render Fauna (Blender alley cat GLB + birds/rats)
       for (let i = 0; i < cfg.animals && i < this.animals.length; i++) {
         const a = this.animals[i];
         if (Math.hypot(a.x - cx, a.z - cz) > cfg.cullDist * 0.65) continue;
-        const col = a.kind === 'cat' ? [0.12, 0.11, 0.13] : a.kind === 'rat' ? [0.26, 0.24, 0.22] : a.kind === 'crow' ? [0.06, 0.06, 0.08] : [0.56, 0.58, 0.62];
-        const sz = a.kind === 'cat' ? [0.22, 0.22, 0.42] : a.kind === 'rat' ? [0.12, 0.10, 0.24] : [0.16, 0.14, 0.22];
-        const hop = a.flying ? Math.sin(this.time * 18 + a.phase) * 0.12 : Math.abs(Math.sin(this.time * 7 + a.phase)) * 0.04;
-        r.drawTRS('sphere', [a.x, a.y + hop, a.z], 0, sz, col, 0);
-        draws++;
+        if (a.kind === 'cat' && canBatch && this.meshes.cat) {
+          const yaw = a.vz >= 0 ? 0 : Math.PI;
+          window.CursedApple3D.mat4TRS(M4, [a.x, 0.02, a.z], 0, yaw, 0, [1, 1, 1]);
+          r.drawBatchMesh(this.meshes.cat, M4, TINT_NEUTRAL, 9);
+          draws++;
+        } else {
+          const col = a.kind === 'rat' ? [0.26, 0.24, 0.22] : a.kind === 'crow' ? [0.06, 0.06, 0.08] : [0.56, 0.58, 0.62];
+          const sz = a.kind === 'rat' ? [0.12, 0.10, 0.24] : [0.16, 0.14, 0.22];
+          const hop = a.flying ? Math.sin(this.time * 18 + a.phase) * 0.12 : Math.abs(Math.sin(this.time * 7 + a.phase)) * 0.04;
+          r.drawTRS('sphere', [a.x, a.y + hop, a.z], 0, sz, col, 0);
+          draws++;
+        }
       }
 
-      // 3. Render 1940s Cars & Streetcar Tram
+      // 3. Render Blender 1940s Curved Sedans & Streetcar Tram
       for (let i = 0; i < cfg.cars && i < this.vehicles.length; i++) {
         const v = this.vehicles[i];
         const dist = Math.hypot(v.x - cx, v.z - cz);
         if (dist > cfg.cullDist + 15) continue;
         const yaw = v.dir > 0 ? 0 : Math.PI;
-        draws+=this.drawCar(r,v,yaw,dist<cfg.lodDist);
+        if (v.kind === 'car' && canBatch && this.meshes.car) {
+          const tint = [0.65 + v.col[0] * 1.1, 0.65 + v.col[1] * 1.1, 0.65 + v.col[2] * 1.1, 1];
+          window.CursedApple3D.mat4TRS(M4, [v.x, 0.02, v.z], 0, yaw, 0, [1.0, 1.0, 1.0]);
+          r.drawBatchMesh(this.meshes.car, M4, tint, 9);
+          draws++;
+        } else {
+          r.drawTRS('cube', [v.x, v.h * 0.45, v.z], yaw, [v.w, v.h * 0.55, v.len], v.col, 0);
+          r.drawTRS('cube', [v.x, v.h * 0.92, v.z - v.dir * 0.2], yaw, [v.w * 0.84, v.h * 0.46, v.len * 0.92], [0.95, 0.78, 0.42], 1.4);
+          draws += 2;
+        }
       }
-      for(const v of this.parked){
-        const dist=Math.hypot(v.x-cx,v.z-cz);
-        if(dist<cfg.cullDist)draws+=this.drawCar(r,v,v.yaw,dist<cfg.lodDist);
+
+      // 4. Parked 1940s Blender Sedans along curbs
+      for (let i = 0; i < this.parked.length; i++) {
+        const pk = this.parked[i];
+        if (Math.hypot(pk.x - cx, pk.z - cz) > cfg.cullDist) continue;
+        if (canBatch && this.meshes.car) {
+          const tint = [0.65 + pk.col[0] * 1.1, 0.65 + pk.col[1] * 1.1, 0.65 + pk.col[2] * 1.1, 1];
+          window.CursedApple3D.mat4TRS(M4, [pk.x, 0.02, pk.z], 0, pk.yaw, 0, [0.96, 0.96, 0.96]);
+          r.drawBatchMesh(this.meshes.car, M4, tint, 9);
+          draws++;
+        } else {
+          r.drawTRS('cube', [pk.x, 0.52, pk.z], pk.yaw, [1.7, 0.68, 3.9], pk.col, 0);
+          draws++;
+        }
       }
+
       return draws;
     }
 
-    drawCar(r,v,yaw,detail) {
-      if(!r.createBatchMesh || !r.drawBatchMesh)return 0;
-      const key=v.kind+v.col.join(',')+detail;
-      let meshes=this.fleet.get(key);
-      if(!meshes){
-        const b=new window.CAVisuals.MeshBatch();
-        window.CAVisuals.bakeMotorcar(b,v.kind,v.col,(v.w||1.75)/2,(v.len||4.1)/2,detail);
-        meshes=b.finish(r);
-        this.renderer=r;
-        this.fleet.set(key,meshes);
-      }
-      const m=this.matrix;
-      m[0]=m[10]=Math.cos(yaw);
-      m[2]=-(m[8]=Math.sin(yaw));
-      m[5]=m[15]=1;
-      m[12]=v.x;m[14]=v.z;
-      if(detail && r.gl?.depthMask){
-        r.gl.depthMask(false);
-        r.drawTRS('disc',[v.x,.035,v.z],yaw,[2.8,1,(v.len||4.1)*1.3],[.012,.012,.02,.72],5);
-        r.gl.depthMask(true);
-      }
-      for(const mesh of meshes)r.drawBatchMesh(mesh,m,null);
-      return meshes.length+(detail && r.gl?.depthMask ? 1 : 0);
-    }
-
     dispose() {
-      for(const meshes of this.fleet.values())for(const mesh of meshes)this.renderer.deleteBatchMesh(mesh);
-      this.fleet.clear();
       this.npcs = [];
       this.animals = [];
       this.vehicles = [];
