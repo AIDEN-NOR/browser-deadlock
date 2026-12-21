@@ -569,6 +569,7 @@ class DeadlockGame {
         return;
       }
       if (this.shopOpen) { this.keys = {}; return; }
+      if(e.code==='KeyG' && this.livingCity?.handleInteract())return;
       if (e.altKey && ['KeyQ','KeyE','KeyR'].includes(e.code)) {
         this.progress.learn('QER'.indexOf(e.code.slice(-1)));
         return;
@@ -4166,6 +4167,7 @@ class DeadlockGame {
     }
 
     this.chapter?.hud(ctx,ox,oy,uiScale);
+    if(!this.chapter?.panel && !this.shopOpen && !this.victory)this.livingCity?.drawHUD(ctx,ox,oy,uiScale);
     ctx.restore();
   }
 
