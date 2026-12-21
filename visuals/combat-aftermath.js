@@ -100,14 +100,8 @@
 
     _spawnCrates() {
       this.crates = [];
-      // Place 18 destructible crate clusters along curbs and near cover pillars
-      const placements = [
-        [-9.6, -54], [9.8, -50], [-10.2, -36], [9.5, -32],
-        [-8.8, -18], [9.2, -16], [-10.0, -4], [10.1, 2],
-        [-9.4, 14], [9.4, 18], [-10.2, 28], [9.8, 32],
-        [-9.0, 44], [9.6, 46], [-10.0, 56], [10.0, 58],
-        [-6.6, -24], [6.8, 22],
-      ];
+      // Keep cargo at the two loading bays, clear of the pedestrian route.
+      const placements = [[-11.2,-72],[11.2,70]];
       for (let i = 0; i < placements.length; i++) {
         const [bx, bz] = placements[i];
         const rot = ((i * 73) % 100) * 0.01 - 0.5;

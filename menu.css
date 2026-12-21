@@ -289,3 +289,7 @@
 .m-card .cm,.m-card .ct{display:none}
 .m-card .cstyle{background:none;border:none;padding:0;color:var(--teal)}
 @media(max-height:650px){.m-rail{top:145px}.m-tab{padding:6px 0}.m-card .cstyle,.sigil{display:none}.m-cta{padding:10px 15px}}
+#storyBtn{font-size:23px;margin-bottom:3px}
+#playBtn{background:#101a1be6;color:#ffdc91;font-size:19px;padding:10px 18px;border-left:3px solid #d5ac63;clip-path:none}
+#playBtn:hover{background:#314244}
+@media(max-height:740px){#storyBtn,#playBtn{padding:9px 14px;margin-bottom:2px}.m-rail .m-tab{padding:5px 0}}

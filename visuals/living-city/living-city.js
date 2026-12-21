@@ -29,10 +29,15 @@
       this.windows = LC.LivingCityWindows ? new LC.LivingCityWindows() : null;
       this.lightning = LC.LivingCityLightning ? new LC.LivingCityLightning() : null;
       this.audio = LC.LivingCityAudio ? new LC.LivingCityAudio() : null;
+      this.noirArch = LC.NoirArchitecture ? new LC.NoirArchitecture() : null;
+      this.civilians = LC.LivingCivilians ? new LC.LivingCivilians() : null;
+      this.interactivity = LC.NoirInteractivity ? new LC.NoirInteractivity() : null;
+      this.noirAudio = LC.NoirAudio ? new LC.NoirAudio() : null;
 
       this._loadPrefs();
       if (this.active && this.enabled) this._build();
       if (this.audio && game && game.audio) this.audio.bind(game.audio);
+      if (this.noirAudio && game && game.audio) this.noirAudio.bind(game.audio);
     }
 
     // ---- preferences / accessibility ----
@@ -71,6 +76,9 @@
       if (this.windows) this.windows.setQuality(key);
       if (this.lightning) this.lightning.setQuality(key);
       if (this.audio) this.audio.setQuality(key);
+      if (this.noirArch) this.noirArch.setQuality(key);
+      if (this.civilians) this.civilians.setQuality(key);
+      if (this.noirAudio) this.noirAudio.setQuality(key);
     }
 
     // ---- district gating ----
@@ -90,10 +98,18 @@
       if (this.windows) this.windows.build(g, this.quality);
       if (this.lightning) { this.lightning.setQuality(this.quality); this.lightning.timer = 12 + Math.random() * 18; }
       if (this.audio) { this.audio.setQuality(this.quality); this.audio.build(g); }
+      if (this.noirArch) this.noirArch.build(g, this.quality);
+      if (this.civilians) this.civilians.build(g, this.quality);
+      if (this.interactivity) this.interactivity.build(g);
+      if (this.noirAudio) this.noirAudio.setQuality(this.quality);
       this._built = true;
     }
     _disposeAll() {
       if (this.audio) this.audio.dispose();
+      if (this.noirAudio) this.noirAudio.dispose();
+      if (this.noirArch) this.noirArch.dispose();
+      if (this.civilians) this.civilians.dispose();
+      if (this.interactivity) this.interactivity.dispose();
       if (this.street) this.street.dispose();
       if (this.windows) this.windows.dispose();
       if (this.steam) this.steam.dispose();
@@ -119,6 +135,7 @@
 
       // Lazily bind audio once the AudioContext exists (created on first user gesture).
       if (this.audio && !this.audio._ctx && g.audio && g.audio.ctx) this.audio.bind(g.audio);
+      if (this.noirAudio && !this.noirAudio.ctx && g.audio && g.audio.ctx) this.noirAudio.bind(g.audio);
       const cam = (g.renderer && g.renderer.camPos) ? g.renderer.camPos : null;
       const ws = g.atmosphere && g.atmosphere.weather && g.atmosphere.weather.state;
       const stormFreq = ws ? (ws.lightningFreq || 0) : 0;
@@ -128,6 +145,20 @@
       if (this.windows) this.windows.update(dt);
       if (this.lightning) this.lightning.update(dt, cam, stormFreq, g.audio, g.atmosphere);
       if (this.audio) this.audio.update(dt, cam);
+      if (this.noirArch) this.noirArch.update(dt, this.wind);
+      if (this.civilians) this.civilians.update(dt, g);
+      if (this.interactivity) this.interactivity.update(dt, g);
+      if (this.noirAudio) this.noirAudio.update(dt, cam);
+    }
+
+    handleInteract() {
+      if (!this.enabled || !this.active || !this.interactivity) return false;
+      return this.interactivity.interact(this.game, this.noirAudio);
+    }
+
+    drawHUD(ctx, ox, oy, scale) {
+      if (!this.enabled || !this.active || !this.interactivity) return;
+      this.interactivity.drawHUD(ctx, ox, oy, scale, this.game);
     }
 
     // ---- dynamic lights (call where other systems inject lights) ----
@@ -141,9 +172,14 @@
     // ---- world-space rendering (call after visuals.drawDynamic) ----
     render(r) {
       if (!this.enabled || !this.active) return 0;
+      const cam = (this.game && this.game.renderer && this.game.renderer.camPos) ? this.game.renderer.camPos : null;
       if (this.street) this.street.render(r, this._time);
       if (this.windows) this.windows.render(r, this._time);
-      this.lastDrawCalls = this.lightning ? this.lightning.render(r) : 0;
+      let dc = this.lightning ? this.lightning.render(r) : 0;
+      if (this.noirArch) dc += this.noirArch.render(r, cam);
+      if (this.civilians) dc += this.civilians.render(r, cam);
+      if (this.interactivity) dc += this.interactivity.render(r, cam);
+      this.lastDrawCalls = dc;
       return this.lastDrawCalls;
     }
 
