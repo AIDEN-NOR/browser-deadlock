@@ -86,10 +86,10 @@
       // 1. Destructible wooden props placed along sidewalks & tactical lane edges (away from player spawn z=-58)
       const woodenSpecs = [
         // Reward crates (designated, one-time soul or small heal)
-        { kind: 'crate', x: -8.6, y: 0.45, z: -34, hx: 0.48, hy: 0.45, hz: 0.48, hp: 30, reward: 'soul', rotY: 0.15 },
-        { kind: 'crate', x:  8.8, y: 0.45, z: -12, hx: 0.48, hy: 0.45, hz: 0.48, hp: 30, reward: 'heal', rotY: -0.22 },
-        { kind: 'crate', x: -8.9, y: 0.45, z:  16, hx: 0.48, hy: 0.45, hz: 0.48, hp: 30, reward: 'soul', rotY: 0.32 },
-        { kind: 'crate', x:  8.7, y: 0.45, z:  38, hx: 0.48, hy: 0.45, hz: 0.48, hp: 30, reward: 'heal', rotY: -0.14 },
+        { kind: 'crate', x: -11.1, y: 0.45, z: -34, hx: 0.48, hy: 0.45, hz: 0.48, hp: 30, reward: 'soul', rotY: 0.15 },
+        { kind: 'crate', x:  11.1, y: 0.45, z: -12, hx: 0.48, hy: 0.45, hz: 0.48, hp: 30, reward: 'heal', rotY: -0.22 },
+        { kind: 'crate', x: -11.1, y: 0.45, z:  16, hx: 0.48, hy: 0.45, hz: 0.48, hp: 30, reward: 'soul', rotY: 0.32 },
+        { kind: 'crate', x:  11.1, y: 0.45, z:  38, hx: 0.48, hy: 0.45, hz: 0.48, hp: 30, reward: 'heal', rotY: -0.14 },
         // Shipping pallets
         { kind: 'pallet', x: -9.8, y: 0.14, z: -22, hx: 0.72, hy: 0.14, hz: 0.62, hp: 22, blocksMovement: false, rotY: 0.08 },
         { kind: 'pallet', x:  9.8, y: 0.14, z:   6, hx: 0.72, hy: 0.14, hz: 0.62, hp: 22, blocksMovement: false, rotY: -0.12 },
@@ -99,10 +99,6 @@
         { kind: 'bench', x:  10.4, y: 0.42, z: -26, hx: 0.36, hy: 0.42, hz: 1.05, hp: 34, rotY: Math.PI },
         { kind: 'bench', x: -10.4, y: 0.42, z:   4, hx: 0.36, hy: 0.42, hz: 1.05, hp: 34, rotY: 0 },
         { kind: 'bench', x:  10.4, y: 0.42, z:  28, hx: 0.36, hy: 0.42, hz: 1.05, hp: 34, rotY: Math.PI },
-        // Small wooden barricades (destructible tactical blockers)
-        { kind: 'barricade', x: -6.2, y: 0.55, z: -28, hx: 1.05, hy: 0.55, hz: 0.28, hp: 48, rotY: 0.18 },
-        { kind: 'barricade', x:  6.4, y: 0.55, z:  -4, hx: 1.05, hy: 0.55, hz: 0.28, hp: 48, rotY: -0.16 },
-        { kind: 'barricade', x: -6.0, y: 0.55, z:  24, hx: 1.05, hy: 0.55, hz: 0.28, hp: 48, rotY: 0.12 },
         // Cafe / storefront wooden furniture
         { kind: 'furniture', x: -10.2, y: 0.44, z: -8, hx: 0.42, hy: 0.44, hz: 0.42, hp: 20, rotY: 0.4 },
         { kind: 'furniture', x:  10.2, y: 0.44, z: 18, hx: 0.42, hy: 0.44, hz: 0.42, hp: 20, rotY: -0.3 },

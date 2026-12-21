@@ -165,13 +165,8 @@ class DeadlockGame {
       { x: 13.6,  y: 8.0, z: 62,  side: 1,  text: 'THE PATRON', col: [0.95, 0.42, 0.25] },
     ];
 
-    // Tactical stone cover pillars along the lane & near Guardian steps
-    const pillarZ = [-52, -26, -8, 10, 28, 50, 65];
-    pillarZ.forEach((z, idx) => {
-      const spread = z > 58 ? 6.2 : (idx % 2 === 0 ? 5.6 : 7.0);
-      this.pillars.push({ x: -spread, z, r: 1.05, h: 5.2 });
-      this.pillars.push({ x: spread, z, r: 1.05, h: 5.2 });
-    });
+    // Leave the avenue open. Only the guardian arena needs hard cover.
+    for(const side of [-1,1])this.pillars.push({x:side*8.9,z:65,r:.79,h:3.6});
 
     // Overhead stone bridge arches & brass zipline gantries
     [-60, -30, 0, 30, 58].forEach(z => {
@@ -327,8 +322,8 @@ class DeadlockGame {
         levels: dummyLevels,
         distances: [55, 115],
         onDraw: (r, _obj, level) => {
-          r.drawTRS('box', [-11.5, 5.2, ar.z], 0, [1.5, 10.4, 1.8], [0.26, 0.24, 0.28], 3);
-          r.drawTRS('box', [11.5, 5.2, ar.z], 0, [1.5, 10.4, 1.8], [0.26, 0.24, 0.28], 3);
+          this.drawPier(r,-11.5,ar.z);
+          this.drawPier(r,11.5,ar.z);
           r.drawTRS('box', [0, 10.1, ar.z], 0, [24.5, 1.1, ar.isBridge ? 5.2 : 1.4], [0.28, 0.25, 0.29], 3);
           if (level !== 'low') {
             r.drawTRS('cylinder', [this.railX(ar.z), 9.35, ar.z], 0, [0.35, 1.4, 0.35], [0.72, 0.55, 0.24], 0);
@@ -520,8 +515,13 @@ class DeadlockGame {
     };
 
     // Spawn initial mid-lane clash immediately so the lane feels alive from frame 1
-    this.spawnCreepWave(-34, 1);
-    this.spawnCreepWave(28, -1);
+    this.keys={};
+    this.mouseDown=false;
+    this.chapter=this.storyMode ? new window.FirstDistrict(this) : null;
+    if(!this.chapter){
+      this.spawnCreepWave(-34, 1);
+      this.spawnCreepWave(28, -1);
+    }
     if (this.combatFeel) this.combatFeel.reset();
     if (this.aftermath) this.aftermath.reset();
     if (this.destruction) this.destruction.reset();
@@ -568,6 +568,7 @@ class DeadlockGame {
         return;
       }
       if (this.shopOpen) { this.keys = {}; return; }
+      if(this.chapter && (e.code==='KeyH'||e.code==='KeyJ')){this.chapter.use(e.code);return;}
       if (e.altKey && ['KeyQ','KeyE','KeyR'].includes(e.code)) {
         this.progress.learn('QER'.indexOf(e.code.slice(-1)));
         return;
@@ -1399,6 +1400,7 @@ class DeadlockGame {
   damageGuardian(dmg) {
     const g = this.guardian;
     if (!g.alive) return;
+    if(this.chapter && !this.chapter.boss)return;
     if (g.shielded || this.objective) {
       this.addFloatingText(g.x, g.y + 4.5, g.z - 2.5, this.objective ? 'ЗАХВАТИ РУБЕЖИ' : 'ЩИТ АКТИВЕН (НУЖНЫ КРИПЫ)', '#67e8ff', 1.05);
       return;
@@ -1424,7 +1426,11 @@ class DeadlockGame {
       this.audio.playAbility('R', [g.x, g.y + 3.5, g.z]);
       this.spawnBurstParticles(g.x, g.y + 3.5, g.z, [1.0, 0.78, 0.28], 36, 11.0, 0.3);
       this.addFloatingText(g.x, g.y + 5.4, g.z - 2, 'ФАЗА II: КВАРТАЛЬНЫЙ ОТЧЁТ', '#ffd166', 1.45);
-      this.spawnCreepWave(66, -1, 3);
+      if(!this.chapter)this.spawnCreepWave(66, -1, 3);
+      else if(g.hp>0){
+        this.spawnCreepWave(66,-1,2);
+        for(const c of this.creeps.slice(-2))c.sentry=true;
+      }
       if (this.lore) {
         this.pushNarrative('СЧЁТЧИК · ФАЗА II', this.lore.boss.phases[1].quote, '#ff8e5c', 5.2);
       }
@@ -2242,6 +2248,7 @@ class DeadlockGame {
     this.footTrails?.update(this,dt);
     this.updateOutposts(dt);
     this.updateWavesAndCreeps(dt);
+    this.chapter?.update();
     if (this.road.pos) for (const c of this.creeps) c.y = this.road.bed(c.x,c.z) + this.road.height(c.x,c.z);
     this.updateGuardian(dt);
     this.updateSoulOrbs(dt);
@@ -2282,7 +2289,7 @@ class DeadlockGame {
     }
 
     // Eternal Lanterns (Вечные фонари) noir atmosphere event
-    if (!this.victory && !this.directorActive) {
+    if (!this.chapter && !this.victory && !this.directorActive) {
       if (this.lanternDimTimer > 0) {
         this.lanternDimTimer -= dt;
       } else {
@@ -2739,7 +2746,7 @@ class DeadlockGame {
 
   updateWavesAndCreeps(dt) {
     this.waveTimer -= dt;
-    if (this.waveTimer <= 0) {
+    if (!this.chapter && this.waveTimer <= 0) {
       this.waveTimer = 17.0;
       const allyCount = this.creeps.filter(c => c.team === 1 && c.hp > 0).length;
       const enemyCount = this.creeps.filter(c => c.team === -1 && c.hp > 0).length;
@@ -2819,6 +2826,22 @@ class DeadlockGame {
       // Phase 8.2: elite FSM consumes the unit's action slot when it acts (staggered by id).
       if (c.elite && this.eliteManager && (i + (this._eliteTick || 0)) % 2 === 0) {
         this.eliteManager.update(c, dt);
+      }
+
+      if(c.sentry){
+        if(this.victory)continue;
+        const p=this.player;
+        if(Math.hypot(p.x-c.x,p.z-c.z)<18 && this.hasLineOfSightToPlayer(c.x,c.z)){
+          c.shootCd-=dt;
+          if(c.shootCd<=0){
+            c.shootCd=1.75;
+            const p1=this.getCreepMuzzlePos(c,p);
+            this.bullets.push({p1,p2:[p.x,p.y+1.3,p.z],color:[1,.32,.24],age:0,maxAge:.14,thickness:.07});
+            this.audio.playCreepShot?.(p1,-1);
+            p.hp=Math.max(85,p.hp-14*(1-p.armor));
+          }
+        }
+        continue;
       }
 
       // Enemy sharpshooter tries to DENY floating Soul Orbs after orb.denyDelay!
@@ -3018,6 +3041,7 @@ class DeadlockGame {
   updateGuardian(dt) {
     const g = this.guardian;
     if (!g.alive) return;
+    if(this.chapter && !this.chapter.boss)return;
     g.ringAngle += dt * (1.2 + g.phase * 0.55);
 
     // Shield drops ONLY when allied creeps push within 22m of the Guardian steps!
@@ -3458,6 +3482,22 @@ class DeadlockGame {
     }
   }
 
+  drawPier(r,x,z) {
+    const ring=(y,w,h,col,mat=3)=>r.drawTRS('cylinder',[x,y,z],0,[w,h,w],col,mat);
+    const brass=[.56,.35,.13];
+    ring(5,.72,10,[.16,.19,.22]);
+    ring(.43,1.18,.86,[.23,.23,.26]);
+    ring(.91,1.03,.12,brass);
+    ring(8.86,1.05,.2,brass);
+    ring(9.27,1.48,.65,[.25,.25,.28]);
+    ring(8.61,.81,.11,[1,.65,.25],4);
+    for(let i=1;i<=5;i++){
+      const a=i*.26;
+      r.drawTRS('cylinder',[x-Math.sign(x)*3*(1-Math.cos(a)),6.9+3*Math.sin(a),z],0,
+        [.34,.95,.34],brass,0,0,Math.sign(x)*a);
+    }
+  }
+
   renderWorld3D(r) {
     // Occult Moon + Soft Lunar Halo & Distant 1949 Art-Deco NY Skyline with Spires
     r.drawTRS('sphere', [-28, 52, 145], 0, [15, 15, 15], [1.0, 0.88, 0.62], 4);
@@ -3539,8 +3579,8 @@ class DeadlockGame {
 
       // Overhead Transit Gantries & Mid-Lane Stone Arch Bridge
       for (const ar of this.arches) {
-        r.drawTRS('box', [-11.5, 5.2, ar.z], 0, [1.5, 10.4, 1.8], [0.26, 0.24, 0.28], 3);
-        r.drawTRS('box', [11.5, 5.2, ar.z], 0, [1.5, 10.4, 1.8], [0.26, 0.24, 0.28], 3);
+        this.drawPier(r,-11.5,ar.z);
+        this.drawPier(r,11.5,ar.z);
         r.drawTRS('box', [0, 10.1, ar.z], 0, [24.5, 1.1, ar.isBridge ? 5.2 : 1.4], [0.28, 0.25, 0.29], 3);
         // Hanger strut holding the Sky-Zipline
         r.drawTRS('cylinder', [this.railX(ar.z), 9.35, ar.z], 0, [0.35, 1.4, 0.35], [0.72, 0.55, 0.24], 0);
@@ -3554,6 +3594,7 @@ class DeadlockGame {
     }
 
     this.visuals?.drawDynamic(r);
+    this.chapter?.world(r);
     if (this.livingCity) this.livingCity.render(r);
 
     // Volumetric light cones under Eternal Streetlamps (handled in 1 batched pass by AtmosphereManager when active)
@@ -3959,9 +4000,9 @@ class DeadlockGame {
     const heroData = this.getHeroData();
     const distData = this.getDistrictData();
     BattleHUD.draw(ctx,this,heroData,distData);
-    this.drawBell(ctx);
+    if(!this.chapter)this.drawBell(ctx);
     ctx.save();
-    ctx.translate(0,28);
+    ctx.translate(0,this.chapter?55:28);
     const site = this.objective;
     if (site) {
       const { present, enemies, allies } = this.occupation(site);
@@ -3991,7 +4032,7 @@ class DeadlockGame {
       ctx.fillRect(666, 114, 588*site.held/site.duration, 9);
       ctx.fillStyle = '#fff2d6';
       ctx.fillRect(959, 111, 2, 15);
-    } else {
+    } else if(!this.chapter || this.chapter.boss) {
       // Boss "Счётчик" Bar with 3-Phase Indicator
       const phaseRom = g.phase === 3 ? 'III' : (g.phase === 2 ? 'II' : 'I');
       const phaseLabel = this.lore ? this.lore.boss.phases[g.phase - 1].name : `ФАЗА ${phaseRom}`;
@@ -4025,7 +4066,7 @@ class DeadlockGame {
       ctx.save();
       ctx.globalAlpha = alpha;
       const nw = 760, nh = 74;
-      const nx = 960 - nw * 0.5, ny = 176;
+      const nx = 960 - nw * 0.5, ny = this.chapter?.boss ? 202 : 176;
       this.drawPanel(ctx, nx, ny, nw, nh, 'rgba(10, 12, 20, 0.90)', n.color);
       ctx.textAlign = 'center';
       ctx.font = '800 12px "Georgia", serif';
@@ -4033,13 +4074,13 @@ class DeadlockGame {
       ctx.fillText(n.speaker.toUpperCase(), 960, ny + 25);
       ctx.font = 'italic 17px "Georgia", serif';
       ctx.fillStyle = '#f5ecd8';
-      ctx.fillText(n.text, 960, ny + 54);
+      ctx.fillText(n.text, 960, ny + 54, nw-30);
       ctx.restore();
     }
 
     // 7c. Playable Victory Faction Ending Card (when not in Director mode)
     if (this.victory && !this.directorActive) {
-      const fac = heroData && this.lore ? this.lore.factions[heroData.faction] : null;
+      const fac = this.chapter ? {accent:'#ffcf73',endingTitle:this.chapter.ending[0],endingText:this.chapter.ending[1],name:'Латунный мост'} : heroData && this.lore ? this.lore.factions[heroData.faction] : null;
       ctx.fillStyle = 'rgba(6, 7, 13, 0.72)';
       ctx.fillRect(0, 0, 1920, 1080);
       const cx = 460, cy = 220, cw = 1000, ch = 580;
@@ -4092,7 +4133,7 @@ class DeadlockGame {
         ctx.fillText(v, cx + cw - 114, ry - 2);
       });
 
-      this.drawPill(ctx, 960, cy + 515, '[ENTER] НОВЫЙ КОНТРАКТ', '#e8b95b');
+      this.drawPill(ctx, 960, cy + 515, this.chapter?'[ENTER] ПРОЙТИ ГЛАВУ ЗАНОВО':'[ENTER] НОВЫЙ КОНТРАКТ', '#e8b95b');
     }
 
     if (!this.directorActive && !this.shopOpen && !this.victory) {
@@ -4134,6 +4175,7 @@ class DeadlockGame {
       window.CAVisuals.EliteHUD.draw(ctx, this, this.getCameraPose());
     }
 
+    this.chapter?.hud(ctx,ox,oy,uiScale);
     ctx.restore();
   }
 

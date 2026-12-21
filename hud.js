@@ -240,7 +240,8 @@ const BattleHUD = (() => {
       paint(c,null,tunnel.side<0?gold:mint,3);
       for(const z of [y,end])diamond(c,tunnel.side*96,z,5,ink,ivory,2);
     }
-    const route=[{x:0,z:-84},...g.outposts,g.guardian];
+    const route=g.chapter?[g.player,g.chapter.waypoint,g.chapter.target]:[{x:0,z:-84},...g.outposts,g.guardian];
+    if(g.chapter)diamond(c,X(g.chapter.target),Y(g.chapter.target),12,ink,gold,3);
     for(let i=1;i<route.length;i++){
       c.beginPath();c.moveTo(X(route[i-1]),Y(route[i-1]));c.lineTo(X(route[i]),Y(route[i]));
       paint(c,null,i<=g.front?mint:i===g.front+1?gold:red,5);
@@ -265,7 +266,7 @@ const BattleHUD = (() => {
     const fade=c.createLinearGradient(0,0,0,154);
     fade.addColorStop(0,'#060915c9');fade.addColorStop(1,'#06091500');
     c.fillStyle=fade;c.fillRect(0,0,1920,154);
-    teams(c,g);
+    if(!g.chapter)teams(c,g);
     if(district&&!g.directorActive){
       diamond(c,47,45,17,ink,gold);diamond(c,47,45,7,gold);
       const cellar=window.CAVisuals?.Cellars;
