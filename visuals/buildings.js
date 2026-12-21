@@ -87,6 +87,25 @@
     hi.box(0, 0.45, 0.12, half0 * 2 + 0.3, 0.9, 0.26, V.mul(stone, 0.8), { m: MAT.stone });
     mi.box(0, 0.45, 0.12, half0 * 2 + 0.3, 0.9, 0.26, V.mul(stone, 0.8), { m: MAT.stone });
 
+    // Art Deco rounded/chamfered corner columns & arched portal framing (reduces boxy silhouette)
+    for (const edgeU of [-half0 + 0.12, half0 - 0.12]) {
+      hi.tube([edgeU, 0, 0.08], [edgeU, t0.y1 - 0.2, 0.08], 0.34, 0.30, V.mul(stone, 1.05), { sides: 8, m: MAT.stone });
+      hi.tube([edgeU, 0.9, 0.28], [edgeU, t0.y1 - 0.6, 0.28], 0.06, 0.06, GOLD, { sides: 6, m: MAT.brass });
+    }
+    // Arched stone entryway crown + 1949 vintage poster frame on facade
+    const archSteps = 5;
+    for (let k = 0; k < archSteps; k++) {
+      const a = -PI * 0.42 + (k / (archSteps - 1)) * PI * 0.84;
+      const au = Math.sin(a) * 1.45, ay = 3.25 + Math.cos(a) * 0.65;
+      hi.box(au, ay, 0.22, 0.62, 0.24, 0.24, V.mul(stone, 1.12), { m: MAT.stone });
+    }
+    if (rnd() < 0.72) {
+      const pu = (rnd() < 0.5 ? -1 : 1) * (half0 * 0.58);
+      const pCol = rnd() < 0.5 ? [0.85, 0.28, 0.20] : [0.22, 0.68, 0.76];
+      hi.box(pu, 2.2, 0.15, 1.35, 1.85, 0.06, FRAME, { m: MAT.dull });
+      hi.box(pu, 2.2, 0.19, 1.18, 1.65, 0.04, pCol, { g: 0.45 });
+    }
+
     // ------------------------------------------------------------ ground floor
     if (arch === 'industrial') dock(hi, mi, half0, rnd, cfg);
     else shopfronts(hi, mi, half0, rnd, cfg, arch, toWorld, signs, stone);

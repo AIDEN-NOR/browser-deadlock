@@ -569,6 +569,7 @@ class DeadlockGame {
       }
       if (this.shopOpen) { this.keys = {}; return; }
       if(this.chapter && (e.code==='KeyH'||e.code==='KeyJ')){this.chapter.use(e.code);return;}
+      if(e.code==='KeyG' && !e.repeat && this.livingCity && this.livingCity.handleInteract()){return;}
       if (e.altKey && ['KeyQ','KeyE','KeyR'].includes(e.code)) {
         this.progress.learn('QER'.indexOf(e.code.slice(-1)));
         return;
@@ -4176,6 +4177,7 @@ class DeadlockGame {
     }
 
     this.chapter?.hud(ctx,ox,oy,uiScale);
+    this.livingCity?.drawHUD(ctx,ox,oy,uiScale);
     ctx.restore();
   }
 
