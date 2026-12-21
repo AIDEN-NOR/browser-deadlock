@@ -1,30 +1,27 @@
-// Chapter I shares the avenue, weapons and simulation with the lane match.
-(function () {
+(function(){
   'use strict';
-  const stops = [
-    [-19,-54,'Кленовый сквер','Ответьте на звонок','МАРТА · ДИСПЕТЧЕР','Весь мост погас. Найдите катушку в аркаде. На ней голос моего брата.'],
-    [17,-40,'Аркада «Орхидея»','Снимите катушку','ЗАПИСЬ № 17','Марта, я в тоннеле. Счётчик кормится от сети! Не включай оба контура.'],
-    [0,-24,'Площадь часовщиков','Устраните сборщиков','МАРТА','Путь свободен. Верните ток в литейную, пока не затопило метро.'],
-    [-17,-12,'Латунная литейная','Запустите генератор','СТАРЫЙ РУБИЛЬНИК','Хватит только на одну линию. На станции решите, кого подключить.'],
-    [17,16,'Станция «Синяя линия»','Выберите контур','МАРТА','Теперь к суду фонарей. Снимите печать с северной подстанции.'],
-    [-17,44,'Двор фонарей','Сорвите печать','РАДИО · 00:17','Щит Счётчика отключён. Разбейте его сердце до следующего удара часов.'],
-    [0,81,'Северная застава','Уничтожьте Счётчика']
-  ].map(([x,z,name,action,speaker,line])=>({x,z,name,action,speaker,line}));
-  const amber=[1,.64,.18], mint=[.18,1,.76], bronze=[.36,.22,.11];
+  const {stops,gear,upgrades}=window.BridgeCase;
+  const {save,restore}=window.BridgeSave;
   class FirstDistrict {
-    constructor(game) {
+    constructor(game){
       this.game=game;
       this.index=0;
-      this.choice=null;
-      this.entries=[];
+      this.choice=this.maker=this.panel=null;
+      this.rooms=[];
+      this.equipped=[];
       this.enemies=[];
       game.outposts=[];
       game.guardian.hp=game.guardian.maxHp=1800;
-      game.activeNarrative=null;
       game.pushNarrative('МАНХЭТТЕН · 1949','В полночь на мосту погасли все фонари. В пустом сквере зазвонил телефон.', '#ffda94',7);
+      if(game.resumeCase){
+        const checkpoint=game.resumeCase;
+        game.resumeCase=null;
+        restore(this,checkpoint);
+      }
     }
-    get target(){return this.index===2 ? this.enemies.find(c=>c.hp>0)||stops[2] : stops[this.index];}
-    // Lead out of a side street before pointing at the next doorway.
+    get stage(){return stops[this.index];}
+    get boss(){return this.stage.fight==='boss';}
+    get target(){return this.enemies.find(c=>c.hp>0)||this.stage;}
     get waypoint(){
       const p=this.game.player,t=this.target;
       if(Math.abs(p.x)>10 && Math.abs(p.z-t.z)>6){
@@ -34,122 +31,142 @@
       if(Math.abs(t.x)>13 && Math.abs(p.z-t.z)>4)return {x:Math.sign(t.x)*8,z:t.z};
       return t;
     }
-    get boss(){return this.index===6;}
     get ending(){
+      const note=this.maker==='free'?' Исаак оставил вам чертёж потайной лестницы.':' На записи показаний Исаака слышен ваш собственный голос.';
       return this.choice==='metro'
-        ? ['Последний поезд','Из тоннеля выходит поезд с семнадцатью пассажирами. Марта обнимает брата. На обороте билета проступает адрес отеля, снесённого в 1928 году.']
-        : ['Свет в окнах','Больница снова работает. На рассвете Марта получает звонок из пустого тоннеля. Голос брата диктует номер комнаты в давно снесённом отеле.'];
+        ? ['Последний поезд','Из тоннеля выходит поезд с семнадцатью пассажирами. Марта обнимает брата. На билете адрес отеля, снесённого в 1928 году.'+note]
+        : ['Свет в окнах','Больница снова работает. Марта получает звонок из пустого тоннеля. Голос брата диктует номер комнаты в давно снесённом отеле.'+note];
     }
-    near(){
-      const p=this.game.player,t=this.target;
+    near(t=this.target){
+      const p=this.game.player;
       return !p.onZipline && !p.onLadder && Math.abs(p.y)<2 && Math.hypot(p.x-t.x,p.z-t.z)<3.6;
     }
+    owns(i){return stops.slice(0,this.index).some(s=>s.loot===i);}
+    toggle(i){
+      if(!gear[i]||!this.owns(i))return;
+      const [,,stat,value]=gear[i];
+      this.equipped[i]=!this.equipped[i];
+      this.game.player[stat]+=this.equipped[i]?value:-value;
+    }
+    buy(i){
+      const p=this.game.player;
+      if(!upgrades[i]||this.rooms[i]||p.souls<upgrades[i][2]||!this.near(stops[1]))return;
+      p.souls-=upgrades[i][2];
+      this.rooms[i]=true;
+      if(i===0){p.maxHp+=100;p.hp=p.maxHp;}
+      if(i===1)p.bulletDmg+=6;
+      if(i===2)p.cdMult*=.9;
+      save(this);
+    }
+    input(e){
+      const g=this.game,code=e.code;
+      if(g.victory||g.shopOpen||g.menuMode)return false;
+      const page={KeyN:'map',KeyL:'log',KeyI:'gear'}[code];
+      if(page||this.panel){
+        if(page||code==='Escape'||(code==='KeyH' && this.panel==='home'))this.panel=page===this.panel?null:page||null;
+        else if(this.panel==='log' && (code==='ArrowRight'||code==='ArrowLeft'))this.page=1-this.page;
+        else if(/^Digit[123]$/.test(code)){
+          const id=Number(code.slice(-1))-1;
+          if(this.panel==='gear')this.toggle(id);
+          if(this.panel==='home')this.buy(id);
+        }
+        if(this.panel==='log'&&page)this.page=this.index>8?1:0;
+        g.keys={};g.mouseDown=false;
+        return true;
+      }
+      if(code==='KeyU' && this.index>=2 && !this.stage.fight){
+        const p=g.player;
+        if(p.onZipline||p.onLadder||p.y>1)return true;
+        Object.assign(p,{x:-5,y:0,z:-65,vx:0,vy:0,vz:0,hp:p.maxHp});
+        this.panel='home';g.keys={};g.mouseDown=false;
+        return true;
+      }
+      if(code==='KeyH'||code==='KeyJ'){this.use(code);return true;}
+      return false;
+    }
     use(code){
-      const g=this.game,p=g.player;
-      if(g.victory || g.shopOpen || g.paused || this.boss || this.index===2 || !this.near())return;
-      if(code!=='KeyH' && !(this.index===4 && code==='KeyJ'))return;
-      if(this.index===4){
+      const g=this.game,p=g.player,s=this.stage;
+      if(g.victory||g.shopOpen||g.paused||this.panel||this.stage.fight)return;
+      if(code==='KeyH' && this.index>=2 && this.near(stops[1])){
+        this.panel='home';g.keys={};g.mouseDown=false;return;
+      }
+      if(!this.near() || (code!=='KeyH' && !(s.dialog && code==='KeyJ')))return;
+      if(s.dialog==='grid'){
         this.choice=code==='KeyH'?'metro':'hospital';
         if(this.choice==='metro')p.bulletDmg+=12;
         else {p.maxHp+=220;p.hp=p.maxHp;}
       }
+      if(s.dialog==='maker'){
+        this.maker=code==='KeyH'?'free':'witness';
+        if(this.maker==='witness'){p.souls+=200;p.totalSoulsEarned+=200;}
+      }
       this.advance();
     }
     advance(){
-      const g=this.game,p=g.player,done=stops[this.index++];
-      p.souls+=150;
-      p.totalSoulsEarned+=150;
-      g.progress.gain(60);
-      g.spawnBurstParticles(done.x,1.4,done.z,mint,18,3,.1);
-      this.entries.push(done);
-      g.pushNarrative(done.speaker+'   /   +150 ДУШ',done.line,'#85f6cf',6);
-      if(this.index===2){
-        g.spawnCreepWave(-24,-1,3);
-        this.enemies=g.creeps.slice(-3);
-        for(const c of this.enemies)c.sentry=true;
-      }
+      const g=this.game,p=g.player,done=this.stage;
+      this.index++;
+      p.souls+=100;p.totalSoulsEarned+=100;
+      g.progress.gain(35);
+      if(done.loot!=null)this.toggle(done.loot);
+      g.spawnBurstParticles(done.x,1.4,done.z,[.18,1,.76],18,3,.1);
+      const award=done.loot!=null?'   /   '+gear[done.loot][0]:'   /   +100 ДУШ';
+      g.pushNarrative(done.speaker+award,done.line,'#85f6cf',6);
+      this.enter();
+      save(this);
+    }
+    enter(){
+      const g=this.game,s=this.stage;
+      this.enemies=[];
       if(this.boss){
         g.guardian.forceUnshielded=true;
         g.guardian.shielded=false;
-        p.hp=p.maxHp;
+        g.player.hp=g.player.maxHp;
+      }else if(s.fight){
+        const major=['bell','bird'].includes(s.fight);
+        const count=major?1:3;
+        g.spawnCreepWave(s.z,-1,count);
+        this.enemies=g.creeps.slice(-count);
+        this.enemies.forEach((c,i)=>{
+          Object.assign(c,{x:(i-(count-1)/2)*3,sentry:true,kind:s.fight,wind:0,nextPulse:3});
+          if(major)c.hp=c.maxHp=s.fight==='bird'?980:this.maker==='free'?480:750;
+        });
       }
+    }
+    attack(c,dt){
+      const g=this.game,p=g.player;
+      if(g.victory)return;
+      const dist=Math.hypot(p.x-c.x,p.z-c.z);
+      if(c.kind==='bell'||c.kind==='bird'){
+        if(!c.wind && dist<24 && (c.nextPulse-=dt)<=0){
+          c.wind=1.35;
+          c.zone={x:p.x,z:p.z,r:c.kind==='bird'?3.6:2.7};
+        }
+        if(c.wind>0 && (c.wind-=dt)<=0){
+          const {x,z,r}=c.zone;
+          g.spawnBurstParticles(x,.5,z,[1,.27,.11],24,5,.12);
+          g.audio.playAbility('Q',[x,1,z]);
+          if(Math.hypot(p.x-x,p.z-z)<r && p.y<2)this.hit(125);
+          c.wind=0;c.nextPulse=c.kind==='bird'?1.5:2.5;
+        }
+      }
+      if(dist<18 && g.hasLineOfSightToPlayer(c.x,c.z) && (c.shootCd-=dt)<=0){
+        c.shootCd=c.kind==='shades'?1.25:1.75;
+        const p1=g.getCreepMuzzlePos(c,p);
+        g.bullets.push({p1,p2:[p.x,p.y+1.3,p.z],color:[1,.32,.24],age:0,maxAge:.14,thickness:.07});
+        g.audio.playCreepShot?.(p1,-1);
+        this.hit(14);
+      }
+    }
+    hit(amount){
+      const p=this.game.player,damage=amount*(1-p.armor),blocked=Math.min(p.ward,damage);
+      p.ward-=blocked;
+      p.hp=Math.max(85,p.hp-damage+blocked);
     }
     update(){
-      if(this.index===2 && this.enemies.every(c=>c.hp<=0))this.advance();
+      if(this.enemies.length && this.enemies.every(c=>c.hp<=0))this.advance();
     }
-    world(r){
-      const g=this.game;
-      for(const [i,t] of stops.entries()){
-        if(i===2 || i===6 || Math.abs(g.player.z-t.z)>62)continue;
-        const lit=i<this.index?mint:i===this.index?amber:[.17,.23,.26];
-        const part=(shape,y,w,h,d,col,em=0,x=0,z=0,roll=0)=>
-          r.drawTRS(shape,[t.x+x,y,t.z+z],0,[w,h,d],col,em,0,roll);
-        part('cylinder',.1,1.05,.2,1.05,bronze);
-        part('cylinder',.68,.22,1.2,.22,bronze);
-        part('cylinder',1.22,.85,.1,.85,lit,4);
-        if(i===0){
-          part('sphere',1.47,.74,.5,.61,[.57,.09,.04]);
-          r.drawTRS('cylinder',[t.x,1.8,t.z],0,[.16,.85,.16],bronze,0,Math.PI/2);
-          for(const z of [-.36,.36])part('sphere',1.7,.26,.29,.26,bronze,0,0,z);
-          for(let k=0;k<8;k++)part('sphere',1.48+.135*Math.sin(k*.785),.06,.06,.06,amber,4,.34,.135*Math.cos(k*.785));
-        }else if(i===1){
-          for(const z of [-.27,.27]){
-            part('cylinder',1.53,.48,.12,.48,bronze,0,0,z,Math.PI/2);
-            part('sphere',1.54,.18,.18,.18,lit,4,0,z);
-          }
-        }else{
-          part('sphere',1.62,.52,.78,.52,lit,4);
-          part('cylinder',2,.66,.12,.66,bronze);
-          for(let k=0;k<4;k++)part('cylinder',1.61,.045,.81,.045,bronze,0,.32*Math.cos(k*1.57),.32*Math.sin(k*1.57));
-        }
-        if(i===this.index)for(let k=0;k<9;k++){
-          const a=g.time*1.25+k*2*Math.PI/9;
-          part('sphere',.27+.11*Math.sin(a*3),.12,.12,.12,amber,4,1.46*Math.cos(a),1.46*Math.sin(a));
-        }
-      }
-    }
-    hud(ctx,ox,oy,scale){
-      const g=this.game,p=g.player,t=this.waypoint,s=stops[this.index];
-      if(g.shopOpen || g.victory)return;
-      const dx=t.x-p.x,dz=t.z-p.z,d=Math.hypot(dx,dz);
-      const screen=g.renderer.projectToScreen(t.x,2.85,t.z);
-      ctx.save();
-      ctx.textAlign='center';
-      const text=(str,x,y,size,color='#ffdb90')=>{
-        ctx.fillStyle=color;ctx.font='bold '+size+'px "Segoe UI",sans-serif';
-        ctx.fillText(str,x,y);
-      };
-      if(screen?.inView && d>3){
-        const x=(screen.x-ox)/scale,y=(screen.y-oy)/scale;
-        ctx.shadowColor='#080a15';ctx.shadowBlur=6;
-        text(t===this.target?'◆':'◇',x,y+5*Math.sin(g.time*3),36);
-        ctx.shadowBlur=0;
-      }
-      const y=25;
-      g.drawPanel(ctx,574,y,772,84,'rgba(9,17,24,.94)','#ad8950');
-      text('ПОГАСШИЕ ФОНАРИ   /   '+(this.index+1)+' ИЗ 7   ·   '+s.name.toUpperCase()+'   ·   [L] ЖУРНАЛ',960,y+29,17);
-      const action=this.index===2?s.action+'  '+this.enemies.filter(c=>c.hp<=0).length+'/3':s.action;
-      text(action+'   ·   '+(t===this.target?'':'до прохода ')+Math.round(d)+' м',945,y+64,25,'#fff6df');
-      ctx.save();ctx.translate(1295,y+47);ctx.rotate(p.yaw-Math.atan2(dx,dz));
-      ctx.beginPath();ctx.moveTo(0,-19);ctx.lineTo(13,14);ctx.lineTo(0,7);ctx.lineTo(-13,14);ctx.closePath();ctx.fillStyle='#70f3cd';ctx.fill();ctx.restore();
-      if(this.near() && !this.boss && this.index!==2){
-        const hint=this.index===4?'[H] Метро  +12 к урону     /     [J] Больница  +220 ОЗ':'[H]  '+s.action;
-        g.drawPanel(ctx,570,655,780,62,'rgba(7,20,24,.96)','#77efce');
-        text(hint,960,695,26,'#95ffdb');
-      }
-      if(g.keys.KeyL){
-        g.drawPanel(ctx,420,163,1080,620,'rgba(9,17,24,.98)','#ad8950');
-        text('ПОГАСШИЕ ФОНАРИ   /   ЗАПИСИ ДЕЛА',960,218,30);
-        text('Латунный мост, 1949 год. В полночь на линии остался один абонент.',960,260,22,'#f3efdf');
-        ctx.textAlign='left';
-        this.entries.forEach((entry,k)=>{
-          text(entry.name+'   /   '+entry.speaker,470,315+k*67,19);
-          text(entry.line,470,342+k*67,21,'#e1ece9');
-        });
-        text(this.choice ? (this.choice==='metro'?'Питание метро  ·  +12 к урону':'Питание больницы  ·  +220 ОЗ'):'Улики добавляются по мере расследования',470,746,21,'#76edcc');
-      }
-      ctx.restore();
-    }
+    world(r){window.CaseView.world(this,r);}
+    hud(...args){window.CaseView.hud(this,...args);}
   }
   window.FirstDistrict=FirstDistrict;
 })();

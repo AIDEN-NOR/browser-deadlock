@@ -550,6 +550,7 @@ class DeadlockGame {
     });
     window.addEventListener('keydown', e => {
       if (this.paused || e.repeat) return;
+      if(this.chapter?.input(e))return;
       this.keys[e.code] = true;
       if (this.directorActive) return;
       if (e.code === 'KeyY') {
@@ -568,7 +569,6 @@ class DeadlockGame {
         return;
       }
       if (this.shopOpen) { this.keys = {}; return; }
-      if(this.chapter && (e.code==='KeyH'||e.code==='KeyJ')){this.chapter.use(e.code);return;}
       if (e.altKey && ['KeyQ','KeyE','KeyR'].includes(e.code)) {
         this.progress.learn('QER'.indexOf(e.code.slice(-1)));
         return;
@@ -636,6 +636,7 @@ class DeadlockGame {
     });
 
     window.addEventListener('mousemove', e => {
+      if(this.chapter?.panel)return;
       if (this.progress.open) {
         const rect=this.glCanvas.getBoundingClientRect();
         this.progress.hover=this.progress.target((e.clientX-rect.left)*this.width/rect.width,(e.clientY-rect.top)*this.height/rect.height);
@@ -653,7 +654,7 @@ class DeadlockGame {
     });
 
     this.glCanvas.addEventListener('mousedown', e => {
-      if (this.directorActive) return;
+      if (this.directorActive || this.chapter?.panel) return;
       this.audio.init();
       if (this.shopOpen) {
         this.handleShopClick(e.clientX, e.clientY);
@@ -763,7 +764,7 @@ class DeadlockGame {
   // Only resolved lane orbs count. Rewards and XP remain independent of the bell.
   chargeBell(side) {
     const b = this.bell;
-    if (!b || b.owner || this.directorActive || this.victory || this.menuMode) return;
+    if (this.chapter || !b || b.owner || this.directorActive || this.victory || this.menuMode) return;
     const key = side === 1 ? 'ally' : 'enemy';
     if (++b[key] < b.goal) return;
     b.owner = side;
@@ -2228,7 +2229,7 @@ class DeadlockGame {
   }
 
   update(dt) {
-    if (this.progress.open) return;
+    if (this.progress.open || this.chapter?.panel) return;
     dt = Math.min(dt, 0.05);
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
@@ -2828,19 +2829,8 @@ class DeadlockGame {
         this.eliteManager.update(c, dt);
       }
 
-      if(c.sentry){
-        if(this.victory)continue;
-        const p=this.player;
-        if(Math.hypot(p.x-c.x,p.z-c.z)<18 && this.hasLineOfSightToPlayer(c.x,c.z)){
-          c.shootCd-=dt;
-          if(c.shootCd<=0){
-            c.shootCd=1.75;
-            const p1=this.getCreepMuzzlePos(c,p);
-            this.bullets.push({p1,p2:[p.x,p.y+1.3,p.z],color:[1,.32,.24],age:0,maxAge:.14,thickness:.07});
-            this.audio.playCreepShot?.(p1,-1);
-            p.hp=Math.max(85,p.hp-14*(1-p.armor));
-          }
-        }
+      if(c.sentry && this.chapter){
+        this.chapter.attack(c,dt);
         continue;
       }
 

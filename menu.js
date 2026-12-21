@@ -53,9 +53,21 @@
       this.playBtn.id = 'playBtn';
       const story=el('button','m-cta','ГЛАВА I');
       story.id='storyBtn';
+      this.story=story;
       story.title='Погасшие фонари · Сюжетная прогулка';
       story.onclick=()=>this.startGame(true);
+      this.resume=el('button','m-tab','ПРОДОЛЖИТЬ');
+      this.resume.id='resumeStory';
+      this.resume.onclick=()=>{
+        const data=window.BridgeSave.read();
+        if(data){
+          this.game.selectedHeroId=data.hero;
+          this.game.resumeCase=data;
+          this.startGame(true);
+        }
+      };
       this.rail.appendChild(story);
+      this.rail.appendChild(this.resume);
       this.playBtn.textContent='МАТЧ';
       this.rail.appendChild(this.playBtn);
       const tabs = [['heroes','ГЕРОИ'],['controls','УПРАВЛЕНИЕ'],['settings','НАСТРОЙКИ']];
@@ -268,6 +280,10 @@
     open() {
       if (this.isOpen) return;
       this.isOpen = true;
+      const checkpoint=window.BridgeSave?.read();
+      this.story.textContent=checkpoint?'ЗАНОВО':'ГЛАВА I';
+      this.resume.style.display=checkpoint?'block':'none';
+      if(checkpoint)this.resume.textContent='Продолжить · '+(checkpoint.index+1)+'/16';
       this.root.classList.add('active');
       this.game.menuMode = true;
       this.game.paused = true;
